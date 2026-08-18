@@ -63,7 +63,7 @@ export class Post {
     this.renderer = renderer;
     this.composer = new EffectComposer(renderer);
     this.renderPass = new RenderPass(scene, camera);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), opts.bloomStrength, 0.42, 0.32);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), opts.bloomStrength, opts.radius != null ? opts.radius : 0.4, opts.threshold != null ? opts.threshold : 0.32);
     this.crt = new ShaderPass(CRTShader);
     this.out = new OutputPass();
     this.composer.addPass(this.renderPass);

@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="96x96" href="/images/favicon-96.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/images/favicon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
-  <meta name="description" content="0rnot — High Tech, Low Life. Discord・GitHub・Spotify・Steam・X・Notion・Keybase へのリンクと、ブラウザで遊べる 3D シューティング「創造的破壊」、ブラウザが差し出す情報を見せる Watch。">
+  <meta name="description" content="0rnot — High Tech, Low Life. Discord・GitHub・Spotify・Steam・X・Notion・Keybase へのリンクと、ブラウザで遊べる 3D ガラス割り「創造的破壊」、ブラウザが差し出す情報を見せる Watch。">
   <meta name="keywords" content="0rnot, profile, links, 創造的破壊">
   <meta name="author" content="0rnot">
   <meta name="google" content="notranslate">
@@ -21,14 +21,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="0rnot">
   <meta property="og:title" content="0rnot">
-  <meta property="og:description" content="High Tech, Low Life — links, a 3D shooter, and a mirror.">
+  <meta property="og:description" content="High Tech, Low Life — links, a glass-breaking 3D game, and a mirror.">
   <meta property="og:image" content="https://0rnot.com/images/avatar-512.png">
   <meta property="og:image:width" content="512">
   <meta property="og:image:height" content="512">
   <meta property="og:url" content="https://0rnot.com/">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="0rnot">
-  <meta name="twitter:description" content="High Tech, Low Life — links, a 3D shooter, and a mirror.">
+  <meta name="twitter:description" content="High Tech, Low Life — links, a glass-breaking 3D game, and a mirror.">
   <meta name="twitter:image" content="https://0rnot.com/images/avatar-512.png">
 
   <script type="application/ld+json">
@@ -46,8 +46,8 @@
   { "imports": { "three": "./js/vendor/three/three.module.min.js", "three/addons/": "./js/vendor/three/addons/" } }
   </script>
 
-  <link rel="stylesheet" href="css/reset.css?v=19">
-  <link rel="stylesheet" href="css/cyber.css?v=19">
+  <link rel="stylesheet" href="css/reset.css?v=20">
+  <link rel="stylesheet" href="css/cyber.css?v=20">
 </head>
 
 <body>
@@ -162,10 +162,10 @@
       <p class="sect">amusement // creative destruction</p>
       <div class="slot game-card">
         <h2 class="slot-title">創造的破壊</h2>
-        <p class="slot-sub">CREATIVE DESTRUCTION — 多面体を撃ち、幾何学を更新する 3D シューター。</p>
+        <p class="slot-sub">CREATIVE DESTRUCTION — 止まらない廊下で、玉を投げてガラスを割る。</p>
         <p class="slot-msg" id="game-fallback">起動しています…</p>
         <p class="slot-fine">
-          ※ WebGL で動きます。スマホは指でドラッグ、PC はマウス／WASD。<br>
+          ※ WebGL で動きます。タップ／クリックした場所へ投げます。<br>
           ※ スコアはこのブラウザにだけ保存されます。誰にも送りません。
         </p>
       </div>
@@ -252,17 +252,18 @@
     <canvas id="cd-canvas"></canvas>
     <div class="cd-hud">
       <div class="cd-top">
-        <div class="cd-stat"><span class="k">SCORE</span><b id="cd-score">0</b></div>
-        <div class="cd-wave" id="cd-wave">WAVE 01</div>
-        <div class="cd-stat r"><span class="k">BEST</span><b id="cd-best">0</b></div>
+        <div class="cd-stat"><span class="k">DISTANCE</span><b><span id="cd-score">0</span><small> m</small></b></div>
+        <div class="cd-ballsbox" id="cd-ballsbox"><i class="cd-ballicon" aria-hidden="true"></i><b id="cd-balls">25</b><span class="k">BALLS</span></div>
+        <div class="cd-stat r"><span class="k">BEST</span><b><span id="cd-best">0</span><small> m</small></b></div>
       </div>
       <div class="cd-banner" id="cd-banner"></div>
+      <div class="cd-crack" id="cd-crack" aria-hidden="true"></div>
       <div class="cd-bottom">
-        <div class="cd-meter"><span class="k">SHIELD</span><span class="cd-segs" id="cd-shield"><i></i><i></i><i></i></span></div>
+        <div class="cd-meter"><span class="k">CRYSTAL STREAK</span><span class="cd-segs" id="cd-streak"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
         <div class="cd-mult" id="cd-mult">×1</div>
-        <div class="cd-meter r"><span class="k">BURST</span><span class="cd-segs" id="cd-burst"><i></i><i></i><i></i></span></div>
+        <div class="cd-meter r"><span class="k">GLASS</span><b class="cd-glass" id="cd-glass">0</b></div>
       </div>
-      <button class="cd-btn cd-burstbtn" id="cd-burstbtn" type="button" aria-label="バースト">BURST</button>
+      <div class="cd-wave" id="cd-wave">STAGE 01 // 深層</div>
       <div class="cd-side">
         <button class="cd-mini" id="cd-pause" type="button" aria-label="一時停止">II</button>
         <button class="cd-mini" id="cd-mute" type="button" aria-label="サウンド切替">SND</button>
@@ -274,10 +275,10 @@
 
   <div class="toast" id="toast" role="status"></div>
 
-  <script src="js/main.js?v=19"></script>
-  <script src="js/core.js?v=19"></script>
-  <script src="js/watch.js?v=19"></script>
+  <script src="js/main.js?v=20"></script>
+  <script src="js/core.js?v=20"></script>
+  <script src="js/watch.js?v=20"></script>
   <script src="js/visits.js?v=1"></script>
-  <script type="module" src="js/game/index.js?v=19"></script>
+  <script type="module" src="js/game/index.js?v=20"></script>
 </body>
 </html>

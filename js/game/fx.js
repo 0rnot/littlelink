@@ -1,4 +1,4 @@
-/* 創造的破壊 // fx.js — shards, shock rings, muzzle flashes, player bullets, score popups */
+/* 創造的破壊 // fx.js — shards, shock rings, flashes, glints, score popups */
 import * as THREE from "three";
 import { C } from "./palette.js";
 
@@ -48,16 +48,6 @@ export class FX {
       m.visible = false; scene.add(m);
       this.flashes.push({ m, life: 0, max: 1, size: 1 });
     }
-
-    /* player bullets */
-    this.maxBullets = 160;
-    const bg = new THREE.BoxGeometry(0.22, 0.22, 3.2);
-    this.bulletMesh = new THREE.InstancedMesh(bg, new THREE.MeshBasicMaterial({ color: new THREE.Color(C.cyan).lerp(new THREE.Color(0xffffff), 0.5).multiplyScalar(3.0), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }), this.maxBullets);
-    this.bulletMesh.frustumCulled = false;
-    this.bulletMesh.count = 0;
-    scene.add(this.bulletMesh);
-    this.bullets = [];
-    for (let i = 0; i < this.maxBullets; i++) this.bullets.push({ alive: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, dmg: 1 });
 
     /* score popups (DOM, projected) */
     this.hud = hudEl;
@@ -117,10 +107,19 @@ export class FX {
     F.m.position.set(x, y, z);
     F.life = 0; F.max = dur; F.size = size; F.m.visible = true;
   }
-  shoot(x, y, z, vx, vz, dmg) {
-    const b = this.bullets.find(b => !b.alive); if (!b) return false;
-    Object.assign(b, { alive: true, x, y, z, vx, vz, dmg: dmg || 1 });
-    return true;
+  /** tiny bright sparks (impact glints) */
+  glints(x, y, z, color, n) {
+    const c = this._col.set(color);
+    for (let i = 0; i < n; i++) {
+      const s = this.shards.find(s => !s.alive); if (!s) break;
+      const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+      const sp = 3 + Math.random() * 9;
+      Object.assign(s, { alive: true, x, y, z,
+        vx: Math.sin(ph) * Math.cos(th) * sp, vy: Math.sin(ph) * Math.sin(th) * sp + 1.5, vz: Math.cos(ph) * sp,
+        rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
+        life: 0, max: 0.35 + Math.random() * 0.4, size: 0.12 + Math.random() * 0.14,
+        r: 1.5 + c.r, g: 1.5 + c.g, b: 1.5 + c.b });
+    }
   }
   pop(x, y, z, text, cls) {
     const P = this.pops.find(p => p.life <= 0) || this.pops[0];
@@ -194,21 +193,6 @@ export class FX {
       F.m.position.z += worldV * dt;
       F.m.rotation.y += dt * 9;
     }
-    // player bullets
-    let nb = 0;
-    for (const b of this.bullets) {
-      if (!b.alive) continue;
-      b.x += b.vx * dt; b.z += b.vz * dt;
-      if (b.z < -170) { b.alive = false; continue; }
-      this._p.set(b.x, b.y, b.z);
-      this._q.setFromEuler(this._e.set(0, Math.atan2(b.vx, b.vz) + Math.PI, 0));
-      this._s.set(1, 1, 1);
-      this._m.compose(this._p, this._q, this._s);
-      this.bulletMesh.setMatrixAt(nb++, this._m);
-    }
-    this.bulletMesh.count = nb;
-    if (nb) this.bulletMesh.instanceMatrix.needsUpdate = true;
-
     // popups
     for (const P of this.pops) {
       if (P.life <= 0) continue;
@@ -225,10 +209,9 @@ export class FX {
   clearAll() {
     for (const s of this.shards) s.alive = false;
     for (const w of this.wires) w.alive = false;
-    for (const b of this.bullets) b.alive = false;
     for (const R of this.rings) { R.life = R.max; R.m.visible = false; }
     for (const F of this.flashes) { F.life = F.max; F.m.visible = false; }
     for (const P of this.pops) { P.life = 0; P.el.hidden = true; }
-    this.shardMesh.count = 0; this.bulletMesh.count = 0;
+    this.shardMesh.count = 0;
   }
 }

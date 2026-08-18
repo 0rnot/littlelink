@@ -1,302 +1,302 @@
-/* 創造的破壊 // world.js — infinite grid, wire towers, gates, horizon monolith, stars, streaks */
+/* 創造的破壊 // world.js — the hall you glide through: floor grid, outlined architecture (instanced),
+   stage gates, lights, environment map, and a palette that lerps between stages. */
 import * as THREE from "three";
-import { C } from "./palette.js";
+import { STAGES } from "./palette.js";
 
-const FAR = 340;           // recycle distance
-const FOG_NEAR = 90, FOG_FAR = 300;
+export const HALL_W = 11;       // x ∈ [-5.5, 5.5]
+export const HALL_H = 7;
+const AHEAD = 230, BEHIND = 18;
+const FOG_NEAR = 40, FOG_FAR = 210;
 
-/* ---------- floor grid ---------- */
+/* ---------- floor grid (world-space, palette-tinted) ---------- */
 const GridShader = {
   uniforms: {
-    uOffset: { value: 0 },
-    uColor:  { value: new THREE.Color(C.cyan) },
-    uColor2: { value: new THREE.Color(C.magenta) },
-    uBg:     { value: new THREE.Color(C.bg) },
-    uPulse:  { value: 0 },
+    uColor: { value: new THREE.Color() }, uColor2: { value: new THREE.Color() }, uBg: { value: new THREE.Color() },
+    uPulseZ: { value: -1e9 }, uPulseT: { value: 1 },
   },
   vertexShader: /* glsl */`
     varying vec3 vW; varying float vDist;
     void main() {
-      vec4 w = modelMatrix * vec4(position, 1.0);
-      vW = w.xyz;
-      vec4 mv = viewMatrix * w;
-      vDist = -mv.z;
+      vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
+      vec4 mv = viewMatrix * w; vDist = -mv.z;
       gl_Position = projectionMatrix * mv;
     }
   `,
   fragmentShader: /* glsl */`
-    uniform float uOffset, uPulse; uniform vec3 uColor, uColor2, uBg;
+    uniform vec3 uColor, uColor2, uBg; uniform float uPulseZ, uPulseT;
     varying vec3 vW; varying float vDist;
     float gridLine(vec2 p, float cell) {
       vec2 g = abs(fract(p / cell - 0.5) - 0.5) / fwidth(p / cell);
-      float l = min(g.x, g.y);
-      return 1.0 - min(l, 1.0);
+      return 1.0 - min(min(g.x, g.y), 1.0);
     }
     void main() {
-      vec2 p = vec2(vW.x, vW.z + uOffset);
-      float minor = gridLine(p, 2.0) * 0.12;
-      float major = gridLine(p, 8.0);
-      // lane edges glow (x = ±8)
-      float lane = 1.0 - smoothstep(0.0, 0.25, abs(abs(vW.x) - 8.0));
-      // pulse ring travelling outward from the ship on burst
-      float ring = 0.0;
-      if (uPulse > 0.0) {
-        float d = length(vec2(vW.x, vW.z));
-        float r = (1.0 - uPulse) * 90.0;
-        ring = (1.0 - smoothstep(0.0, 3.0, abs(d - r))) * uPulse;
-      }
+      vec2 p = vW.xz;
+      float minor = gridLine(p, 1.0) * 0.10;
+      float major = gridLine(p, 5.0) * 0.5;
+      float edge = 1.0 - smoothstep(0.0, 0.18, abs(abs(vW.x) - ${(HALL_W / 2).toFixed(2)}));
+      // stage-gate pulse: a bright bar at the gate that fades
+      float pulse = (1.0 - smoothstep(0.0, 2.5, abs(vW.z - uPulseZ))) * (1.0 - uPulseT);
       float fog = 1.0 - smoothstep(${FOG_NEAR.toFixed(1)}, ${FOG_FAR.toFixed(1)}, vDist);
-      float near = smoothstep(-2.0, 6.0, vDist);   // don't blind under the camera
-      vec3 col = uColor * (minor + major * 0.5) * 0.75;
-      col += uColor2 * lane * 1.1;
-      col += mix(uColor, uColor2, 0.5) * ring * 2.5;
-      col *= fog * near;
-      // gentle horizon haze
-      float haze = (1.0 - fog) * 0.03;
-      col += uColor * haze;
-      gl_FragColor = vec4(col + uBg * 0.0, 1.0);
+      float near = smoothstep(0.0, 4.0, vDist);
+      // soft lit patch under the hall (keeps the floor from being pure void)
+      float lane = 1.0 - smoothstep(3.0, ${(HALL_W / 2).toFixed(2)}, abs(vW.x));
+      vec3 col = uBg * (0.4 + 0.35 * lane) + uColor * (minor + major) * 0.5 + uColor2 * edge * 0.9 + uColor * pulse * 2.0;
+      col = mix(uBg * 0.45, col, fog * near);
+      gl_FragColor = vec4(col, 1.0);
     }
   `,
 };
 
-/* ---------- towers: instanced boxes with screen-space wire edges + window grid ---------- */
-const TowerShader = {
+/* ---------- architecture: instanced boxes with screen-space edge outlines ---------- */
+const ArchShader = {
   uniforms: {
-    uEdge:   { value: new THREE.Color(C.cyan) },
-    uWin:    { value: new THREE.Color(C.magenta) },
-    uWin2:   { value: new THREE.Color(C.cyan) },
-    uBg:     { value: new THREE.Color(C.bg) },
-    uTime:   { value: 0 },
+    uEdge: { value: new THREE.Color() }, uFill: { value: new THREE.Color() }, uBg: { value: new THREE.Color() },
+    uTime: { value: 0 },
   },
   vertexShader: /* glsl */`
     attribute vec3 aSize; attribute float aSeed;
     varying vec2 vUv; varying vec3 vN; varying vec3 vSize; varying float vSeed; varying float vDist;
     void main() {
       vUv = uv; vN = normal; vSize = aSize; vSeed = aSeed;
-      vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-      vDist = -mv.z;
+      vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+      vec4 mv = viewMatrix * w; vDist = -mv.z;
       gl_Position = projectionMatrix * mv;
     }
   `,
   fragmentShader: /* glsl */`
-    uniform vec3 uEdge, uWin, uWin2, uBg; uniform float uTime;
+    uniform vec3 uEdge, uFill, uBg; uniform float uTime;
     varying vec2 vUv; varying vec3 vN; varying vec3 vSize; varying float vSeed; varying float vDist;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + vSeed * 17.0) * 43758.5453); }
     void main() {
-      // face dimensions in world units (uv maps 0..1 on each face)
       vec2 fs = abs(vN.y) > 0.5 ? vSize.xz : (abs(vN.x) > 0.5 ? vSize.zy : vSize.xy);
       vec2 p = vUv * fs;
-      // edge outline, ~1.5px in screen space
       vec2 e2 = min(p, fs - p);
       float e = min(e2.x, e2.y);
-      float w = fwidth(e) * 1.6;
-      float edge = 1.0 - smoothstep(0.0, w, e);
-      // windows on side faces only
-      float win = 0.0;
-      if (abs(vN.y) < 0.5) {
-        vec2 cell = vec2(1.6, 1.15);
-        vec2 id = floor(p / cell);
-        vec2 f = fract(p / cell);
-        float lit = step(0.72, hash(id));
-        // flicker a few
-        lit *= step(0.08, fract(hash(id + 3.0) + uTime * (0.05 + hash(id + 9.0) * 0.1)));
-        float inside = step(0.22, f.x) * step(f.x, 0.78) * step(0.28, f.y) * step(f.y, 0.72);
-        win = lit * inside;
+      float edge = 1.0 - smoothstep(0.0, fwidth(e) * 1.5, e);
+      // thin horizontal seams every 1.5 units on tall faces (panelling)
+      float seam = 0.0;
+      if (abs(vN.y) < 0.5 && fs.y > 3.0) {
+        float fy = fract(p.y / 1.5);
+        seam = (1.0 - smoothstep(0.0, fwidth(p.y) * 1.2, min(fy, 1.0 - fy) * 1.5)) * 0.35;
       }
+      // a few emissive slots
+      float slot = 0.0;
+      if (abs(vN.y) < 0.5) {
+        vec2 id = floor(p / vec2(1.2, 0.5));
+        vec2 f = fract(p / vec2(1.2, 0.5));
+        float lit = step(0.9, hash(id));
+        lit *= step(0.3, fract(hash(id + 5.0) + uTime * 0.07));
+        slot = lit * step(0.15, f.x) * step(f.x, 0.85) * step(0.35, f.y) * step(f.y, 0.65);
+      }
+      // faux shading so boxes read as solid
+      float shade = 0.55 + 0.45 * abs(vN.y) + 0.2 * abs(vN.x);
       float fog = 1.0 - smoothstep(${FOG_NEAR.toFixed(1)}, ${FOG_FAR.toFixed(1)}, vDist);
-      vec3 wcol = mix(uWin, uWin2, step(0.5, hash(vec2(vSeed, 2.0))));
-      vec3 col = uBg * 0.5 + uEdge * edge * 0.62 + wcol * win * 0.34;
-      col = mix(uBg, col, fog);
+      vec3 col = uFill * shade + uEdge * (edge * 0.9 + seam) + uEdge * slot * 0.8;
+      col = mix(uBg * 0.6, col, fog);
       gl_FragColor = vec4(col, 1.0);
     }
   `,
 };
 
 function rnd(a, b) { return a + Math.random() * (b - a); }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
 export class World {
-  constructor(scene) {
+  constructor(scene, renderer) {
     this.scene = scene;
-    this.speed = 38;
     this.t = 0;
+    this.stageIdx = 0;
+    this.pal = this.makePal(STAGES[0]);      // current (lerped)
+    this.target = this.makePal(STAGES[0]);
+
+    /* environment map for glass + chrome — rebuilt per stage so reflections carry the mood */
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.envTex = null;
+    this.buildEnv(STAGES[0]);
+
+    /* lights (palette-driven) */
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.7);
+    this.key = new THREE.DirectionalLight(0xffffff, 1.4);
+    this.key.position.set(3, 8, 4);
+    scene.add(this.key.target);
+    this.fill = new THREE.PointLight(0xffffff, 14, 40, 2);
+    scene.add(this.hemi, this.key, this.fill);
+
+    /* fog */
+    scene.fog = new THREE.Fog(0x000000, FOG_NEAR, FOG_FAR);
 
     /* floor */
-    const gg = new THREE.PlaneGeometry(400, 800, 1, 1);
-    gg.rotateX(-Math.PI / 2);
+    const gg = new THREE.PlaneGeometry(240, 520, 1, 1); gg.rotateX(-Math.PI / 2);
     this.gridMat = new THREE.ShaderMaterial({ ...GridShader, uniforms: THREE.UniformsUtils.clone(GridShader.uniforms) });
-    const grid = new THREE.Mesh(gg, this.gridMat);
-    grid.position.set(0, 0, -300);
-    grid.frustumCulled = false;
-    scene.add(grid);
+    this.floor = new THREE.Mesh(gg, this.gridMat); this.floor.frustumCulled = false;
+    scene.add(this.floor);
+    // ceiling, dim mirror of the floor
+    this.ceilMat = this.gridMat.clone();
+    this.ceil = new THREE.Mesh(gg.clone().rotateX(Math.PI), this.ceilMat); this.ceil.frustumCulled = false;
+    this.ceil.position.y = HALL_H + 2;
+    scene.add(this.ceil);
 
-    /* ceiling grid, dimmer, mirrored high above — makes a "data canyon" */
-    this.gridMat2 = this.gridMat.clone();
-    this.gridMat2.uniforms.uColor.value = new THREE.Color(C.cyan).multiplyScalar(0.18);
-    this.gridMat2.uniforms.uColor2.value = new THREE.Color(C.magenta).multiplyScalar(0.12);
-    const ceil = new THREE.Mesh(gg.clone().rotateX(Math.PI), this.gridMat2);
-    ceil.position.set(0, 46, -300);
-    ceil.frustumCulled = false;
-    scene.add(ceil);
-
-    /* towers */
-    this.nTowers = 110;
-    const box = new THREE.BoxGeometry(1, 1, 1);
-    box.translate(0, 0.5, 0);           // origin at base
-    const sizes = new Float32Array(this.nTowers * 3);
-    const seeds = new Float32Array(this.nTowers);
+    /* architecture instances */
+    this.nArch = 200;
+    const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
+    const sizes = new Float32Array(this.nArch * 3), seeds = new Float32Array(this.nArch);
     box.setAttribute("aSize", new THREE.InstancedBufferAttribute(sizes, 3));
     box.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seeds, 1));
-    this.towerMat = new THREE.ShaderMaterial({ ...TowerShader, uniforms: THREE.UniformsUtils.clone(TowerShader.uniforms) });
-    this.towers = new THREE.InstancedMesh(box, this.towerMat, this.nTowers);
-    this.towers.frustumCulled = false;
-    this.towerData = [];
-    for (let i = 0; i < this.nTowers; i++) {
-      const d = this.makeTower(i, true);
-      this.towerData.push(d);
-      sizes[i * 3] = d.w; sizes[i * 3 + 1] = d.h; sizes[i * 3 + 2] = d.d;
-      seeds[i] = Math.random();
-    }
+    this.archMat = new THREE.ShaderMaterial({ ...ArchShader, uniforms: THREE.UniformsUtils.clone(ArchShader.uniforms) });
+    this.arch = new THREE.InstancedMesh(box, this.archMat, this.nArch);
+    this.arch.frustumCulled = false;
     this.sizesAttr = box.getAttribute("aSize");
-    scene.add(this.towers);
+    this.archData = [];
+    for (let i = 0; i < this.nArch; i++) { this.archData.push({ x: 0, y: 0, z: 1e9, w: 1, h: 1, d: 1, solid: false }); seeds[i] = Math.random(); }
+    scene.add(this.arch);
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
+    this.nextArchZ = -10;
 
-    /* gates: octagonal rings drifting past overhead */
+    /* stage gates: big rings that mark a palette change */
     this.gates = [];
-    const ringGeo = new THREE.TorusGeometry(15, 0.1, 6, 8);
-    const ringMatC = new THREE.MeshBasicMaterial({ color: new THREE.Color(C.cyan).multiplyScalar(0.9) });
-    const ringMatM = new THREE.MeshBasicMaterial({ color: new THREE.Color(C.magenta).multiplyScalar(0.9) });
-    for (let i = 0; i < 6; i++) {
+    const ringGeo = new THREE.TorusGeometry(HALL_W * 0.62, 0.16, 8, 48);
+    for (let i = 0; i < 3; i++) {
       const g = new THREE.Group();
-      const ring = new THREE.Mesh(ringGeo, i % 2 ? ringMatM : ringMatC);
-      ring.rotation.z = Math.PI / 8;
-      // inner spokes: 4 short bars for machined feel
-      const barGeo = new THREE.BoxGeometry(0.12, 2.2, 0.12);
-      for (let k = 0; k < 8; k++) {
-        const bar = new THREE.Mesh(barGeo, ring.material);
-        const a = k * Math.PI / 4 + Math.PI / 8;
-        bar.position.set(Math.cos(a) * 13.6, Math.sin(a) * 13.6, 0);
-        bar.rotation.z = a - Math.PI / 2;
-        g.add(bar);
-      }
-      g.add(ring);
-      g.position.set(0, 12, -i * (FAR / 6) - 20);
-      g.userData.spin = (i % 2 ? -1 : 1) * rnd(0.05, 0.12);
+      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      const ring2 = new THREE.Mesh(new THREE.TorusGeometry(HALL_W * 0.62 + 0.9, 0.05, 6, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      ring2.rotation.z = Math.PI / 8;
+      g.add(ring, ring2);
+      g.position.set(0, HALL_H * 0.5, 1e9);
+      g.visible = false;
       scene.add(g);
-      this.gates.push(g);
+      this.gates.push({ g, ring, ring2, z: 1e9, spin: rnd(0.2, 0.5) });
     }
-
-    /* horizon monolith: colossal wire octahedron + orbit ring */
-    this.monolith = new THREE.Group();
-    const octa = new THREE.OctahedronGeometry(1, 0);
-    const edges = new THREE.EdgesGeometry(octa);
-    const wire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: new THREE.Color(C.magenta).multiplyScalar(1.5), transparent: true, opacity: 0.85 }));
-    wire.scale.setScalar(48);
-    const faces = new THREE.Mesh(octa, new THREE.MeshBasicMaterial({ color: C.magenta, transparent: true, opacity: 0.06, depthWrite: false }));
-    faces.scale.setScalar(48);
-    const inner = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1, 0)),
-      new THREE.LineBasicMaterial({ color: new THREE.Color(C.cyan).multiplyScalar(1.6), transparent: true, opacity: 0.9 }));
-    inner.scale.setScalar(20);
-    const orbit = new THREE.Mesh(new THREE.TorusGeometry(70, 0.35, 6, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(C.cyan).multiplyScalar(0.9) }));
-    orbit.rotation.x = Math.PI / 2.4;
-    this.monolith.add(wire, faces, inner, orbit);
-    this.monolith.position.set(0, 42, -290);
-    this.monoInner = inner;
-    this.monoOrbit = orbit;
-    scene.add(this.monolith);
-
-    /* stars */
-    const nStars = 700;
-    const sp = new Float32Array(nStars * 3);
-    for (let i = 0; i < nStars; i++) {
-      sp[i * 3] = rnd(-260, 260); sp[i * 3 + 1] = rnd(-10, 160); sp[i * 3 + 2] = rnd(-330, -120);
-    }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute("position", new THREE.BufferAttribute(sp, 3));
-    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.55 }));
-    scene.add(this.stars);
-
-    /* speed streaks */
-    this.nStreaks = 90;
-    const lp = new Float32Array(this.nStreaks * 6);
-    this.streakData = [];
-    for (let i = 0; i < this.nStreaks; i++) {
-      const s = { x: rnd(-40, 40), y: rnd(-2, 30), z: rnd(-160, 10), len: rnd(1.5, 4), v: rnd(1.4, 2.4) };
-      if (Math.abs(s.x) < 9 && s.y < 8) s.y += 10;   // keep out of the play lane
-      this.streakData.push(s);
-    }
-    const lg = new THREE.BufferGeometry();
-    lg.setAttribute("position", new THREE.BufferAttribute(lp, 3));
-    this.streaks = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
-    this.streaks.frustumCulled = false;
-    scene.add(this.streaks);
-
-    this._m = new THREE.Matrix4();
-    this._q = new THREE.Quaternion();
-    this._s = new THREE.Vector3();
-    this._p = new THREE.Vector3();
-    this.pulse = 0;
+    this.pulseZ = -1e9; this.pulseT = 1;
+    this.applyPal();
   }
 
-  makeTower(i, initial) {
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const w = rnd(2.5, 7), d = rnd(2.5, 9);
-    // taller far from lane, tiered heights for a skyline
-    const dist = rnd(11, 46);
-    const h = rnd(3, 10) + Math.pow(Math.random(), 0.6) * (dist * 0.9);
-    return { x: side * dist, z: initial ? rnd(-FAR, 20) : rnd(-FAR, -FAR + 40), w, h, d };
+  /** small synthetic room: gradient dome + a few soft light strips in the stage colours */
+  buildEnv(S) {
+    const sc = new THREE.Scene();
+    const bg = new THREE.Color(S.bg), pri = new THREE.Color(S.primary), sec = new THREE.Color(S.secondary);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(30, 24, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: { uA: { value: bg.clone().multiplyScalar(0.25) }, uB: { value: pri.clone().lerp(bg, 0.55).multiplyScalar(0.9) }, uC: { value: bg.clone().multiplyScalar(0.6) } },
+      vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+      fragmentShader: "uniform vec3 uA,uB,uC; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 c = h < 0.0 ? mix(uB, uA, smoothstep(0.0,-0.6,h)) : mix(uB, uC, smoothstep(0.0,0.7,h)); gl_FragColor = vec4(c,1.0); }",
+    }));
+    sc.add(dome);
+    const strip = (col, x, y, z, w, h, ry, k) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(k), side: THREE.DoubleSide }));
+      m.position.set(x, y, z); m.rotation.y = ry; m.lookAt(0, y * 0.5, 0); sc.add(m);
+    };
+    strip(pri, -8, 6, -6, 6, 1.2, 0, 2.6); strip(sec, 8, 5, -4, 5, 1.0, 0, 2.2);
+    strip(new THREE.Color(0xffffff), 0, 12, 2, 4, 4, 0, 1.6); strip(pri, 0, 4, 12, 10, 0.6, 0, 1.4);
+    strip(sec, -6, 2.5, 8, 3, 3, 0, 1.2);
+    const tex = this.pmrem.fromScene(sc, 0.03).texture;
+    if (this.envTex) this.envTex.dispose();
+    this.envTex = tex; this.scene.environment = tex;
+    dome.geometry.dispose();
+  }
+  makePal(S) {
+    return { bg: new THREE.Color(S.bg), fog: new THREE.Color(S.fog), primary: new THREE.Color(S.primary), secondary: new THREE.Color(S.secondary), glass: new THREE.Color(S.glass), ball: new THREE.Color(S.ball), floor: new THREE.Color(S.floor) };
+  }
+  setStage(idx) {
+    this.stageIdx = idx;
+    const S = STAGES[idx % STAGES.length];
+    this.target = this.makePal(S);
+    this.buildEnv(S);
+  }
+  /** place a gate ring at world z */
+  placeGate(z) {
+    const G = this.gates.find(g => g.z === 1e9) || this.gates[0];
+    G.z = z; G.g.position.z = z; G.g.visible = true;
+  }
+  gatePulse(z) { this.pulseZ = z; this.pulseT = 0; }
+
+  applyPal() {
+    const P = this.pal;
+    this.gridMat.uniforms.uColor.value.copy(P.primary);
+    this.gridMat.uniforms.uColor2.value.copy(P.secondary);
+    this.gridMat.uniforms.uBg.value.copy(P.floor).lerp(P.bg, 0.65);
+    this.ceilMat.uniforms.uColor.value.copy(P.primary).multiplyScalar(0.35);
+    this.ceilMat.uniforms.uColor2.value.copy(P.secondary).multiplyScalar(0.3);
+    this.ceilMat.uniforms.uBg.value.copy(P.bg);
+    this.archMat.uniforms.uEdge.value.copy(P.primary).multiplyScalar(0.9);
+    this.archMat.uniforms.uFill.value.copy(P.bg).lerp(P.floor, 0.35);
+    this.archMat.uniforms.uBg.value.copy(P.bg);
+    this.scene.fog.color.copy(P.fog).lerp(P.bg, 0.45);
+    if (!this.scene.background) this.scene.background = new THREE.Color();
+    this.scene.background.copy(P.bg);
+    this.hemi.color.copy(P.primary); this.hemi.groundColor.copy(P.bg);
+    this.key.color.copy(P.secondary);
+    this.fill.color.copy(P.primary);
+    for (const G of this.gates) { G.ring.material.color.copy(P.primary).multiplyScalar(1.6); G.ring2.material.color.copy(P.secondary).multiplyScalar(1.2); }
   }
 
-  /** dt seconds; speed multiplier from game */
-  update(dt, speedMul) {
+  /* ---------- procedural architecture ---------- */
+  spawnArchAt(z, stage) {
+    const S = stage % STAGES.length;
+    const free = () => this.archData.find(a => a.z === 1e9) || null;
+    const put = (x, y, z, w, h, d, solid) => { const a = free(); if (!a) return; Object.assign(a, { x, y, z, w, h, d, solid: !!solid }); this.mark(a); };
+    const kind = pick(["pillars", "pillars", "beam", "slabs", "steps", "arch", "monoliths", "columns"]);
+    const hw = HALL_W / 2;
+    switch (kind) {
+      case "pillars": { const w = rnd(0.5, 0.9); put(-hw - 0.2, 0, z, w, HALL_H + 2, w, true); put(hw + 0.2, 0, z, w, HALL_H + 2, w, true); break; }
+      case "columns": { for (let i = 0; i < 4; i++) { put(-hw - 0.4, 0, z - i * 4, 0.35, HALL_H + 2, 0.35, true); put(hw + 0.4, 0, z - i * 4, 0.35, HALL_H + 2, 0.35, true); } break; }
+      case "beam": put(0, HALL_H - 0.2, z, HALL_W + 2, 0.5, 0.6, false); put(-hw - 0.3, 0, z, 0.6, HALL_H - 0.2, 0.6, true); put(hw + 0.3, 0, z, 0.6, HALL_H - 0.2, 0.6, true); break;
+      case "slabs": { const side = Math.random() < 0.5 ? -1 : 1; put(side * (hw + 0.6), 0, z, 0.35, rnd(3, HALL_H), rnd(6, 12), true); break; }
+      case "steps": { const n = 2 + (Math.random() * 3 | 0); for (let i = 0; i < n; i++) put(rnd(-hw + 1.5, hw - 1.5), 0, z - i * 2.2, rnd(1, 2.4), rnd(0.25, 0.7), rnd(1, 2.4), true); break; }
+      case "arch": put(-hw - 0.4, 0, z, 0.8, HALL_H + 1.5, 0.8, true); put(hw + 0.4, 0, z, 0.8, HALL_H + 1.5, 0.8, true); put(0, HALL_H + 1.5, z, HALL_W + 2.4, 0.8, 0.8, false); put(0, HALL_H + 0.8, z, 4, 0.7, 0.8, false); break;
+      case "monoliths": { for (let i = 0; i < 3; i++) { const side = Math.random() < 0.5 ? -1 : 1; put(side * rnd(10, 30), 0, z - rnd(0, 20), rnd(2, 6), rnd(6, 26), rnd(2, 6), false); } break; }
+    }
+    return rnd(7, 13) - Math.min(3, S * 0.4);
+  }
+  mark(a) {
+    const i = this.archData.indexOf(a);
+    this.sizesAttr.setXYZ(i, a.w, a.h, a.d); this.sizesAttr.needsUpdate = true;
+  }
+  /** axis-aligned solid boxes near z (for ball bounces) */
+  solidsNear(z, range, out) {
+    out.length = 0;
+    for (const a of this.archData) if (a.solid && Math.abs(a.z - z) < range) out.push(a);
+    return out;
+  }
+
+  update(dt, camZ, stage) {
     this.t += dt;
-    const v = this.speed * speedMul * dt;
-    // grid scroll (world moves toward +z, so offset decreases)
-    this.gridMat.uniforms.uOffset.value -= v;
-    this.gridMat2.uniforms.uOffset.value -= v;
-    if (this.pulse > 0) this.pulse = Math.max(0, this.pulse - dt * 0.9);
-    this.gridMat.uniforms.uPulse.value = this.pulse;
-    this.towerMat.uniforms.uTime.value = this.t;
+    // palette lerp
+    const P = this.pal, T = this.target;
+    const k = Math.min(1, dt * 0.9);
+    for (const key of Object.keys(P)) P[key].lerp(T[key], k);
+    this.applyPal();
+    this.archMat.uniforms.uTime.value = this.t;
+    if (this.pulseT < 1) { this.pulseT = Math.min(1, this.pulseT + dt * 0.5); this.gridMat.uniforms.uPulseZ.value = this.pulseZ; this.gridMat.uniforms.uPulseT.value = this.pulseT; }
 
-    // towers
-    let dirty = false;
-    for (let i = 0; i < this.nTowers; i++) {
-      const T = this.towerData[i];
-      T.z += v;
-      if (T.z > 30) {
-        Object.assign(T, this.makeTower(i, false));
-        this.sizesAttr.setXYZ(i, T.w, T.h, T.d); dirty = true;
-      }
-      this._m.compose(this._p.set(T.x, 0, T.z), this._q, this._s.set(T.w, T.h, T.d));
-      this.towers.setMatrixAt(i, this._m);
+    // floor + ceiling + lights ride along
+    this.floor.position.z = camZ - 200; this.ceil.position.z = camZ - 200;
+    this.fill.position.set(0, HALL_H - 1, camZ - 6);
+    this.key.position.set(3, 8, camZ + 4); this.key.target.position.set(0, 0, camZ - 20);
+
+    // recycle architecture behind camera; seed ahead
+    for (const a of this.archData) if (a.z !== 1e9 && a.z - a.d * 0.5 > camZ + BEHIND) a.z = 1e9;
+    let guard = 0;
+    while (this.nextArchZ > camZ - AHEAD && guard++ < 60) { this.nextArchZ -= this.spawnArchAt(this.nextArchZ, stage); }
+    for (let i = 0; i < this.nArch; i++) {
+      const a = this.archData[i];
+      if (a.z === 1e9) this._m.makeScale(0, 0, 0);
+      else this._m.compose(this._p.set(a.x, a.y, a.z), this._q, this._s.set(a.w, a.h, a.d));
+      this.arch.setMatrixAt(i, this._m);
     }
-    this.towers.instanceMatrix.needsUpdate = true;
-    if (dirty) this.sizesAttr.needsUpdate = true;
+    this.arch.instanceMatrix.needsUpdate = true;
 
     // gates
-    for (const g of this.gates) {
-      g.position.z += v;
-      g.rotation.z += g.userData.spin * dt;
-      if (g.position.z > 22) g.position.z -= FAR;
+    for (const G of this.gates) {
+      if (G.z === 1e9) continue;
+      G.g.rotation.z += dt * G.spin; G.ring2.rotation.z -= dt * G.spin * 1.7;
+      if (G.z > camZ + BEHIND) { G.z = 1e9; G.g.visible = false; }
     }
-
-    // monolith breathes
-    this.monolith.rotation.y += dt * 0.08;
-    this.monoInner.rotation.x -= dt * 0.25;
-    this.monoInner.rotation.z += dt * 0.17;
-    this.monoOrbit.rotation.z += dt * 0.12;
-    this.monolith.position.y = 42 + Math.sin(this.t * 0.4) * 1.5;
-
-    // streaks
-    const pos = this.streaks.geometry.attributes.position.array;
-    for (let i = 0; i < this.nStreaks; i++) {
-      const s = this.streakData[i];
-      s.z += v * s.v;
-      if (s.z > 12) { s.z = rnd(-180, -120); s.x = rnd(-40, 40); s.y = rnd(-2, 30); if (Math.abs(s.x) < 9 && s.y < 8) s.y += 10; }
-      const o = i * 6;
-      pos[o] = s.x; pos[o + 1] = s.y; pos[o + 2] = s.z;
-      pos[o + 3] = s.x; pos[o + 4] = s.y; pos[o + 5] = s.z - s.len * speedMul;
-    }
-    this.streaks.geometry.attributes.position.needsUpdate = true;
   }
-
-  burstPulse() { this.pulse = 1; }
+  reset(camZ) {
+    for (const a of this.archData) a.z = 1e9;
+    for (const G of this.gates) { G.z = 1e9; G.g.visible = false; }
+    this.nextArchZ = camZ - 6;
+    this.stageIdx = 0; this.target = this.makePal(STAGES[0]); this.pal = this.makePal(STAGES[0]); this.applyPal();
+    this.buildEnv(STAGES[0]);
+  }
 }
