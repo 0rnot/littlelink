@@ -160,7 +160,8 @@ const ShardShader = {
       // glints as shards tumble
       vec3 h = normalize(uLight + v);
       float spec = pow(max(dot(n, h), 0.0), 60.0);
-      vec3 col = uColor * diff * 0.55 + uRim * fres * 1.2 + vec3(1.0) * spec * 1.6;
+      vec3 col = uColor * diff * 0.55 + uRim * fres * 0.9 + vec3(1.0) * spec * 1.2;
+      col = min(col, vec3(1.25));
       float k = uT / uLife;
       float alpha = mix(0.85, 0.0, smoothstep(0.55, 1.0, k));
       gl_FragColor = vec4(col, alpha);

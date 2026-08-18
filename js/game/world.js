@@ -13,6 +13,7 @@ const GridShader = {
   uniforms: {
     uColor: { value: new THREE.Color() }, uColor2: { value: new THREE.Color() }, uBg: { value: new THREE.Color() },
     uPulseZ: { value: -1e9 }, uPulseT: { value: 1 },
+    uPath: { value: new THREE.Vector4(0, 0, 0, 1) },   // p1, p2, p3, gain
   },
   vertexShader: /* glsl */`
     varying vec3 vW; varying float vDist;
@@ -23,8 +24,12 @@ const GridShader = {
     }
   `,
   fragmentShader: /* glsl */`
-    uniform vec3 uColor, uColor2, uBg; uniform float uPulseZ, uPulseT;
+    uniform vec3 uColor, uColor2, uBg; uniform float uPulseZ, uPulseT; uniform vec4 uPath;
     varying vec3 vW; varying float vDist;
+    float pathX(float z) {
+      float a = clamp((-z - 120.0) / 60.0, 0.0, 10.0) * uPath.w;
+      return a * (0.62 * sin(z * 0.0105 + uPath.x) + 0.28 * sin(z * 0.0231 + uPath.y) + 0.1 * sin(z * 0.047 + uPath.z));
+    }
     float gridLine(vec2 p, float cell) {
       vec2 g = abs(fract(p / cell - 0.5) - 0.5) / fwidth(p / cell);
       return 1.0 - min(min(g.x, g.y), 1.0);
@@ -33,13 +38,14 @@ const GridShader = {
       vec2 p = vW.xz;
       float minor = gridLine(p, 1.0) * 0.10;
       float major = gridLine(p, 5.0) * 0.5;
-      float edge = 1.0 - smoothstep(0.0, 0.18, abs(abs(vW.x) - ${(HALL_W / 2).toFixed(2)}));
+      float cx = pathX(vW.z);
+      float edge = 1.0 - smoothstep(0.0, 0.18, abs(abs(vW.x - cx) - ${(HALL_W / 2).toFixed(2)}));
       // stage-gate pulse: a bright bar at the gate that fades
       float pulse = (1.0 - smoothstep(0.0, 2.5, abs(vW.z - uPulseZ))) * (1.0 - uPulseT);
       float fog = 1.0 - smoothstep(${FOG_NEAR.toFixed(1)}, ${FOG_FAR.toFixed(1)}, vDist);
       float near = smoothstep(0.0, 4.0, vDist);
       // soft lit patch under the hall (keeps the floor from being pure void)
-      float lane = 1.0 - smoothstep(3.0, ${(HALL_W / 2).toFixed(2)}, abs(vW.x));
+      float lane = 1.0 - smoothstep(3.0, ${(HALL_W / 2).toFixed(2)}, abs(vW.x - cx));
       vec3 col = uBg * (0.4 + 0.35 * lane) + uColor * (minor + major) * 0.5 + uColor2 * edge * 0.9 + uColor * pulse * 2.0;
       col = mix(uBg * 0.45, col, fog * near);
       gl_FragColor = vec4(col, 1.0);
@@ -102,8 +108,8 @@ function rnd(a, b) { return a + Math.random() * (b - a); }
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
 export class World {
-  constructor(scene, renderer) {
-    this.scene = scene;
+  constructor(scene, renderer, path) {
+    this.scene = scene; this.path = path;
     this.t = 0;
     this.stageIdx = 0;
     this.pal = this.makePal(STAGES[0]);      // current (lerped)
@@ -185,9 +191,9 @@ export class World {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(k), side: THREE.DoubleSide }));
       m.position.set(x, y, z); m.rotation.y = ry; m.lookAt(0, y * 0.5, 0); sc.add(m);
     };
-    strip(pri, -8, 6, -6, 6, 1.2, 0, 2.6); strip(sec, 8, 5, -4, 5, 1.0, 0, 2.2);
-    strip(new THREE.Color(0xffffff), 0, 12, 2, 4, 4, 0, 1.6); strip(pri, 0, 4, 12, 10, 0.6, 0, 1.4);
-    strip(sec, -6, 2.5, 8, 3, 3, 0, 1.2);
+    strip(pri, -8, 6, -6, 6, 1.2, 0, 1.3); strip(sec, 8, 5, -4, 5, 1.0, 0, 1.1);
+    strip(new THREE.Color(0xffffff), 0, 12, 2, 4, 4, 0, 0.9); strip(pri, 0, 4, 12, 10, 0.6, 0, 0.8);
+    strip(sec, -6, 2.5, 8, 3, 3, 0, 0.7);
     const tex = this.pmrem.fromScene(sc, 0.03).texture;
     if (this.envTex) this.envTex.dispose();
     this.envTex = tex; this.scene.environment = tex;
@@ -205,12 +211,14 @@ export class World {
   /** place a gate ring at world z */
   placeGate(z) {
     const G = this.gates.find(g => g.z === 1e9) || this.gates[0];
-    G.z = z; G.g.position.z = z; G.g.visible = true;
+    G.z = z; G.g.position.z = z; G.g.position.x = this.path.x(z); G.g.rotation.y = Math.atan2(-this.path.dx(z), 1); G.g.visible = true;
   }
   gatePulse(z) { this.pulseZ = z; this.pulseT = 0; }
 
   applyPal() {
     const P = this.pal;
+    this.gridMat.uniforms.uPath.value.set(this.path.p1, this.path.p2, this.path.p3, this.path.gain);
+    this.ceilMat.uniforms.uPath.value.copy(this.gridMat.uniforms.uPath.value);
     this.gridMat.uniforms.uColor.value.copy(P.primary);
     this.gridMat.uniforms.uColor2.value.copy(P.secondary);
     this.gridMat.uniforms.uBg.value.copy(P.floor).lerp(P.bg, 0.65);
@@ -233,7 +241,7 @@ export class World {
   spawnArchAt(z, stage) {
     const S = stage % STAGES.length;
     const free = () => this.archData.find(a => a.z === 1e9) || null;
-    const put = (x, y, z, w, h, d, solid) => { const a = free(); if (!a) return; Object.assign(a, { x, y, z, w, h, d, solid: !!solid }); this.mark(a); };
+    const put = (x, y, z, w, h, d, solid) => { const a = free(); if (!a) return; Object.assign(a, { x: x + this.path.x(z), y, z, w, h, d, solid: !!solid }); this.mark(a); };
     const kind = pick(["pillars", "pillars", "beam", "slabs", "steps", "arch", "monoliths", "columns"]);
     const hw = HALL_W / 2;
     switch (kind) {

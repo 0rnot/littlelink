@@ -6,7 +6,7 @@ export class Input {
     this.throwCb = null;    // (nx, ny) normalized device coords -1..1
     this.tapCb = null;      // generic tap (title / dead / pause)
     this.pauseCb = null; this.muteCb = null; this.anyCb = null;
-    this.held = false; this.heldT = 0; this.lastPt = { x: 0, y: 0 }; this.repeat = 0.14;
+    this.held = false; this.heldT = 0; this.lastPt = { x: 0, y: 0 }; this.repeat = 0.2;
     this.pointerType = "mouse";
 
     el.addEventListener("pointerdown", (e) => {

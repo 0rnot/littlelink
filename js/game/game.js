@@ -9,6 +9,7 @@ import { Balls, BALL_R } from "./balls.js";
 import { FX } from "./fx.js";
 import { Audio } from "./audio.js";
 import { Input } from "./input.js";
+import { Path } from "./path.js";
 
 const KEY = "sozoteki";
 const STAGE_LEN = 360;           // metres per stage
@@ -27,7 +28,7 @@ const PERKS = [
   { id: "fastball", fam: "弾道", name: "速球",       desc: "投げる速度 +30%。放物線が伸びる",              max: 2, syn: ["lowg"], apply: (g) => { g.perk.fast += 1; } },
   { id: "lowg",     fam: "弾道", name: "低重力",     desc: "重力 −30%。玉がまっすぐ飛ぶ",                  max: 2, syn: ["fastball"], apply: (g) => { g.perk.lowg += 1; g.balls.g = 10.5 * Math.pow(0.7, g.perk.lowg); } },
   { id: "bouncy",   fam: "弾道", name: "跳弾",       desc: "玉が壁や床で 6 回まで跳ねる",                  max: 1, syn: ["pierce"], apply: (g) => { g.perk.bouncy = 1; g.balls.maxBounces = 6; } },
-  { id: "rapid",    fam: "弾道", name: "連射",       desc: "投げの間隔 −45%。長押しの連投が速い",           max: 1, syn: ["thrift", "regen"], apply: (g) => { g.perk.rapid = 1; g.input.repeat = 0.08; } },
+  { id: "rapid",    fam: "弾道", name: "連射",       desc: "投げの間隔 −45%。長押しの連投が速い",           max: 1, syn: ["thrift", "regen"], apply: (g) => { g.perk.rapid = 1; g.input.repeat = 0.11; } },
   { id: "homing",   fam: "弾道", name: "誘導",       desc: "玉が近くの「必須の板」の中心へ少し曲がる",      max: 1, syn: ["slowmo", "pierce"], apply: (g) => { g.perk.homing = 1; } },
   // 破壊
   { id: "pierce",   fam: "破壊", name: "貫通弾",     desc: "板を抜けても失速しない・装甲を一撃で抜く",      max: 1, syn: ["shock", "bouncy"], apply: (g) => { g.perk.pierce = 1; } },
@@ -96,10 +97,11 @@ export class Game {
     this.camPrev = new THREE.Vector3(0, CAM_Y, 0);
     this.camZ = 0;
 
-    this.world = new World(this.scene, this.renderer);
+    this.path = new Path();
+    this.world = new World(this.scene, this.renderer, this.path);
     this.fx = new FX(this.scene, this.hud);
     this.shards = new ShardClouds(this.scene, 26);
-    this.glass = new Glass(this.scene, this.shards, this.fx);
+    this.glass = new Glass(this.scene, this.shards, this.fx, this.path);
     this.balls = new Balls(this.scene);
     this.audio = new Audio();
     this.post = new Post(this.renderer, this.scene, this.camera, { bloomStrength: reduced ? 0.25 : 0.38, radius: 0.22, threshold: 0.9, reduced });
@@ -110,7 +112,7 @@ export class Game {
     this.active = false; this.raf = 0; this.last = 0; this.t = 0;
     this.frameAcc = 0; this.frameN = 0; this.shake = 0;
     this._solids = []; this._v = new THREE.Vector3(); this._d = new THREE.Vector3(); this._o = new THREE.Vector3();
-    this._camV = new THREE.Vector3();
+    this._camV = new THREE.Vector3(); this._fwd = new THREE.Vector3(0, 0, -1); this._look = new THREE.Vector3();
     this.resetRun();
 
     /* wiring */
@@ -180,12 +182,13 @@ export class Game {
     this.taken = {}; this.regenT = 0; this.timeScale = 1; this.pickChoices = null; this.collectN = 0;
     if (this.balls) { this.balls.scale = 1; this.balls.g = 10.5; this.balls.magnetK = 0; this.balls.magnetR = 4; this.balls.maxBounces = 3; }
     if (this.glass) { this.glass.crystalScale = 1; this.glass.crystalBias = 0; }
-    if (this.input) this.input.repeat = 0.14;
+    if (this.input) this.input.repeat = 0.2;
   }
   start() {
     this.glass.clear(); this.shards.clear(); this.balls.clear(); this.fx.clearAll();
     this.resetRun();
     this.camZ = 0; this.camPos.set(0, CAM_Y, 0); this.camPrev.copy(this.camPos);
+    this.path.reseed();
     this.world.reset(this.camZ);
     this.stage.style.setProperty("--cd-accent", "#" + new THREE.Color(STAGES[0].primary).getHexString());
     this.glass.nextZ = -40;
@@ -353,7 +356,7 @@ export class Game {
     this._d.set(nx, ny, 1).unproject(cam).sub(this._o).normalize();   // far-plane point → true ray
     // slight upward bias so long throws arc rather than dive
     this._d.y += 0.045; this._d.normalize();
-    this._camV.set(0, 0, -this.speed);
+    this._camV.copy(this._fwd).multiplyScalar(this.speed);
     let n = this.multi + this.perk.multi;
     if (this.perk.laststand && this.balls_ <= 5) n = Math.max(n, 3);
     const sp = 27 * (1 + 0.3 * this.perk.fast);
@@ -484,8 +487,10 @@ export class Game {
     this.throwT -= dt;
     if (this.invuln > 0) this.invuln -= dt;
     // speed ramps with stage, eases within the stage
-    const target = Math.min(28, 8 + this.stageIdx * 1.7) * Math.pow(0.85, this.perk.brake) * Math.pow(1.2, this.perk.hurry);
-    this.speed += (target - this.speed) * Math.min(1, dt * 0.5);
+    const mod = 1 + 0.22 * Math.sin(this.dist * 0.021 + 1.2) + 0.08 * Math.sin(this.dist * 0.061);
+    const target = Math.min(30, 8.5 + this.stageIdx * 1.8) * mod * Math.pow(0.85, this.perk.brake) * Math.pow(1.2, this.perk.hurry);
+    this.speed += (target - this.speed) * Math.min(1, dt * 0.6);
+    this.path.gain = 1 + Math.min(0.8, this.stageIdx * 0.12);
     if (this.perk.regen) { this.regenT += dt; if (this.regenT > 5 / this.perk.regen) { this.regenT = 0; this.balls_ += 1; this.audio.ballAdd(); } }
     // 予知: slow time when a must-break pane is close and still standing
     let slow = 1;
@@ -555,9 +560,15 @@ export class Game {
     const sh = reduced ? 0 : this.shake * this.shake;
     const swx = Math.sin(this.t * 0.7) * 0.12 + Math.sin(this.t * 1.9) * 0.04;
     const swy = Math.sin(this.t * 1.3) * 0.05;
-    this.camPos.set(swx + (Math.random() - 0.5) * sh * 0.5, CAM_Y + swy + (Math.random() - 0.5) * sh * 0.4, this.camZ);
+    const px = this.path.x(this.camZ);
+    this.path.dir(this.camZ, this._fwd);
+    this.camPos.set(px + swx + (Math.random() - 0.5) * sh * 0.5, CAM_Y + swy + (Math.random() - 0.5) * sh * 0.4, this.camZ);
     this.camera.position.copy(this.camPos);
-    this.camera.rotation.set(Math.sin(this.t * 0.9) * 0.006, -swx * 0.02, Math.sin(this.t * 0.5) * 0.008 + (Math.random() - 0.5) * sh * 0.02);
+    this._look.copy(this.camPos).addScaledVector(this._fwd, 10); this._look.y += Math.sin(this.t * 0.9) * 0.06;
+    this.camera.lookAt(this._look);
+    // bank into the bend, plus hand-held sway and hit shake
+    this.camera.rotateZ(-this._fwd.x * 0.35 + Math.sin(this.t * 0.5) * 0.008 + (Math.random() - 0.5) * sh * 0.02);
+    this.camera.rotateY(-swx * 0.02);
     // fov breathes with speed
     const fovBase = this.w / this.h < 0.75 ? 82 : 70;
     const fov = fovBase + (v - 8) * 0.6;
