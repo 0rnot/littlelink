@@ -3,8 +3,8 @@
 export class Path {
   constructor() { this.reseed(); }
   reseed() { this.p1 = Math.random() * 6.28; this.p2 = Math.random() * 6.28; this.p3 = Math.random() * 6.28; this.gain = 1; }
-  amp(z) { return Math.min(10, Math.max(0, (-z - 120) / 60)) * this.gain; }
-  x(z) { return this.amp(z) * (0.62 * Math.sin(z * 0.0105 + this.p1) + 0.28 * Math.sin(z * 0.0231 + this.p2) + 0.1 * Math.sin(z * 0.047 + this.p3)); }
+  amp(z) { return Math.min(6, Math.max(0, (-z - 120) / 80)) * this.gain; }
+  x(z) { return this.amp(z) * (0.62 * Math.sin(z * 0.0072 + this.p1) + 0.28 * Math.sin(z * 0.0151 + this.p2) + 0.1 * Math.sin(z * 0.029 + this.p3)); }
   /** dx/dz (numerical) */
   dx(z) { const h = 0.5; return (this.x(z + h) - this.x(z - h)) / (2 * h); }
   /** unit forward direction at z (moving toward -z) */

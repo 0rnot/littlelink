@@ -30,8 +30,19 @@ export class Glass {
 
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
     const unitBoxEdges = new THREE.EdgesGeometry(unitBox);
-    const pyr = new THREE.ConeGeometry(0.62, 1.5, 4, 1); pyr.rotateY(Math.PI / 4);
+    const pyr = new THREE.OctahedronGeometry(0.75, 0);      // a regular octahedron: the crystal
     const pyrEdges = new THREE.EdgesGeometry(pyr, 10);
+    /* metal: unbreakable, balls clang off it */
+    this.metalMat = new THREE.MeshStandardMaterial({ color: 0x14161c, metalness: 0.85, roughness: 0.6, envMapIntensity: 0.45 });
+    this.edgeMatM = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+    const orbGeo = new THREE.SphereGeometry(0.34, 16, 12);
+    /* perk core: small, bright, restless — the roguelike pickup */
+    this.coreMat = new THREE.MeshBasicMaterial({ color: 0xffb84a, transparent: true, opacity: 0.85 });
+    this.coreEdge = new THREE.LineBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 1 });
+    const coreGeo = new THREE.IcosahedronGeometry(0.34, 0);
+    const coreRingGeo = new THREE.TorusGeometry(0.62, 0.035, 6, 24);
+    const turretGeo = new THREE.BoxGeometry(1.1, 0.9, 1.1);
+    const barrelGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.9, 10); barrelGeo.rotateX(Math.PI / 2); barrelGeo.translate(0, 0.1, 0.7);
     const cube = new THREE.BoxGeometry(0.9, 0.9, 0.9);
     const cubeEdges = new THREE.EdgesGeometry(cube);
 
@@ -42,13 +53,18 @@ export class Glass {
         let inner = null;
         if (kind === "pane") { mesh = new THREE.Mesh(unitBox, this.glassMat); edges = new THREE.LineSegments(unitBoxEdges, this.edgeMat); inner = new THREE.LineSegments(unitBoxEdges, this.edgeMatC); inner.visible = false; }
         else if (kind === "crystal") { mesh = new THREE.Mesh(pyr, this.crystalMat); edges = new THREE.LineSegments(pyrEdges, this.edgeMatC); }
+        else if (kind === "metal") { mesh = new THREE.Mesh(unitBox, this.metalMat); edges = new THREE.LineSegments(unitBoxEdges, this.edgeMatM); }
+        else if (kind === "turret") { mesh = new THREE.Mesh(turretGeo, this.metalMat); edges = new THREE.LineSegments(new THREE.EdgesGeometry(turretGeo), this.edgeMatM); const barrel = new THREE.Mesh(barrelGeo, this.metalMat); mesh.add(barrel); }
+        else if (kind === "core") { mesh = new THREE.Mesh(coreGeo, this.coreMat); edges = new THREE.LineSegments(new THREE.EdgesGeometry(coreGeo), this.coreEdge); const r1 = new THREE.Mesh(coreRingGeo, this.coreEdge.clone ? new THREE.MeshBasicMaterial({ color: 0xffe2a8 }) : this.coreMat); const r2 = r1.clone(); r2.rotation.x = Math.PI / 2; mesh.add(r1, r2); }
+        else if (kind === "orb") { mesh = new THREE.Mesh(orbGeo, this.crystalMat); edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(0.36, 0)), this.edgeMatC); }
         else { mesh = new THREE.Mesh(cube, this.crystalMat); edges = new THREE.LineSegments(cubeEdges, this.edgeMatC); }
         g.add(mesh, edges); if (inner) g.add(inner); g.visible = false; scene.add(g);
         this.items.push({ kind, g, mesh, edges, inner, alive: false, hp: 1, armor: false, x: 0, y: 0, z: 1e9, w: 1, h: 1, t: 0.08, r: 0.7, must: false,
-          motion: "static", amp: 0, freq: 1, ph: 0, pivot: 0, spin: 0, age: 0, missed: false, yaw: 0 });
+          motion: "static", amp: 0, freq: 1, ph: 0, pivot: 0, spin: 0, age: 0, missed: false, yaw: 0, fireT: 0, vx: 0, vy: 0, vz: 0 });
       }
     };
-    mk("pane", 44); mk("crystal", 40); mk("cube", 24);
+    mk("pane", 44); mk("crystal", 40); mk("cube", 24); mk("metal", 24); mk("turret", 6); mk("orb", 24); mk("core", 4);
+    this.lastCoreZ = 0;
     this.solids = [];
     this.crystalScale = 1; this.crystalBias = 0;
   }
@@ -92,6 +108,44 @@ export class Glass {
     it.g.position.set(x, y, z); it.g.rotation.set(Math.random(), Math.random(), Math.random()); it.g.visible = true;
     return it;
   }
+  /** unbreakable steel plate; same motions as panes; balls bounce, the camera passes (never on the path when you arrive) */
+  metal(x, y, z, w, h, opts) {
+    const it = this.free("metal"); if (!it) return null;
+    const o = opts || {};
+    x += this.path.x(z); if (o.cx != null) o.cx += this.path.x(z);
+    Object.assign(it, { alive: true, x, y, z, w, h, t: o.t || 0.16, must: false, motion: o.motion || "static",
+      amp: o.amp || 0, freq: o.freq || 1, ph: o.ph != null ? o.ph : Math.random() * 6.28, pivot: o.pivot || 0, age: 0, missed: false,
+      hp: 999, armor: false, trig: false, trigT: 0, x2: o.x2 || 0, y2: o.y2 || 0, r2: o.r2 || 0, cx: o.cx || 0, cy: o.cy || 0 });
+    it.mesh.scale.set(w, h, it.t); it.edges.scale.set(w, h, it.t);
+    it.mesh.position.set(0, it.pivot ? -h / 2 : 0, 0); it.edges.position.copy(it.mesh.position);
+    it.g.position.set(x, y, z); it.g.rotation.set(0, Math.atan2(-this.path.dx(z), 1), 0); it.g.visible = true;
+    it.yaw = it.g.rotation.y;
+    return it;
+  }
+  turret(x, y, z, opts) {
+    const it = this.free("turret"); if (!it) return null;
+    x += this.path.x(z);
+    Object.assign(it, { alive: true, x, y, z, r: 0.8, must: false, motion: "turret", amp: 0, freq: (opts && opts.rate) || 1.6, ph: 0, age: 0, missed: false, fireT: 1.0 + Math.random(), hp: 999 });
+    it.mesh.scale.setScalar(1); it.edges.scale.setScalar(1);
+    it.g.position.set(x, y, z); it.g.rotation.set(0, 0, 0); it.g.visible = true;
+    return it;
+  }
+  /** glass orb fired at the camera; breakable, hurts if it arrives */
+  orb(x, y, z, vx, vy, vz) {
+    const it = this.free("orb"); if (!it) return null;
+    Object.assign(it, { alive: true, x, y, z, r: 0.36, must: false, motion: "orb", vx, vy, vz, age: 0, missed: false, hp: 1 });
+    it.mesh.scale.setScalar(1); it.edges.scale.setScalar(1);
+    it.g.position.set(x, y, z); it.g.visible = true;
+    return it;
+  }
+  core(x, y, z, opts) {
+    const it = this.free("core"); if (!it) return null;
+    x += this.path.x(z);
+    Object.assign(it, { alive: true, x, y, z, r: 0.5, must: false, motion: "core", amp: (opts && opts.amp) || 1.2, freq: (opts && opts.freq) || 2.0, ph: Math.random() * 6.28, spin: 3, age: 0, missed: false, hp: 1 });
+    it.mesh.scale.setScalar(1); it.edges.scale.setScalar(1);
+    it.g.position.set(x, y, z); it.g.visible = true;
+    return it;
+  }
   kill(it) { it.alive = false; it.g.visible = false; it.z = 1e9; }
 
   /** a pane that is guaranteed to cover the camera point (0, camY), but with random size + offset.
@@ -107,13 +161,14 @@ export class Glass {
   /** lay out one obstacle set at z; returns gap to next set */
   spawnSet(z, stage, camY) {
     const s = stage;
-    const list = ["wall", "wall", "wallSmall", "crystalArc", "wallPair", "cubes", "sidePanes", "pillars"];
-    if (s >= 1) list.push("hanging", "grid", "wallSmall", "flip", "door", "cage");
-    if (s >= 2) list.push("spinner", "hanging", "orbitPair", "drop", "zigzag", "rotor", "pillars");
-    if (s >= 3) list.push("slider", "bigWall", "grid", "windmill", "rise", "doubleWall", "advance", "door");
-    if (s >= 4) list.push("spinner", "slider", "doubleWall", "drop", "curtain", "rotor", "cage");
-    if (s >= 5) list.push("bigWall", "gauntlet", "windmill", "zigzag", "curtain", "wallSmall", "advance", "keyhole");
-    if (s >= 7) list.push("gauntlet", "gauntlet", "windmill", "curtain", "orbitPair", "flip", "rotor", "advance");
+    const list = ["wall", "wall", "wallSmall", "crystalArc", "wallPair", "pillars"];
+    if (s >= 2 && Math.random() < 0.5) list.push("sidePanes"); if (Math.random() < 0.6) list.push("cubes");
+    if (s >= 1) list.push("hanging", "grid", "wallSmall", "flip", "door", "cage", "bars");
+    if (s >= 2) list.push("spinner", "hanging", "orbitPair", "drop", "zigzag", "rotor", "pillars", "shutter");
+    if (s >= 3) list.push("slider", "bigWall", "grid", "windmill", "rise", "doubleWall", "advance", "door", "turret", "bars");
+    if (s >= 4) list.push("spinner", "slider", "doubleWall", "drop", "curtain", "rotor", "cage", "shutter", "turret");
+    if (s >= 5) list.push("bigWall", "gauntlet", "windmill", "zigzag", "curtain", "wallSmall", "advance", "keyhole", "shutterPair");
+    if (s >= 7) list.push("gauntlet", "gauntlet", "windmill", "curtain", "orbitPair", "flip", "rotor", "advance", "turret", "shutterPair");
     if (s <= 2) list.push("crystalLine");
     if (this.crystalBias) list.push("crystalArc", "crystalLine");
     const kind = pick(list);
@@ -184,6 +239,27 @@ export class Glass {
         for (let i = -2; i <= 2; i++) for (let j = 0; j < 3; j++) { const cx = i * (cw + 0.15), cy = 0.3 + ch / 2 + j * (ch + 0.15); const onPath = Math.abs(cx) < cw / 2 && Math.abs(cy - camY) < ch / 2; if (onPath) continue; this.pane(cx, cy, z, cw, ch, {}); }
         break;
       }
+      case "shutter": { // steel plate sweeps across a must pane; it parks open when you get close, so break the glass in the gaps
+        const it = this.mustPane(z, camY, s); if (!it) break;
+        this.metal(it.x - this.path.x(z), it.y, z + 0.9, it.w + 0.6, it.h + 0.4, { motion: "shutter", amp: it.w + 0.9, freq: rnd(0.9, 1.4) * fq, r2: side() });
+        break;
+      }
+      case "shutterPair": { // two must panes, each shuttered, close together
+        for (let k = 0; k < 2; k++) { const zz = z - k * 7; const it = this.mustPane(zz, camY, s); if (!it) continue; this.metal(it.x - this.path.x(zz), it.y, zz + 0.9, it.w + 0.6, it.h + 0.4, { motion: "shutter", amp: it.w + 0.9, freq: rnd(1.0, 1.6) * fq, r2: k ? -1 : 1 }); }
+        gap += 5; break;
+      }
+      case "bars": { // steel grille in front of a pane; throw between the bars (the camera passes between them too)
+        const it = this.mustPane(z, camY, s); if (!it) break;
+        const pitch = rnd(0.9, 1.3), n = 5;
+        for (let i = 0; i < n; i++) { const bx = (i - (n - 1) / 2) * pitch + pitch / 2; if (Math.abs(bx) < 0.35) continue; this.metal(bx, camY, z + 1.2, 0.14, HALL_H - 0.4, { t: 0.14 }); }
+        break;
+      }
+      case "turret": { // wall-mounted cannon lobbing glass orbs at you; shoot the orbs or eat −5 each
+        const sd = side();
+        this.turret(sd * (HW - 0.9), rnd(2.2, 4.5), z, { rate: 1.9 - Math.min(0.9, s * 0.1) });
+        if (s >= 5 && Math.random() < 0.5) this.turret(-sd * (HW - 0.9), rnd(2.2, 4.5), z - 6, { rate: 2.1 - Math.min(0.9, s * 0.1) });
+        gap += 6; break;
+      }
       case "sidePanes": { for (let i = 0; i < 3; i++) { this.pane(side() * rnd(2.4, 4.0), rnd(1.4, 4.8), z - i * rnd(2.5, 5), rnd(1.0, 2.6), rnd(1.2, 3.2), { motion: pick(["static", "bobp", "rotY", "swing"]), amp: 0.3, freq: rnd(0.6, 1.4), pivot: 1 }); } break; }
       case "gauntlet": { const n = 3 + Math.min(3, (s / 3) | 0); for (let i = 0; i < n; i++) this.mustPane(z - i * rnd(4.5, 6.5), camY, s, { motion: pick(["static", "slide", "bobp", "rotY"]), amp: 1.1 * am, freq: 1.2 * fq }); gap += 3 * n; break; }
       case "crystalArc": { const n = 3 + (Math.random() * 3 | 0); const cy = rnd(1.5, 3.5); const spread = rnd(2.5, 4.5); for (let i = 0; i < n; i++) { const t = n === 1 ? 0 : i / (n - 1) - 0.5; this.crystal(t * spread * 2, cy + Math.cos(t * Math.PI) * 1.2, z - Math.abs(t) * 3, s >= 3 && Math.random() < 0.5 ? { motion: "orbitc", amp: 0.8, freq: 1.5 } : {}); } gap -= 3; break; }
@@ -197,7 +273,17 @@ export class Glass {
   populate(camZ, stage, camY, ahead) {
     if (this.nextZ > camZ - 30) this.nextZ = camZ - 30;
     let guard = 0;
-    while (this.nextZ > camZ - ahead && guard++ < 20) this.nextZ -= this.spawnSet(this.nextZ, stage, camY);
+    while (this.nextZ > camZ - ahead && guard++ < 20) {
+      const z = this.nextZ;
+      this.nextZ -= this.spawnSet(z, stage, camY);
+      // perk core: rare, off-centre, restless; sometimes boxed in glass
+      if (this.lastCoreZ - z > 170 && Math.random() < 0.28) {
+        this.lastCoreZ = z;
+        const cz = z - 4, cx = (Math.random() < 0.5 ? -1 : 1) * rnd(1.8, 3.6), cy = rnd(1.6, 4.6);
+        this.core(cx, cy, cz, { amp: rnd(0.9, 1.5), freq: rnd(1.6, 2.6) });
+        if (Math.random() < 0.35) { this.pane(cx, cy, cz + 1.4, 3.4, 3.2, {}); }
+      }
+    }
   }
 
   /* ---------- per frame ---------- */
@@ -207,6 +293,7 @@ export class Glass {
     this.crystalMat.color.copy(pal.glass); this.crystalMat.emissive.copy(pal.primary);
     this.edgeMat.color.copy(pal.primary).multiplyScalar(1.5);
     this.edgeMatC.color.copy(pal.primary).multiplyScalar(2.0);
+    this.edgeMatM.color.copy(pal.primary).multiplyScalar(0.55);
     const passed = [];
     for (const it of this.items) {
       if (!it.alive) continue;
@@ -218,6 +305,19 @@ export class Glass {
         case "rotX":  g.rotation.x = time * it.freq + it.ph; break;
         case "slide": g.position.x = it.x + Math.sin(time * it.freq + it.ph) * it.amp; break;
         case "door":  g.position.x = it.x + it.r2 * (0.5 + 0.5 * Math.sin(time * it.freq + it.ph)) * it.amp; break;   // r2 = ±1 side
+        case "shutter": {   // sweep while far; ease to the open side once the camera is within 7 m
+          const openX = it.x + it.r2 * it.amp;
+          if (it.z > camZ - 7) { it.trigT = Math.min(1, it.trigT + dt * 3); g.position.x += (openX - g.position.x) * Math.min(1, dt * 8); }
+          else g.position.x = it.x + Math.sin(time * it.freq + it.ph) * it.amp * 0.5 + it.r2 * it.amp * 0.5;
+          break;
+        }
+        case "turret": {
+          g.lookAt(this.camTarget || g.position);
+          if (it.z > camZ - 48 && it.z < camZ + 2) { it.fireT -= dt; if (it.fireT <= 0) { it.fireT = it.freq; if (this.onFire) this.onFire(it); } }
+          break;
+        }
+        case "core": { const a = time * it.freq + it.ph; g.position.x = it.x + Math.cos(a) * it.amp; g.position.y = Math.max(0.7, it.y + Math.sin(a * 1.7) * it.amp * 0.6); g.rotation.y += dt * it.spin; g.rotation.x += dt * it.spin * 0.6; break; }
+        case "orb": { g.position.x += it.vx * dt; g.position.y += it.vy * dt; g.position.z += it.vz * dt; g.rotation.x += dt * 4; g.rotation.y += dt * 3; if (it.age > 5) { this.kill(it); continue; } break; }
         case "advance": {   // slides toward the camera once you're within range
           if (!it.trig && it.z > camZ - 40) it.trig = true;
           if (it.trig) { it.trigT += dt; g.position.z = it.z + it.trigT * it.amp; }
@@ -238,7 +338,7 @@ export class Glass {
       // materialise
       const sc = Math.min(1, it.age * 4);
       if (sc < 1) g.scale.setScalar(sc); else if (g.scale.x !== 1) g.scale.setScalar(1);
-      if (it.z > camZ + 4) { passed.push(it); this.kill(it); }
+      if (it.z > camZ + 4 || (it.kind === "orb" && g.position.z > camZ + 4)) { passed.push(it); this.kill(it); }
     }
     return passed;
   }
@@ -268,6 +368,20 @@ export class Glass {
       }
     }
     return null;
+  }
+  /** swept sphere vs steel plate: reflects the ball if it crosses; returns true on clang */
+  bounceMetal(it, b, r) {
+    const h = this.hitPane(it, b.pp, b.p, r);
+    if (!h) return false;
+    // reflect velocity across the plate's local z axis
+    it.g.updateMatrixWorld(true);
+    this._n.setFromMatrix4(it.mesh.matrixWorld);          // local → world (with scale)
+    const zAxis = this._v.set(0, 0, 1).applyMatrix3(this._n).normalize();
+    const vn = b.v.dot(zAxis);
+    b.v.addScaledVector(zAxis, -1.7 * vn);                 // restitution 0.7
+    b.p.copy(b.pp).addScaledVector(zAxis, Math.sign(vn) < 0 ? 0.05 : -0.05);
+    b.bounces += 1;
+    return true;
   }
   /** swept sphere vs crystal/cube (as sphere) */
   hitSolid(it, p0, p1, r) {
@@ -317,5 +431,5 @@ export class Glass {
     this.kill(it);
   }
 
-  clear() { for (const it of this.items) this.kill(it); }
+  clear() { for (const it of this.items) this.kill(it); this.lastCoreZ = 0; }
 }

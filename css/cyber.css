@@ -712,3 +712,10 @@ body.game-on main, body.game-on footer { visibility: hidden; }
 /* held perks: tiny tags above the bottom meters */
 .cd-perks { position: absolute; left: clamp(.7rem, 3vw, 2rem); bottom: calc(5.4rem + var(--safe-b)); display: flex; flex-wrap: wrap; gap: .25rem; max-width: 60vw; }
 .cd-perks i { font-style: normal; font-size: .5rem; letter-spacing: .12em; color: var(--fg-dim); border: 1px solid var(--line); padding: .12rem .35rem; background: rgba(0,0,0,.5); }
+
+/* fixed reticle: an anchor for the eye while the hall bends (and an aim mark) */
+.cd-reticle { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%); pointer-events: none; opacity: .55; }
+.cd-reticle::before, .cd-reticle::after { content: ""; position: absolute; background: var(--white); box-shadow: 0 0 6px var(--cd-accent); }
+.cd-reticle::before { left: 50%; top: 0; width: 1px; height: 100%; transform: translateX(-50%); }
+.cd-reticle::after { top: 50%; left: 0; height: 1px; width: 100%; transform: translateY(-50%); }
+.cd-stage:not(.playing) .cd-reticle { display: none; }

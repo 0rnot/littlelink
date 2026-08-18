@@ -26,7 +26,7 @@ export class Balls {
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(1, 1, 1);
     this.trailColor = new THREE.Color(0xffffff);
     this.g = 10.5; this.scale = 1; this.maxBounces = 3;   // perks tweak these
-    this.magnets = null; this.magnetK = 0; this.magnetR = 4;
+    this.magnets = null; this.magnetK = 0; this.magnetR = 4; this.wind = 0;
   }
 
   throw(origin, dir, speed, inheritV) {
@@ -46,6 +46,7 @@ export class Balls {
       b.t += dt;
       b.pp.copy(b.p);
       b.v.y -= this.g * dt;
+      if (this.wind) b.v.x += this.wind * dt;
       // crystal magnet: bend toward the nearest crystal within reach
       if (this.magnetK > 0 && this.magnets) {
         let best = null, bd = this.magnetR * this.magnetR;

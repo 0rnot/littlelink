@@ -26,7 +26,7 @@ const PERKS = [
   { id: "multi",    fam: "弾道", name: "多重投射",   desc: "1 投で飛ぶ玉 +1（消費は 1 のまま）",            max: 2, syn: ["spread", "fastball"], apply: (g) => { g.perk.multi += 1; } },
   { id: "spread",   fam: "弾道", name: "散弾",       desc: "投げるたび左右にも 1 発ずつ、広めに飛ぶ",        max: 1, syn: ["multi", "bigball"], apply: (g) => { g.perk.spread = 1; } },
   { id: "fastball", fam: "弾道", name: "速球",       desc: "投げる速度 +30%。放物線が伸びる",              max: 2, syn: ["lowg"], apply: (g) => { g.perk.fast += 1; } },
-  { id: "lowg",     fam: "弾道", name: "低重力",     desc: "重力 −30%。玉がまっすぐ飛ぶ",                  max: 2, syn: ["fastball"], apply: (g) => { g.perk.lowg += 1; g.balls.g = 10.5 * Math.pow(0.7, g.perk.lowg); } },
+  { id: "lowg",     fam: "弾道", name: "低重力",     desc: "重力 −30%。玉がまっすぐ飛ぶ",                  max: 2, syn: ["fastball"], apply: (g) => { g.perk.lowg += 1; g.balls.g = 10.5 * (g.gMul || 1) * Math.pow(0.7, g.perk.lowg); } },
   { id: "bouncy",   fam: "弾道", name: "跳弾",       desc: "玉が壁や床で 6 回まで跳ねる",                  max: 1, syn: ["pierce"], apply: (g) => { g.perk.bouncy = 1; g.balls.maxBounces = 6; } },
   { id: "rapid",    fam: "弾道", name: "連射",       desc: "投げの間隔 −45%。長押しの連投が速い",           max: 1, syn: ["thrift", "regen"], apply: (g) => { g.perk.rapid = 1; g.input.repeat = 0.11; } },
   { id: "homing",   fam: "弾道", name: "誘導",       desc: "玉が近くの「必須の板」の中心へ少し曲がる",      max: 1, syn: ["slowmo", "pierce"], apply: (g) => { g.perk.homing = 1; } },
@@ -102,6 +102,8 @@ export class Game {
     this.fx = new FX(this.scene, this.hud);
     this.shards = new ShardClouds(this.scene, 26);
     this.glass = new Glass(this.scene, this.shards, this.fx, this.path);
+    this.glass.camTarget = this.camPos;
+    this.glass.onFire = (t) => this.turretFire(t);
     this.balls = new Balls(this.scene);
     this.audio = new Audio();
     this.post = new Post(this.renderer, this.scene, this.camera, { bloomStrength: reduced ? 0.25 : 0.38, radius: 0.22, threshold: 0.9, reduced });
@@ -180,6 +182,8 @@ export class Game {
     this.nextGate = -STAGE_LEN; this.gatePlaced = false; this.throwT = 0;
     this.perk = {}; for (const k of PERK_KEYS) this.perk[k] = 0;
     this.taken = {}; this.regenT = 0; this.timeScale = 1; this.pickChoices = null; this.collectN = 0;
+    this.zone = null; this.nextZoneZ = -260; this.gMul = 1; this.zoneSpeed = 1;
+    if (this.balls) this.balls.wind = 0; if (this.world) { this.world.setMotes(null); this.world.fogTarget = 210; }
     if (this.balls) { this.balls.scale = 1; this.balls.g = 10.5; this.balls.magnetK = 0; this.balls.magnetR = 4; this.balls.maxBounces = 3; }
     if (this.glass) { this.glass.crystalScale = 1; this.glass.crystalBias = 0; }
     if (this.input) this.input.repeat = 0.2;
@@ -245,7 +249,7 @@ export class Game {
       <p class="cd-k">// AMUSEMENT UNIT 01</p>
       <h2 class="cd-h glitch" data-text="創造的破壊">創造的破壊</h2>
       <p class="cd-sub">CREATIVE DESTRUCTION</p>
-      <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると 10 個失う。<br>玉が 0 のときにぶつかったら、そこまで。<br>360 m ごとに景色が変わり、強化を 1 つ選ぶ。組み合わせで先へ。</p>
+      <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると 10 個失う。<br>玉が 0 のときにぶつかったら、そこまで。<br>360 m ごとに景色が変わる。金色の CORE を撃ち抜くと強化を 1 つ選べる。</p>
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO ENTER" : "CLICK TO ENTER"}</button>
       <p class="cd-hint">${isTouch ? "タップした場所へ投げる ／ 長押しで連投" : "クリックした場所へ投げる ／ 長押しで連投 ／ Space: 正面へ ／ P: 一時停止 ／ M: 音"}</p>
       <p class="cd-fine">BEST ${fmt(this.stats.best)} m — 出撃 ${this.stats.runs} 回 — 割ったガラス ${fmt(this.stats.kills)}</p>
@@ -281,7 +285,7 @@ export class Game {
     this.audio.padChord(STAGES[this.stageIdx % STAGES.length].chord);
     this.el.overlay.hidden = false;
     this.el.overlay.innerHTML = `<div class="cd-card cd-pickcard">
-      <p class="cd-k">// STAGE ${pad2(this.stageIdx)} CLEAR — 強化を 1 つ</p>
+      <p class="cd-k">// CORE 取得 — 強化を 1 つ</p>
       <div class="cd-picks">${picks.map((p, i) => { const syn = p.syn.filter(id => this.taken[id]).map(id => PERKS.find(q => q.id === id).name); return `<button class="cd-pick" type="button" data-pick="${i}"><span class="n">${i + 1}</span><span class="fam">${p.fam}</span><b>${p.name}</b><small>${p.desc}</small>${syn.length ? `<em class="syn">◆ 相性: ${syn.join("・")}</em>` : ""}${this.taken[p.id] ? `<em>取得済 ×${this.taken[p.id]}</em>` : ""}</button>`; }).join("")}</div>
       <p class="cd-hint">${isTouch ? "タップで選択" : "クリック or 1 / 2 / 3 キー"}</p></div>`;
     this.el.overlay.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); this.pick(+b.dataset.pick); }));
@@ -369,11 +373,64 @@ export class Game {
     this.audio.throw();
     this.renderHUD();
   }
+  coreHit(it) {
+    const p = it.g.position;
+    this.fx.explode(p.x, p.y, p.z, 0xffb84a, 0.8, true);
+    this.fx.ring(p.x, p.y, p.z, 0xffe2a8, 0.3, 6, 0.6, 2);
+    this.fx.pop(p.x, p.y + 0.8, p.z, "CORE", "big");
+    this.glass.kill(it);
+    this.audio.multi(3); this.audio.stage();
+    this.post.hit(0.5);
+    this.offerPerks();
+  }
+  turretFire(t) {
+    if (this.state !== "play") return;
+    // lead the camera: where will it be when the orb arrives?
+    const sp = 15 + this.stageIdx * 0.8;
+    const dz = this.camPos.z - t.g.position.z; const dist = Math.hypot(this.camPos.x - t.g.position.x, this.camPos.y - t.g.position.y, dz);
+    const tt = dist / (sp + this.speed * 0.4);
+    const tz = this.camZ - this.speed * tt * 0.9, tx = this.path.x(tz) + (Math.random() - 0.5) * 0.6, ty = CAM_Y + (Math.random() - 0.5) * 0.4;
+    const dx = tx - t.g.position.x, dy = ty - t.g.position.y, dzz = tz - t.g.position.z; const L = Math.hypot(dx, dy, dzz) || 1;
+    this.glass.orb(t.g.position.x, t.g.position.y, t.g.position.z, dx / L * sp, dy / L * sp, dzz / L * sp);
+    this.audio.throw();
+    this.fx.flash(t.g.position.x, t.g.position.y, t.g.position.z, this.world.pal.primary.getHex(), 1.2, 0.1);
+  }
+  /* zones: fog (visibility) / low-g / high-g stretches, 1–2 per stage from stage 2 */
+  updateZones() {
+    if (this.zone) {
+      if (this.camZ < this.zone.z1) { // leave
+        this.zone = null; this.world.fogTarget = 210; this.gMul = 1; this.balls.g = 10.5 * Math.pow(0.7, this.perk.lowg); this.balls.wind = 0; this.zoneSpeed = 1; this.world.setMotes(null); this.banner("区画を抜けた");
+      }
+      return;
+    }
+    if (this.stageIdx >= 1 && this.camZ < this.nextZoneZ) {
+      const kinds = ["fog", "lowg", "highg", "wind", "boost", "dark"]; const kind = kinds[Math.floor(Math.random() * kinds.length)];
+      const len = 80 + Math.random() * 60;
+      this.zone = { kind, z0: this.camZ, z1: this.camZ - len };
+      this.nextZoneZ = this.camZ - len - 130 - Math.random() * 120;
+      if (kind === "fog") { this.world.fogTarget = 58; this.banner("視界不良区画 // 見えてから投げるしかない"); }
+      if (kind === "dark") { this.world.fogTarget = 34; this.banner("暗黒区画 // 光る辺だけが頼り"); }
+      if (kind === "lowg") { this.gMul = 0.3; this.balls.g = 10.5 * 0.3 * Math.pow(0.7, this.perk.lowg); this.world.setMotes("lowg"); this.banner("低重力区画 // 玉が落ちない"); }
+      if (kind === "highg") { this.gMul = 2.1; this.balls.g = 10.5 * 2.1 * Math.pow(0.7, this.perk.lowg); this.world.setMotes("highg"); this.banner("高重力区画 // 玉がすぐ落ちる。上を狙え"); }
+      if (kind === "wind") { const w = (Math.random() < 0.5 ? -1 : 1) * (5 + this.stageIdx * 0.6); this.balls.wind = w; this.world.setMotes("wind", w * 0.8); this.banner(`横風区画 // ${w < 0 ? "左" : "右"}へ流される`); }
+      if (kind === "boost") { this.zoneSpeed = 1.35; this.world.setMotes("boost"); this.banner("加速区画 // 反応で撃て"); }
+      this.audio.stage();
+    }
+  }
   tallyGlass() {
     if (!this.perk.collector) return;
     this.collectN += 1;
     const need = this.perk.collector >= 2 ? 4 : 8;
     if (this.collectN >= need) { this.collectN = 0; this.balls_ += 1; this.audio.ballAdd(); }
+  }
+  orbHit() {
+    this.audio.hit(); this.post.hit(0.7, true); this.shake = reduced ? 0.15 : 0.5; this.crack(0.8);
+    if (this.god) return;
+    if (this.perk.shield > 0) { this.perk.shield -= 1; this.banner("シールドが吸収 // 残り " + this.perk.shield); this.renderHUD(); return; }
+    if (this.balls_ <= 0) { if (this.perk.revive > 0) { this.perk.revive -= 1; this.balls_ = 10; this.invuln = 2; this.banner("保険発動 // 玉 10 で続行"); this.renderHUD(); return; } this.die(); return; }
+    this.balls_ = Math.max(0, this.balls_ - 5); this.streak = 0; this.multi = 1;
+    this.banner(`被弾 −5 // 残り ${this.balls_}`);
+    this.renderHUD();
   }
   hitCamera(it, hit) {
     // passing through unbroken glass
@@ -438,6 +495,10 @@ export class Game {
       this.fx.pop(it.g.position.x, it.g.position.y + 0.8, it.g.position.z, "+" + (3 + this.perk.crystal), "big");
       if (this.multi > before) { this.audio.multi(this.multi); this.banner(`MULTI ×${this.multi} // 玉が ${this.multi} 個ずつ飛ぶ`); }
       b.v.multiplyScalar(0.7);
+    } else if (it.kind === "orb") {
+      this.glass.shatter(it, null, pal, this.world);
+      this.audio.cube(); this.fx.pop(it.g.position.x, it.g.position.y + 0.5, it.g.position.z, "迎撃", "");
+      b.v.multiplyScalar(0.7);
     } else {
       this.glass.shatter(it, null, pal, this.world);
       this.glassCount++; this.stats.kills++;
@@ -459,7 +520,19 @@ export class Game {
         const gz = it.g.position.z;
         if (Math.abs(gz - b.p.z) > 6) continue;
         if (it.kind === "pane") { const h = this.glass.hitPane(it, b.pp, b.p, BALL_R); if (h) { this.breakGlass(it, h, b); } }
-        else if (this.glass.hitSolid(it, b.pp, b.p, BALL_R)) this.breakGlass(it, null, b);
+        else if (it.kind === "metal") { if (this.glass.bounceMetal(it, b, BALL_R * this.balls.scale)) { this.audio.clang(); this.fx.glints(b.p.x, b.p.y, b.p.z, this.world.pal.primary.getHex(), 6); } }
+        else if (it.kind === "core") { if (this.glass.hitSolid(it, b.pp, b.p, BALL_R * this.balls.scale)) { this.coreHit(it); } }
+        else if (it.kind === "turret") { if (this.glass.hitSolid(it, b.pp, b.p, BALL_R)) { b.v.multiplyScalar(-0.4); this.audio.clang(); } }
+        else if (this.glass.hitSolid(it, b.pp, b.p, BALL_R * this.balls.scale)) this.breakGlass(it, null, b);
+      }
+    }
+    // orbs vs camera
+    for (const it of items) {
+      if (!it.alive || it.kind !== "orb") continue;
+      const p = it.g.position;
+      if (Math.abs(p.z - this.camPos.z) < 0.9 && Math.abs(p.x - this.camPos.x) < 0.9 && Math.abs(p.y - this.camPos.y) < 0.9) {
+        this.glass.shatter(it, null, this.world.pal, this.world);
+        this.orbHit();
       }
     }
     // camera vs panes
@@ -488,9 +561,9 @@ export class Game {
     if (this.invuln > 0) this.invuln -= dt;
     // speed ramps with stage, eases within the stage
     const mod = 1 + 0.22 * Math.sin(this.dist * 0.021 + 1.2) + 0.08 * Math.sin(this.dist * 0.061);
-    const target = Math.min(30, 8.5 + this.stageIdx * 1.8) * mod * Math.pow(0.85, this.perk.brake) * Math.pow(1.2, this.perk.hurry);
+    const target = Math.min(30, 8.5 + this.stageIdx * 1.8) * mod * this.zoneSpeed * Math.pow(0.85, this.perk.brake) * Math.pow(1.2, this.perk.hurry);
     this.speed += (target - this.speed) * Math.min(1, dt * 0.6);
-    this.path.gain = 1 + Math.min(0.8, this.stageIdx * 0.12);
+    this.path.gain = 1 + Math.min(0.6, this.stageIdx * 0.1);
     if (this.perk.regen) { this.regenT += dt; if (this.regenT > 5 / this.perk.regen) { this.regenT = 0; this.balls_ += 1; this.audio.ballAdd(); } }
     // 予知: slow time when a must-break pane is close and still standing
     let slow = 1;
@@ -510,9 +583,9 @@ export class Game {
       if (this.stageIdx + 1 > this.stats.wave) { this.stats.wave = this.stageIdx + 1; this.saveStats(); }
       if (this.perk.interest) this.balls_ = Math.round(this.balls_ * Math.pow(1.25, this.perk.interest));
       if (this.perk.hurry) this.balls_ += 8 * this.perk.hurry;
-      this.offerPerks();
     }
     this.glass.populate(this.camZ, this.stageIdx, CAM_Y, 200);
+    this.updateZones();
   }
 
   frame(now) {
@@ -567,7 +640,7 @@ export class Game {
     this._look.copy(this.camPos).addScaledVector(this._fwd, 10); this._look.y += Math.sin(this.t * 0.9) * 0.06;
     this.camera.lookAt(this._look);
     // bank into the bend, plus hand-held sway and hit shake
-    this.camera.rotateZ(-this._fwd.x * 0.35 + Math.sin(this.t * 0.5) * 0.008 + (Math.random() - 0.5) * sh * 0.02);
+    this.camera.rotateZ(-this._fwd.x * 0.1 + Math.sin(this.t * 0.5) * 0.004 + (Math.random() - 0.5) * sh * 0.02);
     this.camera.rotateY(-swx * 0.02);
     // fov breathes with speed
     const fovBase = this.w / this.h < 0.75 ? 82 : 70;
@@ -577,7 +650,7 @@ export class Game {
     if (!paused) {
       this.world.update(simDt, this.camZ, this.stageIdx);
       const passed = this.glass.update(simDt, this.t, this.camZ, this.world.pal);
-      if (playing) for (const it of passed) if (it.kind === "crystal") { /* missed crystals just pass */ }
+      if (playing) for (const it of passed) if (it.kind === "core") this.banner("CORE を逃した");
       this.world.solidsNear(this.camZ - 20, 60, this._solids);
       this.balls.update(simDt, this._solids, (p, vel) => { this.audio.bounce(vel); this.fx.glints(p.x, p.y, p.z, this.world.pal.primary.getHex(), 3); });
       this.balls.trailColor.copy(this.world.pal.primary);

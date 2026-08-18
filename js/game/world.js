@@ -27,8 +27,8 @@ const GridShader = {
     uniform vec3 uColor, uColor2, uBg; uniform float uPulseZ, uPulseT; uniform vec4 uPath;
     varying vec3 vW; varying float vDist;
     float pathX(float z) {
-      float a = clamp((-z - 120.0) / 60.0, 0.0, 10.0) * uPath.w;
-      return a * (0.62 * sin(z * 0.0105 + uPath.x) + 0.28 * sin(z * 0.0231 + uPath.y) + 0.1 * sin(z * 0.047 + uPath.z));
+      float a = clamp((-z - 120.0) / 80.0, 0.0, 6.0) * uPath.w;
+      return a * (0.62 * sin(z * 0.0072 + uPath.x) + 0.28 * sin(z * 0.0151 + uPath.y) + 0.1 * sin(z * 0.029 + uPath.z));
     }
     float gridLine(vec2 p, float cell) {
       vec2 g = abs(fract(p / cell - 0.5) - 0.5) / fwidth(p / cell);
@@ -83,21 +83,21 @@ const ArchShader = {
       float seam = 0.0;
       if (abs(vN.y) < 0.5 && fs.y > 3.0) {
         float fy = fract(p.y / 1.5);
-        seam = (1.0 - smoothstep(0.0, fwidth(p.y) * 1.2, min(fy, 1.0 - fy) * 1.5)) * 0.35;
+        seam = (1.0 - smoothstep(0.0, fwidth(p.y) * 1.2, min(fy, 1.0 - fy) * 1.5)) * 0.14;
       }
       // a few emissive slots
       float slot = 0.0;
       if (abs(vN.y) < 0.5) {
         vec2 id = floor(p / vec2(1.2, 0.5));
         vec2 f = fract(p / vec2(1.2, 0.5));
-        float lit = step(0.9, hash(id));
+        float lit = step(0.975, hash(id));
         lit *= step(0.3, fract(hash(id + 5.0) + uTime * 0.07));
         slot = lit * step(0.15, f.x) * step(f.x, 0.85) * step(0.35, f.y) * step(f.y, 0.65);
       }
       // faux shading so boxes read as solid
       float shade = 0.55 + 0.45 * abs(vN.y) + 0.2 * abs(vN.x);
       float fog = 1.0 - smoothstep(${FOG_NEAR.toFixed(1)}, ${FOG_FAR.toFixed(1)}, vDist);
-      vec3 col = uFill * shade + uEdge * (edge * 0.9 + seam) + uEdge * slot * 0.8;
+      vec3 col = uFill * shade + uEdge * (edge * 0.7 + seam) + uEdge * slot * 0.6;
       col = mix(uBg * 0.6, col, fog);
       gl_FragColor = vec4(col, 1.0);
     }
@@ -130,6 +130,7 @@ export class World {
 
     /* fog */
     scene.fog = new THREE.Fog(0x000000, FOG_NEAR, FOG_FAR);
+    this.fogTarget = FOG_FAR;
 
     /* floor */
     const gg = new THREE.PlaneGeometry(240, 520, 1, 1); gg.rotateX(-Math.PI / 2);
@@ -153,10 +154,10 @@ export class World {
     this.arch.frustumCulled = false;
     this.sizesAttr = box.getAttribute("aSize");
     this.archData = [];
-    for (let i = 0; i < this.nArch; i++) { this.archData.push({ x: 0, y: 0, z: 1e9, w: 1, h: 1, d: 1, solid: false }); seeds[i] = Math.random(); }
+    for (let i = 0; i < this.nArch; i++) { this.archData.push({ x: 0, y: 0, z: 1e9, w: 1, h: 1, d: 1, solid: false, yaw: 0 }); seeds[i] = Math.random(); }
     scene.add(this.arch);
-    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
-    this.nextArchZ = -10;
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3(); this._up = new THREE.Vector3(0, 1, 0);
+    this.nextArchZ = -10; this.room = null; this.roomEnd = 0;
 
     /* stage gates: big rings that mark a palette change */
     this.gates = [];
@@ -173,7 +174,26 @@ export class World {
       this.gates.push({ g, ring, ring2, z: 1e9, spin: rnd(0.2, 0.5) });
     }
     this.pulseZ = -1e9; this.pulseT = 1;
+
+    /* zone motes: drifting points that make wind / low-g / boost visible */
+    this.nMotes = 360;
+    const mp = new Float32Array(this.nMotes * 3);
+    this.moteData = [];
+    for (let i = 0; i < this.nMotes; i++) { const m = { x: rnd(-8, 8), y: rnd(0.2, HALL_H), z: rnd(-60, 6) }; this.moteData.push(m); mp[i * 3] = m.x; mp[i * 3 + 1] = m.y; mp[i * 3 + 2] = m.z; }
+    const mg = new THREE.BufferGeometry(); mg.setAttribute("position", new THREE.BufferAttribute(mp, 3));
+    this.moteMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.motes = new THREE.Points(mg, this.moteMat); this.motes.frustumCulled = false; scene.add(this.motes);
+    this.moteMode = null; this.moteVel = new THREE.Vector3();
     this.applyPal();
+  }
+  /** mode: null | "wind" (vx) | "lowg" | "boost" | "highg" */
+  setMotes(mode, vx) {
+    this.moteMode = mode;
+    if (mode === "wind") this.moteVel.set(vx, 0.2, 0);
+    else if (mode === "lowg") this.moteVel.set(0, 0.7, 0);
+    else if (mode === "highg") this.moteVel.set(0, -3.5, 0);
+    else if (mode === "boost") this.moteVel.set(0, 0, 0);
+    else this.moteVel.set(0, 0, 0);
   }
 
   /** small synthetic room: gradient dome + a few soft light strips in the stage colours */
@@ -237,23 +257,46 @@ export class World {
     for (const G of this.gates) { G.ring.material.color.copy(P.primary).multiplyScalar(1.6); G.ring2.material.color.copy(P.secondary).multiplyScalar(1.2); }
   }
 
-  /* ---------- procedural architecture ---------- */
+  /* ---------- procedural architecture: rooms, not clutter ----------
+     Every 90–170 m the hall changes character. Each room type places a few large,
+     clean elements; nothing sits on the floor of the lane. */
+  pickRoom(z) {
+    const kinds = ["corridor", "cathedral", "open", "tunnel", "colonnade"];
+    this.room = kinds[Math.floor(Math.random() * kinds.length)];
+    this.roomEnd = z - rnd(90, 170);
+  }
   spawnArchAt(z, stage) {
-    const S = stage % STAGES.length;
+    if (!this.room || z < this.roomEnd) this.pickRoom(z);
     const free = () => this.archData.find(a => a.z === 1e9) || null;
-    const put = (x, y, z, w, h, d, solid) => { const a = free(); if (!a) return; Object.assign(a, { x: x + this.path.x(z), y, z, w, h, d, solid: !!solid }); this.mark(a); };
-    const kind = pick(["pillars", "pillars", "beam", "slabs", "steps", "arch", "monoliths", "columns"]);
+    const yaw = Math.atan2(-this.path.dx(z), 1);
+    const put = (x, y, z, w, h, d, solid) => { const a = free(); if (!a) return; Object.assign(a, { x: x + this.path.x(z), y, z, w, h, d, solid: !!solid, yaw }); this.mark(a); };
     const hw = HALL_W / 2;
-    switch (kind) {
-      case "pillars": { const w = rnd(0.5, 0.9); put(-hw - 0.2, 0, z, w, HALL_H + 2, w, true); put(hw + 0.2, 0, z, w, HALL_H + 2, w, true); break; }
-      case "columns": { for (let i = 0; i < 4; i++) { put(-hw - 0.4, 0, z - i * 4, 0.35, HALL_H + 2, 0.35, true); put(hw + 0.4, 0, z - i * 4, 0.35, HALL_H + 2, 0.35, true); } break; }
-      case "beam": put(0, HALL_H - 0.2, z, HALL_W + 2, 0.5, 0.6, false); put(-hw - 0.3, 0, z, 0.6, HALL_H - 0.2, 0.6, true); put(hw + 0.3, 0, z, 0.6, HALL_H - 0.2, 0.6, true); break;
-      case "slabs": { const side = Math.random() < 0.5 ? -1 : 1; put(side * (hw + 0.6), 0, z, 0.35, rnd(3, HALL_H), rnd(6, 12), true); break; }
-      case "steps": { const n = 2 + (Math.random() * 3 | 0); for (let i = 0; i < n; i++) put(rnd(-hw + 1.5, hw - 1.5), 0, z - i * 2.2, rnd(1, 2.4), rnd(0.25, 0.7), rnd(1, 2.4), true); break; }
-      case "arch": put(-hw - 0.4, 0, z, 0.8, HALL_H + 1.5, 0.8, true); put(hw + 0.4, 0, z, 0.8, HALL_H + 1.5, 0.8, true); put(0, HALL_H + 1.5, z, HALL_W + 2.4, 0.8, 0.8, false); put(0, HALL_H + 0.8, z, 4, 0.7, 0.8, false); break;
-      case "monoliths": { for (let i = 0; i < 3; i++) { const side = Math.random() < 0.5 ? -1 : 1; put(side * rnd(10, 30), 0, z - rnd(0, 20), rnd(2, 6), rnd(6, 26), rnd(2, 6), false); } break; }
+    switch (this.room) {
+      case "corridor": {   // continuous side walls in 10 m runs, low beam every other bay
+        put(-hw - 0.6, 0, z, 0.5, HALL_H + 1.5, 10.5, true); put(hw + 0.6, 0, z, 0.5, HALL_H + 1.5, 10.5, true);
+        if (Math.random() < 0.5) put(0, HALL_H + 0.2, z, HALL_W + 1.6, 0.4, 0.5, false);
+        return 10;
+      }
+      case "cathedral": {  // tall paired columns, a high crossbeam, nothing at floor level inside the lane
+        put(-hw - 0.3, 0, z, 0.7, HALL_H + 5, 0.7, true); put(hw + 0.3, 0, z, 0.7, HALL_H + 5, 0.7, true);
+        put(0, HALL_H + 4.2, z, HALL_W + 2, 0.5, 0.7, false);
+        return rnd(8, 11);
+      }
+      case "colonnade": {  // slim columns closer together, offset rows
+        for (let i = 0; i < 2; i++) { put(-hw - 0.4, 0, z - i * 4, 0.32, HALL_H + 2, 0.32, true); put(hw + 0.4, 0, z - i * 4, 0.32, HALL_H + 2, 0.32, true); }
+        return 8;
+      }
+      case "tunnel": {     // square frames every 7 m
+        put(-hw - 0.4, 0, z, 0.6, HALL_H + 0.6, 0.6, true); put(hw + 0.4, 0, z, 0.6, HALL_H + 0.6, 0.6, true); put(0, HALL_H + 0.6, z, HALL_W + 2, 0.6, 0.6, false);
+        return 7;
+      }
+      default: {           // open: distant monoliths only, wide spacing
+        const side = Math.random() < 0.5 ? -1 : 1;
+        put(side * rnd(12, 30), 0, z - rnd(0, 20), rnd(2, 6), rnd(6, 26), rnd(2, 6), false);
+        if (Math.random() < 0.4) put(-side * rnd(12, 30), 0, z - rnd(0, 20), rnd(2, 6), rnd(6, 26), rnd(2, 6), false);
+        return rnd(14, 24);
+      }
     }
-    return rnd(7, 13) - Math.min(3, S * 0.4);
   }
   mark(a) {
     const i = this.archData.indexOf(a);
@@ -273,6 +316,8 @@ export class World {
     const k = Math.min(1, dt * 0.9);
     for (const key of Object.keys(P)) P[key].lerp(T[key], k);
     this.applyPal();
+    this.scene.fog.far += (this.fogTarget - this.scene.fog.far) * Math.min(1, dt * 0.8);
+    this.scene.fog.near = Math.min(FOG_NEAR, this.scene.fog.far * 0.3);
     this.archMat.uniforms.uTime.value = this.t;
     if (this.pulseT < 1) { this.pulseT = Math.min(1, this.pulseT + dt * 0.5); this.gridMat.uniforms.uPulseZ.value = this.pulseZ; this.gridMat.uniforms.uPulseT.value = this.pulseT; }
 
@@ -288,11 +333,30 @@ export class World {
     for (let i = 0; i < this.nArch; i++) {
       const a = this.archData[i];
       if (a.z === 1e9) this._m.makeScale(0, 0, 0);
-      else this._m.compose(this._p.set(a.x, a.y, a.z), this._q, this._s.set(a.w, a.h, a.d));
+      else { this._q.setFromAxisAngle(this._up, a.yaw || 0); this._m.compose(this._p.set(a.x, a.y, a.z), this._q, this._s.set(a.w, a.h, a.d)); }
       this.arch.setMatrixAt(i, this._m);
     }
     this.arch.instanceMatrix.needsUpdate = true;
 
+    // motes
+    const mo = this.moteMat;
+    mo.opacity += (((this.moteMode ? 0.7 : 0) - mo.opacity) * Math.min(1, dt * 1.5));
+    if (mo.opacity > 0.01) {
+      const arr = this.motes.geometry.attributes.position.array;
+      const cx = this.path.x(camZ);
+      for (let i = 0; i < this.nMotes; i++) {
+        const m = this.moteData[i];
+        m.x += this.moteVel.x * dt; m.y += this.moteVel.y * dt; m.z += this.moteVel.z * dt;
+        if (this.moteMode === "boost") m.z += 18 * dt;   // rush past
+        // recycle around the camera
+        const rz = m.z - camZ;
+        if (rz > 8 || rz < -70 || Math.abs(m.x - cx) > 10 || m.y < 0 || m.y > HALL_H + 1) { m.x = cx + rnd(-8, 8); m.y = rnd(0.2, HALL_H); m.z = camZ - rnd(4, 65); }
+        arr[i * 3] = m.x; arr[i * 3 + 1] = m.y; arr[i * 3 + 2] = m.z;
+      }
+      this.motes.geometry.attributes.position.needsUpdate = true;
+      mo.color.copy(this.pal.primary);
+      mo.size = this.moteMode === "boost" ? 0.18 : 0.09;
+    }
     // gates
     for (const G of this.gates) {
       if (G.z === 1e9) continue;
@@ -303,7 +367,7 @@ export class World {
   reset(camZ) {
     for (const a of this.archData) a.z = 1e9;
     for (const G of this.gates) { G.z = 1e9; G.g.visible = false; }
-    this.nextArchZ = camZ - 6;
+    this.nextArchZ = camZ - 6; this.room = null;
     this.stageIdx = 0; this.target = this.makePal(STAGES[0]); this.pal = this.makePal(STAGES[0]); this.applyPal();
     this.buildEnv(STAGES[0]);
   }

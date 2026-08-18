@@ -63,6 +63,7 @@ export class Audio {
     this.noise(0.08, 0.15, "highpass", 6000, 4000, 1, 0, true);
   }
   crack()   { this.noise(0.1, 0.35, "highpass", 4000, 2500, 1.2, 0, true); this.tone(1900, 0.09, 0.07, "square", 900, 0, true); this.tone(240, 0.12, 0.12, "triangle", 120); }
+  clang()   { this.tone(620 + Math.random() * 120, 0.16, 0.12, "square", 300, 0, true); this.tone(1240, 0.08, 0.06, "sine", 900, 0, true); this.noise(0.08, 0.2, "bandpass", 2600, 1500, 3, 0, true); }
   cube()    { this.tone(520, 0.14, 0.08, "triangle", 260, 0, true); this.noise(0.16, 0.3, "highpass", 2600, 1200, 0.8, 0, true); }
   bounce(v) { const k = Math.min(1, v / 12); this.tone(2200 - k * 600, 0.05 + k * 0.05, 0.03 + k * 0.05, "sine", 900, 0, true); }
   hit()     { this.noise(0.55, 0.7, "lowpass", 1800, 200, 1.5, 0, true); this.tone(70, 0.5, 0.35, "sawtooth", 35); this.tone(1800, 0.3, 0.12, "square", 300, 0.02, true); }
