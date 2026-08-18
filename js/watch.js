@@ -168,19 +168,20 @@
       awEl.textContent = B.away + "回";
     }, 1000);
 
-    /* --- 資産状況 (casino連動) --- */
+    /* --- 資産状況 (GAME連動: 創造的破壊) --- */
     function assets() {
       sAs.innerHTML = "";
       let c = {};
-      try { c = JSON.parse(localStorage.getItem("casino77") || "{}"); } catch (e) {}
-      row(sAs, "社会的信用", (c.credit != null ? c.credit : "未開設") + "");
-      row(sAs, "徒労回数", (c.attempts || 0) + "回");
-      row(sAs, "累計負債", c.debt > 0 ? "¥" + (c.debt * 10000).toLocaleString() : "なし");
-      row(sAs, "依存傾向", (c.attempts || 0) >= 50 ? "検出"
-        : (c.attempts || 0) >= 10 ? "経過観察中" : "未検出");
+      try { c = JSON.parse(localStorage.getItem("sozoteki") || "{}"); } catch (e) {}
+      row(sAs, "最高スコア", c.best != null ? c.best.toLocaleString() : "記録なし");
+      row(sAs, "出撃回数", (c.runs || 0) + "回");
+      row(sAs, "破壊した多面体", (c.kills || 0).toLocaleString() + "体");
+      row(sAs, "到達ウェーブ", c.wave ? "WAVE " + c.wave : "—");
+      row(sAs, "依存傾向", (c.runs || 0) >= 50 ? "検出"
+        : (c.runs || 0) >= 10 ? "経過観察中" : "未検出");
     }
     assets();
-    document.addEventListener("walletchange", assets);
+    document.addEventListener("scorechange", assets);
 
     /* --- その他情報（深層スキャン: revealクリックのユーザー操作を継承） --- */
     (async function deepScan() {

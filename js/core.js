@@ -1,65 +1,9 @@
-/* 0rnot // core.js — shared wallet, audio, win FX, game carousel */
+/* 0rnot // core.js — shared audio + screen FX (used by game + watch) */
 (() => {
   "use strict";
 
-  /* ================= WALLET (shared across all machines) ================ */
-  const KEY = "casino77";
-  let st = { credit: 20, attempts: 0, debt: 0, lost: 0, best: 20 };
-  try {
-    const cur = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (cur) st = Object.assign(st, cur);
-    else {
-      const old = JSON.parse(localStorage.getItem("slot77") || "null"); // migrate v1
-      if (old) st = Object.assign(st, { credit: old.credit, attempts: old.spins, debt: old.debt });
-    }
-  } catch (e) {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
-
+  const KEY = "sfx";
   const $ = (s) => document.querySelector(s);
-  const elC = $("#m-credit"), elA = $("#m-attempts"), elD = $("#m-debt");
-
-  const debtMeter = elD ? elD.closest(".meter") : null;
-  function render() {
-    if (!elC) return;
-    elC.textContent = st.credit;
-    elC.classList.toggle("neg", st.credit <= 0);
-    elA.textContent = st.attempts;
-    if (debtMeter) {
-      const broke = st.credit <= 0;
-      debtMeter.classList.toggle("loan", broke);
-      debtMeter.setAttribute("role", broke ? "button" : "");
-      debtMeter.tabIndex = broke ? 0 : -1;
-      debtMeter.querySelector(".k").textContent = broke ? "借金する" : "累計負債";
-      elD.textContent = broke ? "+20"
-        : (st.debt > 0 ? "¥" + (st.debt * 10000).toLocaleString() : "—");
-    }
-    document.dispatchEvent(new CustomEvent("walletchange"));
-  }
-
-  const Wallet = {
-    get credit() { return st.credit; },
-    get attempts() { return st.attempts; },
-    get debt() { return st.debt; },
-    get lost() { return st.lost; },
-    /** try to pay cost; false if broke */
-    pay(cost) {
-      if (st.credit < cost) return false;
-      st.credit -= cost; st.attempts += 1; st.lost += cost;
-      render(); save(); return true;
-    },
-    earn(n) {
-      st.credit = Math.max(0, st.credit + n);
-      if (n > 0) st.lost = Math.max(0, st.lost - n);
-      if (st.credit > st.best) st.best = st.credit;
-      render(); save();
-    },
-    borrow() {
-      st.credit += 20; st.debt += 1;
-      render(); save();
-      return st.debt;
-    },
-    broke() { return st.credit <= 0; },
-  };
 
   /* ================= AUDIO ================ */
   let ac = null, muted = localStorage.getItem(KEY + ":mute") === "1";
@@ -92,15 +36,12 @@
     borrow: () => { beep(220, .15, .05); beep(180, .2, .05, .12); },
     flip: () => beep(700 + Math.random() * 300, .04, .03),
   };
-  const muteBtn = $("#btn-mute");
-  function renderMute() { if (muteBtn) muteBtn.textContent = muted ? "MUTE" : "SND"; }
-  if (muteBtn) muteBtn.addEventListener("click", () => {
-    muted = !muted;
-    localStorage.setItem(KEY + ":mute", muted ? "1" : "0");
-    renderMute();
+  function setMuted(m) {
+    muted = !!m;
+    try { localStorage.setItem(KEY + ":mute", muted ? "1" : "0"); } catch (e) {}
     if (!muted) beep(880, .06, .04);
-  });
-  renderMute();
+    document.dispatchEvent(new CustomEvent("mutechange", { detail: muted }));
+  }
 
   /* ================= WIN FX ================ */
   const layer = document.createElement("div");
@@ -203,54 +144,8 @@
     }
   }
 
-  /* ================= GAME CAROUSEL (arrow navigation) ================ */
-  const GAMES = [
-    { id: "slot",  name: "SISYPHUS-77",  sub: "資本主義体験装置" },
-    { id: "gacha", name: "REROLL-∞",     sub: "人生ガチャ" },
-    { id: "audit", name: "AUDIT-13",     sub: "人生査定" },
-    { id: "pachi", name: "DIGNITY-0",    sub: "尊厳交換機" },
-  ];
-  let gi = 0;
-  const gTitle = $("#g-title"), gIdx = $("#g-idx"), gSub = $("#g-sub");
-  function showGame(i) {
-    gi = (i + GAMES.length) % GAMES.length;
-    const g = GAMES[gi];
-    document.querySelectorAll(".game").forEach(el => {
-      const on = el.id === "g-" + g.id;
-      el.classList.toggle("active", on);
-      el.style.display = on ? "block" : "none";  /* belt & suspenders vs stale CSS */
-    });
-    if (gTitle) gTitle.textContent = g.name;
-    if (gSub) gSub.textContent = g.sub;
-    if (gIdx) gIdx.textContent = (gi + 1) + "/" + GAMES.length;
-    document.dispatchEvent(new CustomEvent("gamechange", { detail: g.id }));
-  }
-  const bPrev = $("#g-prev"), bNext = $("#g-next");
-  if (bPrev) bPrev.addEventListener("click", () => { showGame(gi - 1); beep(400, .05, .03); });
-  if (bNext) bNext.addEventListener("click", () => { showGame(gi + 1); beep(500, .05, .03); });
-  document.addEventListener("keydown", (e) => {
-    if (!document.querySelector("#panel-game.active")) return;
-    if (e.target && /INPUT|TEXTAREA|BUTTON/.test(e.target.tagName) && e.target.tagName !== "BUTTON") return;
-    if (e.code === "ArrowLeft")  { e.preventDefault(); showGame(gi - 1); beep(400, .05, .03); }
-    if (e.code === "ArrowRight") { e.preventDefault(); showGame(gi + 1); beep(500, .05, .03); }
-  });
-  if (gTitle) showGame(0);
-
-  /* borrowing lives on the debt meter — one loan shark for all machines */
-  function takeLoan() {
-    if (st.credit > 0) return;
-    Wallet.borrow();
-    sfx.borrow();
-    if (window.showToast) window.showToast(
-      "+20 融資完了 // 累計負債 ¥" + (st.debt * 10000).toLocaleString() + "（利率18%・複利・良心なし）");
-  }
-  if (debtMeter) {
-    debtMeter.addEventListener("click", takeLoan);
-    debtMeter.addEventListener("keydown", (e) => {
-      if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); takeLoan(); }
-    });
-  }
-
-  window.Casino = { W: Wallet, beep, sfx, fx: { win, burst, shake, flash: doFlash, bigText, countUp } };
-  render();
+  window.Casino = {
+    beep, sfx, setMuted, get muted() { return muted; },
+    fx: { win, burst, shake, flash: doFlash, bigText, countUp },
+  };
 })();
