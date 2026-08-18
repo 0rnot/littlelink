@@ -17,6 +17,50 @@ const START_BALLS = 25;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isTouch = matchMedia("(hover: none)").matches;
 
+/* roguelike picks: one of three after every stage.
+   Families are the intended builds — 弾道 (marksman), 破壊 (breaker), 結晶 (harvester),
+   経済 (economy), 時間 (tempo / risk). `syn` lists ids that combo well; the card marks them. */
+const PERKS = [
+  // 弾道
+  { id: "multi",    fam: "弾道", name: "多重投射",   desc: "1 投で飛ぶ玉 +1（消費は 1 のまま）",            max: 2, syn: ["spread", "fastball"], apply: (g) => { g.perk.multi += 1; } },
+  { id: "spread",   fam: "弾道", name: "散弾",       desc: "投げるたび左右にも 1 発ずつ、広めに飛ぶ",        max: 1, syn: ["multi", "bigball"], apply: (g) => { g.perk.spread = 1; } },
+  { id: "fastball", fam: "弾道", name: "速球",       desc: "投げる速度 +30%。放物線が伸びる",              max: 2, syn: ["lowg"], apply: (g) => { g.perk.fast += 1; } },
+  { id: "lowg",     fam: "弾道", name: "低重力",     desc: "重力 −30%。玉がまっすぐ飛ぶ",                  max: 2, syn: ["fastball"], apply: (g) => { g.perk.lowg += 1; g.balls.g = 10.5 * Math.pow(0.7, g.perk.lowg); } },
+  { id: "bouncy",   fam: "弾道", name: "跳弾",       desc: "玉が壁や床で 6 回まで跳ねる",                  max: 1, syn: ["pierce"], apply: (g) => { g.perk.bouncy = 1; g.balls.maxBounces = 6; } },
+  { id: "rapid",    fam: "弾道", name: "連射",       desc: "投げの間隔 −45%。長押しの連投が速い",           max: 1, syn: ["thrift", "regen"], apply: (g) => { g.perk.rapid = 1; g.input.repeat = 0.08; } },
+  { id: "homing",   fam: "弾道", name: "誘導",       desc: "玉が近くの「必須の板」の中心へ少し曲がる",      max: 1, syn: ["slowmo", "pierce"], apply: (g) => { g.perk.homing = 1; } },
+  // 破壊
+  { id: "pierce",   fam: "破壊", name: "貫通弾",     desc: "板を抜けても失速しない・装甲を一撃で抜く",      max: 1, syn: ["shock", "bouncy"], apply: (g) => { g.perk.pierce = 1; } },
+  { id: "bigball",  fam: "破壊", name: "大玉",       desc: "玉が 1.6 倍。当てやすい",                      max: 1, syn: ["spread", "shock"], apply: (g) => { g.perk.big = 1; g.balls.scale = 1.6; } },
+  { id: "shock",    fam: "破壊", name: "連鎖破砕",   desc: "割った板から 3 m 以内の板も割れる",            max: 1, syn: ["shock2", "collector"], apply: (g) => { g.perk.shock = 1; } },
+  { id: "shock2",   fam: "破壊", name: "破砕拡大",   desc: "連鎖破砕の範囲 3 m → 6 m",                     max: 1, req: "shock", syn: ["shock"], apply: (g) => { g.perk.shock2 = 1; } },
+  { id: "shards",   fam: "破壊", name: "破片弾",     desc: "板を割ると 35% で、前方 9 m 以内の板も割れる",  max: 1, syn: ["shock", "collector"], apply: (g) => { g.perk.shards = 1; } },
+  { id: "collector", fam: "破壊", name: "収集家",    desc: "板を 8 枚割るごとに玉 +1（重ねると 4 枚）",     max: 2, syn: ["shock", "shards"], apply: (g) => { g.perk.collector += 1; } },
+  // 結晶
+  { id: "magnet",   fam: "結晶", name: "結晶磁石",   desc: "玉が近くの結晶へ吸い寄せられる",              max: 1, syn: ["magnet2", "crystal5"], apply: (g) => { g.perk.magnet = 1; g.balls.magnetK = 26; } },
+  { id: "magnet2",  fam: "結晶", name: "磁力強化",   desc: "吸引の範囲と力が 2 倍",                        max: 1, req: "magnet", syn: ["magnet"], apply: (g) => { g.perk.magnet2 = 1; g.balls.magnetK = 44; g.balls.magnetR = 8; } },
+  { id: "crystal5", fam: "結晶", name: "結晶精錬",   desc: "結晶で得る玉 +2",                              max: 2, syn: ["magnet", "resonance"], apply: (g) => { g.perk.crystal += 2; } },
+  { id: "resonance", fam: "結晶", name: "結晶共鳴",  desc: "結晶を割ると 4 m 以内の結晶も割れる",           max: 1, syn: ["crystal5", "streaker"], apply: (g) => { g.perk.resonance = 1; } },
+  { id: "streaker", fam: "結晶", name: "共振回路",   desc: "マルチ到達が 10 / 20 個 → 6 / 12 個",           max: 1, syn: ["resonance", "radar"], apply: (g) => { g.perk.streaker = 1; } },
+  { id: "radar",    fam: "結晶", name: "結晶レーダー", desc: "結晶が 1.4 倍の大きさになり、当てやすい",     max: 1, syn: ["magnet", "streaker"], apply: (g) => { g.perk.radar = 1; g.glass.crystalScale = 1.4; } },
+  { id: "bounty",   fam: "結晶", name: "結晶豊穣",   desc: "結晶の出現が増える",                            max: 1, syn: ["crystal5", "resonance"], apply: (g) => { g.perk.bounty = 1; g.glass.crystalBias = 1; } },
+  // 経済
+  { id: "refill",   fam: "経済", name: "補給",       desc: "玉 +15",                                       max: 99, syn: [], apply: (g) => { g.balls_ += 15; } },
+  { id: "regen",    fam: "経済", name: "自己修復",   desc: "5 秒ごとに玉 +1",                              max: 2, syn: ["rapid", "thrift"], apply: (g) => { g.perk.regen += 1; } },
+  { id: "thrift",   fam: "経済", name: "倹約",       desc: "25% の確率で投げても消費しない",               max: 2, syn: ["rapid", "multi"], apply: (g) => { g.perk.thrift += 1; } },
+  { id: "interest", fam: "経済", name: "利子",       desc: "ステージクリアごとに玉 ×1.25",                 max: 2, syn: ["refill", "cushion"], apply: (g) => { g.perk.interest += 1; } },
+  { id: "cushion",  fam: "経済", name: "緩衝材",     desc: "衝突の損失 −10 → −6（重ねると −3）",           max: 2, syn: ["shield", "interest"], apply: (g) => { g.perk.cushion += 1; } },
+  { id: "shield",   fam: "経済", name: "予備シールド", desc: "次の衝突 1 回を無効化（重ねがけ可）",         max: 99, syn: ["cushion"], apply: (g) => { g.perk.shield += 1; } },
+  { id: "revive",   fam: "経済", name: "保険",       desc: "玉 0 で衝突しても一度だけ玉 10 で続行",         max: 99, syn: ["laststand"], apply: (g) => { g.perk.revive += 1; } },
+  // 時間・リスク
+  { id: "slowmo",   fam: "時間", name: "予知",       desc: "必須の板が 12 m 以内に来ると時間が 55% に",     max: 1, syn: ["homing", "hurry"], apply: (g) => { g.perk.slow = 1; } },
+  { id: "brake",    fam: "時間", name: "減速",       desc: "進む速度 −15%。記録は伸びにくい",              max: 2, syn: ["slowmo"], apply: (g) => { g.perk.brake += 1; } },
+  { id: "hurry",    fam: "時間", name: "加速",       desc: "進む速度 +20%。クリアごとに玉 +8",              max: 2, syn: ["slowmo", "shield"], apply: (g) => { g.perk.hurry += 1; } },
+  { id: "gamble",   fam: "時間", name: "賭け",       desc: "今の玉を半分にする。以後、結晶で得る玉 +3",     max: 1, syn: ["crystal5", "magnet"], apply: (g) => { g.balls_ = Math.floor(g.balls_ / 2); g.perk.crystal += 3; } },
+  { id: "laststand", fam: "時間", name: "背水",      desc: "玉が 5 個以下のあいだ、1 投で 3 個飛ぶ（消費 1）", max: 1, syn: ["revive", "regen"], apply: (g) => { g.perk.laststand = 1; } },
+];
+const PERK_KEYS = ["multi", "spread", "fast", "lowg", "bouncy", "rapid", "homing", "pierce", "big", "shock", "shock2", "shards", "collector", "magnet", "magnet2", "crystal", "resonance", "streaker", "radar", "bounty", "regen", "thrift", "interest", "cushion", "shield", "revive", "slow", "brake", "hurry", "laststand"];
+
 function loadStats() {
   try { return Object.assign({ best: 0, runs: 0, kills: 0, wave: 0 }, JSON.parse(localStorage.getItem(KEY) || "{}")); }
   catch (e) { return { best: 0, runs: 0, kills: 0, wave: 0 }; }
@@ -34,7 +78,7 @@ export class Game {
       score: $("#cd-score"), best: $("#cd-best"), wave: $("#cd-wave"), balls: $("#cd-balls"), ballsBox: $("#cd-ballsbox"),
       streak: $("#cd-streak"), mult: $("#cd-mult"), glass: $("#cd-glass"),
       banner: $("#cd-banner"), overlay: $("#cd-overlay"), crack: $("#cd-crack"),
-      muteBtn: $("#cd-mute"), pauseBtn: $("#cd-pause"), fps: $("#cd-fps"),
+      muteBtn: $("#cd-mute"), pauseBtn: $("#cd-pause"), fps: $("#cd-fps"), perks: $("#cd-perks"),
     };
     this.stats = loadStats();
     this.el.best.textContent = fmt(this.stats.best);
@@ -73,8 +117,10 @@ export class Game {
     this.input.tapCb = () => {
       if (this.state === "title" || this.state === "dead") { if (this.state === "dead" && this.deadT < 1.2) return true; this.start(); return true; }
       if (this.state === "pause") { this.togglePause(); return true; }
+      if (this.state === "pick") return true;
       return false;
     };
+    window.addEventListener("keydown", (e) => { if (this.state === "pick" && /^Digit[123]$/.test(e.code)) this.pick(+e.code[5] - 1); });
     this.input.throwCb = (nx, ny) => this.throw(nx, ny);
     this.input.pauseCb = () => { if (this.state === "play" || this.state === "pause") this.togglePause(); };
     this.input.muteCb = () => this.toggleMute();
@@ -89,7 +135,7 @@ export class Game {
     document.addEventListener("mutechange", () => { this.renderMute(); this.audio.padMute(); });
     this.renderMute();
     this.showTitle();
-    this.skip = 0; this.noPost = /[?&]nopost/.test(location.search); this.autoThrow = /[?&]auto=throw/.test(location.search); this.autoT = 0; this.god = /[?&]god/.test(location.search);
+    this.skip = 0; this.noPost = /[?&]nopost/.test(location.search); this.autoThrow = /[?&]auto=throw/.test(location.search); this.autoT = 0; this.god = /[?&]god/.test(location.search); this.autoPick = /[?&]autopick/.test(location.search);
     if (/[?&]nobloom/.test(location.search)) this.post.bloom.enabled = false;
     if (/[?&]nocrt/.test(location.search)) this.post.crt.enabled = false;
     const m = /[?&]cd=(auto|skip:(\d+))/.exec(location.search);
@@ -130,6 +176,11 @@ export class Game {
     this.dist = 0; this.balls_ = START_BALLS; this.stageIdx = 0; this.glassCount = 0; this.crystals = 0;
     this.streak = 0; this.multi = 1; this.time = 0; this.speed = 8; this.invuln = 0; this.deadT = 0;
     this.nextGate = -STAGE_LEN; this.gatePlaced = false; this.throwT = 0;
+    this.perk = {}; for (const k of PERK_KEYS) this.perk[k] = 0;
+    this.taken = {}; this.regenT = 0; this.timeScale = 1; this.pickChoices = null; this.collectN = 0;
+    if (this.balls) { this.balls.scale = 1; this.balls.g = 10.5; this.balls.magnetK = 0; this.balls.magnetR = 4; this.balls.maxBounces = 3; }
+    if (this.glass) { this.glass.crystalScale = 1; this.glass.crystalBias = 0; }
+    if (this.input) this.input.repeat = 0.14;
   }
   start() {
     this.glass.clear(); this.shards.clear(); this.balls.clear(); this.fx.clearAll();
@@ -142,6 +193,7 @@ export class Game {
     this.state = "play";
     this.el.overlay.hidden = true;
     this.stage.classList.add("playing");
+    this.renderPerks();
     this.stats.runs += 1; this.saveStats();
     this.audio.resume(); this.audio.start(); this.audio.padOn(STAGES[0].chord);
     this.banner(`STAGE 01 // ${STAGES[0].jp} ${STAGES[0].id}`);
@@ -190,7 +242,7 @@ export class Game {
       <p class="cd-k">// AMUSEMENT UNIT 01</p>
       <h2 class="cd-h glitch" data-text="創造的破壊">創造的破壊</h2>
       <p class="cd-sub">CREATIVE DESTRUCTION</p>
-      <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると 10 個失う。<br>玉が 0 のときにぶつかったら、そこまで。</p>
+      <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると 10 個失う。<br>玉が 0 のときにぶつかったら、そこまで。<br>360 m ごとに景色が変わり、強化を 1 つ選ぶ。組み合わせで先へ。</p>
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO ENTER" : "CLICK TO ENTER"}</button>
       <p class="cd-hint">${isTouch ? "タップした場所へ投げる ／ 長押しで連投" : "クリックした場所へ投げる ／ 長押しで連投 ／ Space: 正面へ ／ P: 一時停止 ／ M: 音"}</p>
       <p class="cd-fine">BEST ${fmt(this.stats.best)} m — 出撃 ${this.stats.runs} 回 — 割ったガラス ${fmt(this.stats.kills)}</p>
@@ -207,6 +259,49 @@ export class Game {
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO RE-ENTER" : "CLICK TO RE-ENTER"}</button>
       <p class="cd-hint">割った分は、記録に残ります。</p>
     </div>`;
+  }
+  /* ---------- roguelike picks ---------- */
+  offerPerks() {
+    const pool = PERKS.filter(p => (this.taken[p.id] || 0) < p.max && (!p.req || this.taken[p.req]));
+    // weight: perks that combo with what you already hold show up a bit more often (builds, not noise)
+    const weighted = [];
+    for (const p of pool) { let w = 1; if (p.syn.some(id => this.taken[id])) w = 2; if (p.id === "refill" && this.balls_ > 30) w = 0.5; weighted.push([p, w]); }
+    const picks = [];
+    while (picks.length < 3 && weighted.length) {
+      const total = weighted.reduce((a, [, w]) => a + w, 0); let r = Math.random() * total, idx = 0;
+      for (; idx < weighted.length; idx++) { r -= weighted[idx][1]; if (r <= 0) break; }
+      picks.push(weighted.splice(Math.min(idx, weighted.length - 1), 1)[0][0]);
+    }
+    if (!picks.length) return;
+    this.pickChoices = picks;
+    this.state = "pick";
+    this.audio.padChord(STAGES[this.stageIdx % STAGES.length].chord);
+    this.el.overlay.hidden = false;
+    this.el.overlay.innerHTML = `<div class="cd-card cd-pickcard">
+      <p class="cd-k">// STAGE ${pad2(this.stageIdx)} CLEAR — 強化を 1 つ</p>
+      <div class="cd-picks">${picks.map((p, i) => { const syn = p.syn.filter(id => this.taken[id]).map(id => PERKS.find(q => q.id === id).name); return `<button class="cd-pick" type="button" data-pick="${i}"><span class="n">${i + 1}</span><span class="fam">${p.fam}</span><b>${p.name}</b><small>${p.desc}</small>${syn.length ? `<em class="syn">◆ 相性: ${syn.join("・")}</em>` : ""}${this.taken[p.id] ? `<em>取得済 ×${this.taken[p.id]}</em>` : ""}</button>`; }).join("")}</div>
+      <p class="cd-hint">${isTouch ? "タップで選択" : "クリック or 1 / 2 / 3 キー"}</p></div>`;
+    this.el.overlay.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); this.pick(+b.dataset.pick); }));
+    if (this.autoPick) this.pick(Math.floor(Math.random() * picks.length));
+  }
+  pick(i) {
+    if (this.state !== "pick" || !this.pickChoices) return;
+    const p = this.pickChoices[i]; if (!p) return;
+    this.taken[p.id] = (this.taken[p.id] || 0) + 1;
+    p.apply(this);
+    this.pickChoices = null;
+    this.state = "play";
+    this.el.overlay.hidden = true;
+    this.last = performance.now();
+    this.audio.multi(3);
+    this.banner(`${p.name} // ${p.desc}`);
+    this.renderPerks();
+    this.renderHUD();
+  }
+  renderPerks() {
+    const el = this.el.perks; if (!el) return;
+    const tags = Object.keys(this.taken).map(id => { const p = PERKS.find(q => q.id === id); return p && p.id !== "refill" ? `<i>${p.name}${this.taken[id] > 1 ? "×" + this.taken[id] : ""}</i>` : ""; }).join("");
+    el.innerHTML = tags;
   }
   banner(text) { const b = this.el.banner; b.textContent = text; b.classList.remove("show"); void b.offsetWidth; b.classList.add("show"); }
   renderHUD() {
@@ -250,8 +345,8 @@ export class Game {
     if (this.state !== "play") return;
     if (this.throwT > 0) return;
     if (this.balls_ <= 0) { this.audio.tone(140, 0.08, 0.05, "square", 90); this.el.ballsBox.classList.remove("shake"); void this.el.ballsBox.offsetWidth; this.el.ballsBox.classList.add("shake"); return; }
-    this.throwT = 0.09;
-    this.balls_ -= 1;
+    this.throwT = this.perk.rapid ? 0.05 : 0.09;
+    if (!(this.perk.thrift && Math.random() < 0.25 * this.perk.thrift)) this.balls_ -= 1;
     // origin: low right of the camera (a hand); direction: through the tap point
     const cam = this.camera;
     this._o.set(0.32, -0.42, -0.5).applyQuaternion(cam.quaternion).add(cam.position);
@@ -259,14 +354,23 @@ export class Game {
     // slight upward bias so long throws arc rather than dive
     this._d.y += 0.045; this._d.normalize();
     this._camV.set(0, 0, -this.speed);
-    const n = this.multi;
+    let n = this.multi + this.perk.multi;
+    if (this.perk.laststand && this.balls_ <= 5) n = Math.max(n, 3);
+    const sp = 27 * (1 + 0.3 * this.perk.fast);
     for (let i = 0; i < n; i++) {
       const d = this._v.copy(this._d);
       if (n > 1) { const a = (i - (n - 1) / 2) * 0.05; d.x += a; d.normalize(); }
-      this.balls.throw(this._o, d, 27, this._camV);
+      this.balls.throw(this._o, d, sp, this._camV);
     }
+    if (this.perk.spread) for (const a of [-0.16, 0.16]) { const d = this._v.copy(this._d); d.x += a; d.y += 0.02; d.normalize(); this.balls.throw(this._o, d, sp * 0.95, this._camV); }
     this.audio.throw();
     this.renderHUD();
+  }
+  tallyGlass() {
+    if (!this.perk.collector) return;
+    this.collectN += 1;
+    const need = this.perk.collector >= 2 ? 4 : 8;
+    if (this.collectN >= need) { this.collectN = 0; this.balls_ += 1; this.audio.ballAdd(); }
   }
   hitCamera(it, hit) {
     // passing through unbroken glass
@@ -276,28 +380,59 @@ export class Game {
     this.post.hit(1, true); this.shake = reduced ? 0.25 : 0.9;
     this.crack(1 + Math.random());
     if (this.god) { this.renderHUD(); return; }
-    if (this.balls_ <= 0) { this.die(); return; }
-    this.balls_ = Math.max(0, this.balls_ - 10);
+    if (this.perk.shield > 0) { this.perk.shield -= 1; this.banner("シールドが吸収 // 残り " + this.perk.shield); this.renderHUD(); return; }
+    if (this.balls_ <= 0) {
+      if (this.perk.revive > 0) { this.perk.revive -= 1; this.balls_ = 10; this.invuln = 2.0; this.banner("保険発動 // 玉 10 で続行"); this.audio.stage(); this.renderHUD(); return; }
+      this.die(); return;
+    }
+    const dmg = this.perk.cushion >= 2 ? 3 : (this.perk.cushion === 1 ? 6 : 10);
+    this.balls_ = Math.max(0, this.balls_ - dmg);
     this.streak = 0; this.multi = 1;
-    this.banner(`−10 // 残り ${this.balls_}`);
+    this.banner(`−${dmg} // 残り ${this.balls_}`);
     this.renderHUD();
   }
   breakGlass(it, hit, b) {
     const pal = this.world.pal;
     if (it.kind === "pane") {
+      if (!this.perk.pierce && this.glass.crackLayer(it, hit, pal)) { this.audio.crack(); b.v.multiplyScalar(0.55); return; }
       this.glass.shatter(it, hit, pal, this.world);
       this.glassCount++; this.stats.kills++;
       this.audio.glass(Math.min(1, it.w * it.h / 10));
       this.post.hit(0.18);
-      b.v.multiplyScalar(0.82);
+      b.broke += 1;
+      b.v.multiplyScalar(this.perk.pierce ? 0.98 : 0.82);
+      const px = it.g.position.x, py = it.g.position.y, pz = it.g.position.z;
+      if (this.perk.shock) {   // chain: neighbours within 3 m (6 m with 破砕拡大) go too
+        const R2 = this.perk.shock2 ? 36 : 9;
+        for (const o of this.glass.items) {
+          if (!o.alive || o.kind !== "pane" || o === it) continue;
+          const dx = o.g.position.x - px, dy = o.g.position.y - py, dz = o.g.position.z - pz;
+          if (dx * dx + dy * dy + dz * dz < R2) { this.glass.shatter(o, null, pal, this.world); this.glassCount++; this.stats.kills++; this.tallyGlass(); }
+        }
+      }
+      if (this.perk.shards && Math.random() < 0.35) {   // a shard flies on and takes the next pane
+        let best = null, bd = 9;
+        for (const o of this.glass.items) { if (!o.alive || o.kind !== "pane" || o === it) continue; const dz = pz - o.g.position.z; if (dz > 0 && dz < bd) { bd = dz; best = o; } }
+        if (best) { this.glass.shatter(best, null, pal, this.world); this.glassCount++; this.stats.kills++; this.tallyGlass(); this.fx.pop(best.g.position.x, best.g.position.y + 0.5, best.g.position.z, "破片", ""); }
+      }
+      this.tallyGlass();
     } else if (it.kind === "crystal") {
       this.glass.shatter(it, null, pal, this.world);
       this.crystals++; this.streak++;
-      this.balls_ += 3;
+      this.balls_ += 3 + this.perk.crystal;
       const before = this.multi;
-      this.multi = this.streak >= 20 ? 3 : (this.streak >= 10 ? 2 : 1);
+      const t2 = this.perk.streaker ? 6 : 10, t3 = this.perk.streaker ? 12 : 20;
+      this.multi = this.streak >= t3 ? 3 : (this.streak >= t2 ? 2 : 1);
+      if (this.perk.resonance) {   // neighbours within 4 m ring too
+        const px = it.g.position.x, py = it.g.position.y, pz = it.g.position.z;
+        for (const o of this.glass.items) {
+          if (!o.alive || o.kind !== "crystal" || o === it) continue;
+          const dx = o.g.position.x - px, dy = o.g.position.y - py, dz = o.g.position.z - pz;
+          if (dx * dx + dy * dy + dz * dz < 16) { this.glass.shatter(o, null, pal, this.world); this.crystals++; this.streak++; this.balls_ += 3 + this.perk.crystal; this.fx.pop(o.g.position.x, o.g.position.y + 0.8, o.g.position.z, "+" + (3 + this.perk.crystal), "big"); }
+        }
+      }
       this.audio.crystal(this.streak);
-      this.fx.pop(it.g.position.x, it.g.position.y + 0.8, it.g.position.z, "+3", "big");
+      this.fx.pop(it.g.position.x, it.g.position.y + 0.8, it.g.position.z, "+" + (3 + this.perk.crystal), "big");
       if (this.multi > before) { this.audio.multi(this.multi); this.banner(`MULTI ×${this.multi} // 玉が ${this.multi} 個ずつ飛ぶ`); }
       b.v.multiplyScalar(0.7);
     } else {
@@ -349,10 +484,15 @@ export class Game {
     this.throwT -= dt;
     if (this.invuln > 0) this.invuln -= dt;
     // speed ramps with stage, eases within the stage
-    const target = Math.min(17, 8 + this.stageIdx * 1.15);
+    const target = Math.min(28, 8 + this.stageIdx * 1.7) * Math.pow(0.85, this.perk.brake) * Math.pow(1.2, this.perk.hurry);
     this.speed += (target - this.speed) * Math.min(1, dt * 0.5);
+    if (this.perk.regen) { this.regenT += dt; if (this.regenT > 5 / this.perk.regen) { this.regenT = 0; this.balls_ += 1; this.audio.ballAdd(); } }
+    // 予知: slow time when a must-break pane is close and still standing
+    let slow = 1;
+    if (this.perk.slow) for (const it of this.glass.items) { if (it.alive && it.kind === "pane" && it.must && it.z < this.camZ && it.z > this.camZ - 12) { slow = 0.55; break; } }
+    this.timeScale += (slow - this.timeScale) * Math.min(1, dt * 6);
     // stage boundaries
-    if (!this.gatePlaced && this.camZ - 220 < this.nextGate) { this.world.placeGate(this.nextGate); this.gatePlaced = true; }
+    if (!this.gatePlaced && this.camZ - 220 < this.nextGate) { this.world.placeGate(this.nextGate + 7); this.gatePlaced = true; }
     if (this.camZ <= this.nextGate) {
       this.stageIdx += 1; this.gatePlaced = false; this.nextGate -= STAGE_LEN;
       const S = STAGES[this.stageIdx % STAGES.length];
@@ -363,6 +503,9 @@ export class Game {
       this.post.hit(0.5);
       this.fx.ring(0, HALL_H / 2, this.camZ - 2, S.primary, 1, 14, 0.9, 2);
       if (this.stageIdx + 1 > this.stats.wave) { this.stats.wave = this.stageIdx + 1; this.saveStats(); }
+      if (this.perk.interest) this.balls_ = Math.round(this.balls_ * Math.pow(1.25, this.perk.interest));
+      if (this.perk.hurry) this.balls_ += 8 * this.perk.hurry;
+      this.offerPerks();
     }
     this.glass.populate(this.camZ, this.stageIdx, CAM_Y, 200);
   }
@@ -386,9 +529,9 @@ export class Game {
 
   tick(dt) {
     this.t += dt;
-    const playing = this.state === "play", paused = this.state === "pause";
-    const simDt = paused ? 0 : dt;
-    if (playing) { this.input.update(dt); this.step(dt); if (this.autoThrow) { this.autoT += dt; if (this.autoT > 0.45) { this.autoT = 0; this.throw((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.3); } } }
+    const playing = this.state === "play", paused = this.state === "pause" || this.state === "pick";
+    const simDt = paused ? 0 : dt * (playing ? this.timeScale : 1);
+    if (playing) { this.input.update(dt); this.step(simDt); if (this.autoThrow) { this.autoT += dt; if (this.autoT > 0.45) { this.autoT = 0; this.throw((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.3); } } }
     if (this.state === "dead") { this.deadT += dt; if (this.deadT > 1.3 && this.el.overlay.hidden) this.showDead(); }
 
     // camera advance
@@ -396,6 +539,16 @@ export class Game {
     let v = playing ? this.speed : (this.state === "dead" ? Math.max(0, this.speed * (1 - this.deadT * 1.5)) : 4.5);
     if (paused) v = 0;
     this.camZ -= v * simDt;
+    // magnet targets: live crystals near the camera
+    if (this.perk.magnet || this.perk.homing) {
+      const m = [];
+      for (const it of this.glass.items) {
+        if (!it.alive) continue;
+        if (this.perk.magnet && it.kind === "crystal") m.push(it.g.position);
+        else if (this.perk.homing && it.kind === "pane" && it.must) m.push(it.g.position);
+      }
+      this.balls.magnets = m; if (!this.perk.magnet) { this.balls.magnetK = 18; }
+    }
     if (this.state !== "play" && this.state !== "pause") { this.glass.populate(this.camZ, Math.min(this.stageIdx, 2), CAM_Y, 160); }
     // sway + shake
     this.shake = Math.max(0, this.shake - dt * 2.4);

@@ -2,7 +2,6 @@
 import * as THREE from "three";
 
 export const BALL_R = 0.19;
-const G = 10.5;
 const MAX = 40;
 
 export class Balls {
@@ -13,7 +12,7 @@ export class Balls {
     this.mesh.frustumCulled = false; this.mesh.count = 0;
     scene.add(this.mesh);
     this.items = [];
-    for (let i = 0; i < MAX; i++) this.items.push({ alive: false, p: new THREE.Vector3(), pp: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, bounces: 0, hist: [] });
+    for (let i = 0; i < MAX; i++) this.items.push({ alive: false, p: new THREE.Vector3(), pp: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, bounces: 0, hist: [], broke: 0 });
     // trails: one polyline per ball
     this.trailN = 10;
     this.trailGeo = new THREE.BufferGeometry();
@@ -26,11 +25,13 @@ export class Balls {
     scene.add(this.trails);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(1, 1, 1);
     this.trailColor = new THREE.Color(0xffffff);
+    this.g = 10.5; this.scale = 1; this.maxBounces = 3;   // perks tweak these
+    this.magnets = null; this.magnetK = 0; this.magnetR = 4;
   }
 
   throw(origin, dir, speed, inheritV) {
     const b = this.items.find(b => !b.alive); if (!b) return null;
-    b.alive = true; b.t = 0; b.bounces = 0;
+    b.alive = true; b.t = 0; b.bounces = 0; b.broke = 0;
     b.p.copy(origin); b.pp.copy(origin);
     b.v.copy(dir).multiplyScalar(speed).add(inheritV);
     b.hist.length = 0;
@@ -44,16 +45,23 @@ export class Balls {
       if (!b.alive) continue;
       b.t += dt;
       b.pp.copy(b.p);
-      b.v.y -= G * dt;
+      b.v.y -= this.g * dt;
+      // crystal magnet: bend toward the nearest crystal within reach
+      if (this.magnetK > 0 && this.magnets) {
+        let best = null, bd = this.magnetR * this.magnetR;
+        for (const c of this.magnets) { const dx = c.x - b.p.x, dy = c.y - b.p.y, dz = c.z - b.p.z; const d2 = dx * dx + dy * dy + dz * dz; if (d2 < bd) { bd = d2; best = c; } }
+        if (best) { const d = Math.sqrt(bd) || 1; const k = this.magnetK * (1 - d / this.magnetR) * dt; b.v.x += (best.x - b.p.x) / d * k; b.v.y += (best.y - b.p.y) / d * k; b.v.z += (best.z - b.p.z) / d * k; }
+      }
       b.p.addScaledVector(b.v, dt);
       // floor
-      if (b.p.y < BALL_R) {
-        b.p.y = BALL_R;
+      const R = BALL_R * this.scale;
+      if (b.p.y < R) {
+        b.p.y = R;
         if (b.v.y < 0) { b.v.y = -b.v.y * 0.45; b.v.x *= 0.85; b.v.z *= 0.85; b.bounces++; if (onBounce && Math.abs(b.v.y) > 1.5) onBounce(b.p, Math.abs(b.v.y)); }
       }
       // solid boxes
       for (const a of solids) {
-        const hx = a.w / 2 + BALL_R, hy = a.h / 2 + BALL_R, hz = a.d / 2 + BALL_R;
+        const hx = a.w / 2 + R, hy = a.h / 2 + R, hz = a.d / 2 + R;
         const cx = a.x, cy = a.y + a.h / 2, cz = a.z;
         const dx = b.p.x - cx, dy = b.p.y - cy, dz = b.p.z - cz;
         if (Math.abs(dx) < hx && Math.abs(dy) < hy && Math.abs(dz) < hz) {
@@ -65,13 +73,13 @@ export class Balls {
           if (onBounce) onBounce(b.p, b.v.length());
         }
       }
-      if (b.t > 3.2 || b.bounces > 3) { b.alive = false; continue; }
+      if (b.t > 3.6 || b.bounces > this.maxBounces) { b.alive = false; continue; }
       // trail history
       b.hist.unshift([b.p.x, b.p.y, b.p.z]);
       if (b.hist.length > this.trailN + 1) b.hist.length = this.trailN + 1;
       // instance
       this._q.setFromAxisAngle(this._s.set(0.3, 1, 0.2).normalize(), b.t * 6);
-      this._m.compose(b.p, this._q, this._s.set(1, 1, 1));
+      this._m.compose(b.p, this._q, this._s.set(this.scale, this.scale, this.scale));
       this.mesh.setMatrixAt(n, this._m);
       // trail segments
       const base = n * this.trailN * 6;
