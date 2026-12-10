@@ -4,6 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>0rnot</title>
+  <!-- 前のサイトの Service Worker の後始末（2026-12-10）。このサイトは SW も Cache Storage も
+       使わないので、見つけたら全部消す。本体は /sw.js（同じ URL に置いた自分を消す SW）で、
+       これはネットワークから新しい版が読めた端末で取りこぼしを拾う側。
+       http-equiv の Cache-Control 系メタタグは今のブラウザが見ないので置いていない。 -->
+  <script>
+    try {
+      if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistrations()
+        .then(function (rs) { rs.forEach(function (r) { r.unregister(); }); }).catch(function () {});
+      if (window.caches) caches.keys()
+        .then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); }).catch(function () {});
+    } catch (e) {}
+  </script>
 
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32.png">
