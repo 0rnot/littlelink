@@ -114,7 +114,9 @@ nav.tabs { display: flex; align-items: stretch; }
   min-height: 44px;
   text-transform: uppercase;
 }
-.tab:last-child { border-right: 1px solid var(--line); }
+/* 末尾が hidden のタブ（Watch）でも、見えている最後のタブに右の線を引く */
+.tab:nth-last-child(1 of :not([hidden])) { border-right: 1px solid var(--line); }
+.tab[hidden], .panel[hidden] { display: none !important; }
 .tab::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
   height: 2px; background: var(--white); transform: scaleX(0);

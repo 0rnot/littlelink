@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="96x96" href="/images/favicon-96.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/images/favicon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
-  <meta name="description" content="0rnot — High Tech, Low Life. Discord・GitHub・Spotify・Steam・X・Notion・Keybase へのリンクと、ブラウザで遊べる 3D ガラス割り「創造的破壊」、ブラウザが差し出す情報を見せる Watch。">
+  <meta name="description" content="0rnot — High Tech, Low Life. Discord・GitHub・Spotify・Steam・X・Notion・Keybase へのリンクと、ブラウザで遊べる 3D ガラス割り「創造的破壊」。">
   <meta name="keywords" content="0rnot, profile, links, 創造的破壊">
   <meta name="author" content="0rnot">
   <meta name="google" content="notranslate">
@@ -47,7 +47,7 @@
   </script>
 
   <link rel="stylesheet" href="css/reset.css?v=23">
-  <link rel="stylesheet" href="css/cyber.css?v=23">
+  <link rel="stylesheet" href="css/cyber.css?v=24">
 </head>
 
 <body>
@@ -66,7 +66,9 @@
     <nav class="tabs" role="tablist" aria-label="sections">
       <button class="tab" role="tab" data-panel="links" aria-selected="true" aria-controls="panel-links">Links</button>
       <button class="tab" role="tab" data-panel="game" aria-selected="false" aria-controls="panel-game">Game</button>
-      <button class="tab" role="tab" data-panel="watch" aria-selected="false" aria-controls="panel-watch">Watch</button>
+      <!-- Watch は 2026-12-10 から非表示。中身とコード（js/watch.js）は残してある。
+           戻すときは、このボタンと下の <section id="panel-watch"> の hidden を消すだけ。 -->
+      <button class="tab" role="tab" data-panel="watch" aria-selected="false" aria-controls="panel-watch" hidden>Watch</button>
     </nav>
     <div class="hud-meta">
       <span id="hud-hex">0x0000</span>
@@ -172,7 +174,7 @@
     </section>
 
     <!-- ============ WATCH ============ -->
-    <section class="panel" id="panel-watch" role="tabpanel" aria-label="surveillance" data-nosnippet>
+    <section class="panel" id="panel-watch" role="tabpanel" aria-label="surveillance" data-nosnippet hidden>
       <p class="sect">surveillance // you agreed to nothing</p>
 
       <div class="slot watch-file" id="watch-file">
@@ -277,7 +279,7 @@
 
   <div class="toast" id="toast" role="status"></div>
 
-  <script src="js/main.js?v=23"></script>
+  <script src="js/main.js?v=24"></script>
   <script src="js/core.js?v=23"></script>
   <script src="js/watch.js?v=23"></script>
   <script src="js/visits.js?v=1"></script>

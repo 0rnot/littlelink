@@ -3,8 +3,10 @@
   "use strict";
 
   /* ---------- tabs (hash routing) ---------- */
-  const tabs = Array.from(document.querySelectorAll(".tab"));
-  const panels = Array.from(document.querySelectorAll(".panel"));
+  /* hidden の付いたタブとパネルは無いものとして扱う（#watch で直接開けないように）。
+     戻すときは index.html の hidden を消すだけで、ここは触らなくていい。 */
+  const tabs = Array.from(document.querySelectorAll(".tab:not([hidden])"));
+  const panels = Array.from(document.querySelectorAll(".panel:not([hidden])"));
 
   function activate(id, push) {
     tabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.panel === id)));
