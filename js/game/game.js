@@ -1,13 +1,13 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
 import { STAGES } from "./palette.js";
-import { Post } from "./post.js";
+import { Post } from "./post.js?v=25";
 import { World, HALL_H } from "./world.js";
-import { Glass } from "./glass.js";
+import { Glass } from "./glass.js?v=25";
 import { ShardClouds } from "./shatter.js";
 import { Balls, BALL_R } from "./balls.js";
 import { FX } from "./fx.js";
-import { Audio } from "./audio.js";
+import { Audio } from "./audio.js?v=25";
 import { Input } from "./input.js";
 import { Path } from "./path.js";
 
@@ -15,6 +15,13 @@ const KEY = "sozoteki";
 const STAGE_LEN = 360;           // metres per stage
 const CAM_Y = 1.7;
 const START_BALLS = 25;
+/* v5 (2026-12-10): combo milestones — label, sub line, bonus balls, colour */
+const MILESTONES = [
+  [10, "NICE", 2, "#19f0ff"], [25, "GREAT", 3, "#3dff9a"], [50, "AMAZING", 5, "#ffb84a"],
+  [100, "INSANE", 8, "#ff2bd6"], [150, "GODLIKE", 10, "#c04bff"], [200, "UNSTOPPABLE", 12, "#ffffff"],
+];
+const COMBO_WINDOW = 2.6;        // seconds without a break before the combo drops
+const OD_TIME = 7;               // overdrive length
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isTouch = matchMedia("(hover: none)").matches;
 
@@ -59,12 +66,15 @@ const PERKS = [
   { id: "hurry",    fam: "時間", name: "加速",       desc: "進む速度 +20%。クリアごとに玉 +8",              max: 2, syn: ["slowmo", "shield"], apply: (g) => { g.perk.hurry += 1; } },
   { id: "gamble",   fam: "時間", name: "賭け",       desc: "今の玉を半分にする。以後、結晶で得る玉 +3",     max: 1, syn: ["crystal5", "magnet"], apply: (g) => { g.balls_ = Math.floor(g.balls_ / 2); g.perk.crystal += 3; } },
   { id: "laststand", fam: "時間", name: "背水",      desc: "玉が 5 個以下のあいだ、1 投で 3 個飛ぶ（消費 1）", max: 1, syn: ["revive", "regen"], apply: (g) => { g.perk.laststand = 1; } },
+  { id: "overcharge", fam: "時間", name: "過給",     desc: "OVERDRIVE が貯まる速さ +50%・持続 +3 秒",       max: 1, syn: ["rapid", "multi"], apply: (g) => { g.perk.overcharge = 1; } },
+  { id: "afterglow", fam: "時間", name: "残光",      desc: "COMBO が切れるまでの猶予 +1.2 秒",              max: 1, syn: ["overcharge", "streaker"], apply: (g) => { g.perk.afterglow = 1; } },
 ];
-const PERK_KEYS = ["multi", "spread", "fast", "lowg", "bouncy", "rapid", "homing", "pierce", "big", "shock", "shock2", "shards", "collector", "magnet", "magnet2", "crystal", "resonance", "streaker", "radar", "bounty", "regen", "thrift", "interest", "cushion", "shield", "revive", "slow", "brake", "hurry", "laststand"];
+const PERK_KEYS = ["multi", "spread", "fast", "lowg", "bouncy", "rapid", "homing", "pierce", "big", "shock", "shock2", "shards", "collector", "magnet", "magnet2", "crystal", "resonance", "streaker", "radar", "bounty", "regen", "thrift", "interest", "cushion", "shield", "revive", "slow", "brake", "hurry", "laststand", "overcharge", "afterglow"];
 
 function loadStats() {
-  try { return Object.assign({ best: 0, runs: 0, kills: 0, wave: 0 }, JSON.parse(localStorage.getItem(KEY) || "{}")); }
-  catch (e) { return { best: 0, runs: 0, kills: 0, wave: 0 }; }
+  const base = { best: 0, runs: 0, kills: 0, wave: 0, bestScore: 0, bestCombo: 0 };
+  try { return Object.assign(base, JSON.parse(localStorage.getItem(KEY) || "{}")); }
+  catch (e) { return base; }
 }
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -80,9 +90,11 @@ export class Game {
       streak: $("#cd-streak"), mult: $("#cd-mult"), glass: $("#cd-glass"),
       banner: $("#cd-banner"), overlay: $("#cd-overlay"), crack: $("#cd-crack"),
       muteBtn: $("#cd-mute"), pauseBtn: $("#cd-pause"), fps: $("#cd-fps"), perks: $("#cd-perks"),
+      pts: $("#cd-pts"), bestd: $("#cd-bestd"), combo: $("#cd-combo"), comboN: $("#cd-combo-n"), comboX: $("#cd-combo-x"),
+      comboBar: $("#cd-combo-bar"), praise: $("#cd-praise"), od: $("#cd-od"), odBar: $("#cd-od-bar"),
     };
     this.stats = loadStats();
-    this.el.best.textContent = fmt(this.stats.best);
+    this.renderBest();
 
     /* renderer */
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
@@ -136,10 +148,10 @@ export class Game {
       this.audio.resume();
       if (b.dataset.act === "start") this.start(); else if (b.dataset.act === "resume") this.togglePause();
     });
-    document.addEventListener("mutechange", () => { this.renderMute(); this.audio.padMute(); });
+    document.addEventListener("mutechange", () => { this.renderMute(); this.audio.padMute(); this.audio.musicMute(); });
     this.renderMute();
     this.showTitle();
-    this.skip = 0; this.noPost = /[?&]nopost/.test(location.search); this.autoThrow = /[?&]auto=throw/.test(location.search); this.autoT = 0; this.god = /[?&]god/.test(location.search); this.autoPick = /[?&]autopick/.test(location.search);
+    this.skip = 0; this.noPost = /[?&]nopost/.test(location.search); this.autoThrow = /[?&]auto=throw/.test(location.search); this.autoAim = /[?&]auto=aim/.test(location.search); this.autoT = 0; this.god = /[?&]god/.test(location.search); this.autoPick = /[?&]autopick/.test(location.search);
     if (/[?&]nobloom/.test(location.search)) this.post.bloom.enabled = false;
     if (/[?&]nocrt/.test(location.search)) this.post.crt.enabled = false;
     const m = /[?&]cd=(auto|skip:(\d+))/.exec(location.search);
@@ -157,11 +169,11 @@ export class Game {
     if (on) {
       this.input.enabled = true; this.last = performance.now(); this.resize();
       if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
-      if (this.state === "play") this.audio.padOn(STAGES[this.stageIdx % STAGES.length].chord);
+      if (this.state === "play") { this.audio.padOn(STAGES[this.stageIdx % STAGES.length].chord); this.audio.musicOn(124); }
     } else {
       this.input.enabled = false;
       if (this.state === "play") this.togglePause(true);
-      this.audio.padOff();
+      this.audio.padOff(); this.audio.musicOff();
       if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
     }
   }
@@ -183,6 +195,8 @@ export class Game {
     this.perk = {}; for (const k of PERK_KEYS) this.perk[k] = 0;
     this.taken = {}; this.regenT = 0; this.timeScale = 1; this.pickChoices = null; this.collectN = 0;
     this.zone = null; this.nextZoneZ = -260; this.gMul = 1; this.zoneSpeed = 1;
+    this.score = 0; this.scoreShown = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.msIdx = 0;
+    this.od = 0; this.odT = 0; this.odMax = OD_TIME; this.hitStop = 0; this.prevBalls = START_BALLS; this.speed = 9;
     if (this.balls) this.balls.wind = 0; if (this.world) { this.world.setMotes(null); this.world.fogTarget = 210; }
     if (this.balls) { this.balls.scale = 1; this.balls.g = 10.5; this.balls.magnetK = 0; this.balls.magnetR = 4; this.balls.maxBounces = 3; }
     if (this.glass) { this.glass.crystalScale = 1; this.glass.crystalBias = 0; }
@@ -195,14 +209,22 @@ export class Game {
     this.path.reseed();
     this.world.reset(this.camZ);
     this.stage.style.setProperty("--cd-accent", "#" + new THREE.Color(STAGES[0].primary).getHexString());
-    this.glass.nextZ = -40;
+    this.glass.nextZ = -22;
+    this.glass.bombChance = 0.04;
+    this.stage.classList.remove("od", "ending");
+    if (this.el.combo) this.el.combo.className = "cd-combo";
     this.input.reset();
     this.state = "play";
     this.el.overlay.hidden = true;
     this.stage.classList.add("playing");
     this.renderPerks();
+    if (this.el.pts) this.el.pts.textContent = "0";
+    // test switches: ?odtest = gauge nearly full, ?specials = gold/bomb everywhere
+    if (/[?&]odtest/.test(location.search)) this.od = 0.95;
+    if (/[?&]specials/.test(location.search)) { this.glass.goldGap = 20; this.specialsTest = true; }
     this.stats.runs += 1; this.saveStats();
     this.audio.resume(); this.audio.start(); this.audio.padOn(STAGES[0].chord);
+    this.audio.setMusic(0, STAGES[0].chord); this.audio.musicOn(124);
     this.banner(`STAGE 01 // ${STAGES[0].jp} ${STAGES[0].id}`);
     this.renderHUD();
   }
@@ -211,16 +233,22 @@ export class Game {
     this.stage.classList.remove("playing");
     this.post.hit(1, true); this.shake = reduced ? 0.2 : 1;
     this.crack(3);
-    this.audio.padOff(); this.audio.dead();
+    this.audio.padOff(); this.audio.musicOff(); this.audio.dead();
+    this.stage.classList.remove("od", "ending"); this.odT = 0; this.post.odTarget = 0; this.post.speedTarget = 0;
+    this.endCombo(false);
+    this.newBest = { score: this.score > this.stats.bestScore, dist: Math.round(this.dist) > this.stats.best, combo: this.maxCombo > this.stats.bestCombo };
+    if (this.score > this.stats.bestScore) this.stats.bestScore = this.score;
+    if (this.maxCombo > this.stats.bestCombo) this.stats.bestCombo = this.maxCombo;
     if (this.dist > this.stats.best) this.stats.best = Math.round(this.dist);
     if (this.stageIdx + 1 > this.stats.wave) this.stats.wave = this.stageIdx + 1;
     this.saveStats();
-    this.el.best.textContent = fmt(this.stats.best);
+    this.renderBest();
   }
+  renderBest() { this.el.best.textContent = fmt(this.stats.bestScore || 0); if (this.el.bestd) this.el.bestd.textContent = fmt(this.stats.best) + " m"; }
   togglePause(force) {
     if (this.state === "play") {
       this.state = "pause";
-      this.audio.padOff();
+      this.audio.padOff(); this.audio.musicOff();
       this.el.overlay.hidden = false;
       this.el.overlay.innerHTML = `<div class="cd-card"><p class="cd-k">// PAUSED</p><h2 class="cd-h">一時停止</h2>
         <p class="cd-sub">${fmt(this.dist)} m — STAGE ${pad2(this.stageIdx + 1)} — 玉 ${this.balls_}</p>
@@ -229,13 +257,13 @@ export class Game {
     } else if (this.state === "pause" && !force) {
       this.state = "play";
       this.el.overlay.hidden = true;
-      this.audio.padOn(STAGES[this.stageIdx % STAGES.length].chord);
+      this.audio.padOn(STAGES[this.stageIdx % STAGES.length].chord); this.audio.musicOn(124);
       this.last = performance.now();
     }
   }
   toggleMute() {
     if (window.Casino) window.Casino.setMuted(!window.Casino.muted);
-    this.renderMute(); this.audio.padMute();
+    this.renderMute(); this.audio.padMute(); this.audio.musicMute();
   }
   renderMute() { this.el.muteBtn.textContent = (window.Casino && window.Casino.muted) ? "MUTE" : "SND"; }
   saveStats() {
@@ -249,20 +277,23 @@ export class Game {
       <p class="cd-k">// AMUSEMENT UNIT 01</p>
       <h2 class="cd-h glitch" data-text="SHATTER RUN">SHATTER RUN</h2>
       <p class="cd-sub">BREAK THE GLASS. KEEP MOVING.</p>
-      <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると 10 個失う。<br>玉が 0 のときにぶつかったら、そこまで。<br>360 m ごとに景色が変わる。金色の CORE を撃ち抜くと強化を 1 つ選べる。</p>
+      <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると 8 個失う。<br>割り続けると COMBO と OVERDRIVE が貯まる。赤い板は周りごと吹き飛び、金の板は大当たり。<br>玉が 0 のときにぶつかったら、そこまで。金色の CORE を撃ち抜くと強化を 1 つ選べる。</p>
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO ENTER" : "CLICK TO ENTER"}</button>
       <p class="cd-hint">${isTouch ? "タップした場所へ投げる ／ 長押しで連投" : "クリックした場所へ投げる ／ 長押しで連投 ／ Space: 正面へ ／ P: 一時停止 ／ M: 音"}</p>
-      <p class="cd-fine">BEST ${fmt(this.stats.best)} m — 出撃 ${this.stats.runs} 回 — 割ったガラス ${fmt(this.stats.kills)}</p>
+      <p class="cd-fine">BEST ${fmt(this.stats.bestScore || 0)} pts — ${fmt(this.stats.best)} m — MAX COMBO ${this.stats.bestCombo || 0} — 出撃 ${this.stats.runs} 回</p>
     </div>`;
   }
   showDead() {
     this.el.overlay.hidden = false;
-    const isBest = Math.round(this.dist) >= this.stats.best && this.dist > 0;
+    const nb = this.newBest || {};
+    const isBest = nb.score || nb.dist || nb.combo;
+    const cell = (k, v, isNew) => `<div class="${isNew ? "new" : ""}"><span>${k}</span><b>${v}</b></div>`;
     this.el.overlay.innerHTML = `<div class="cd-card">
       <p class="cd-k">// SIGNAL LOST</p>
       <h2 class="cd-h">${isBest ? "記録更新" : "衝突"}</h2>
-      <p class="cd-big">${fmt(this.dist)}<small> m</small></p>
-      <p class="cd-sub">STAGE ${pad2(this.stageIdx + 1)} — 割ったガラス ${this.glassCount} — BEST ${fmt(this.stats.best)} m</p>
+      <p class="cd-big">${fmt(this.score)}<small> pts</small></p>${nb.score ? `<p class="cd-newbest">NEW BEST SCORE</p>` : ""}
+      <div class="cd-res">${cell("DISTANCE", fmt(this.dist) + " m", nb.dist)}${cell("MAX COMBO", this.maxCombo, nb.combo)}${cell("STAGE", pad2(this.stageIdx + 1), false)}${cell("GLASS", this.glassCount, false)}</div>
+      <p class="cd-sub">BEST ${fmt(this.stats.bestScore)} pts — ${fmt(this.stats.best)} m — COMBO ${this.stats.bestCombo}</p>
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO RE-ENTER" : "CLICK TO RE-ENTER"}</button>
       <p class="cd-hint">割った分は、記録に残ります。</p>
     </div>`;
@@ -313,6 +344,30 @@ export class Game {
   banner(text) { const b = this.el.banner; b.textContent = text; b.classList.remove("show"); void b.offsetWidth; b.classList.add("show"); }
   renderHUD() {
     this.el.score.textContent = fmt(this.dist);
+    // score rolls up toward the real value (fast when far behind)
+    if (this.scoreShown !== this.score) {
+      const d = this.score - this.scoreShown;
+      this.scoreShown = Math.abs(d) < 3 ? this.score : this.scoreShown + Math.ceil(d * 0.18);
+      if (this.el.pts) this.el.pts.textContent = fmt(this.scoreShown);
+    }
+    if (this.balls_ !== this.prevBalls) {
+      // a throw costs 1 and should not look like damage: only gains and real losses (≥ 3) animate
+      const d = this.balls_ - this.prevBalls;
+      if (d > 0 || d <= -3) { const bx = this.el.ballsBox; bx.classList.remove("gain", "loss"); void bx.offsetWidth; bx.classList.add(d > 0 ? "gain" : "loss"); }
+      this.prevBalls = this.balls_;
+    }
+    const cb = this.el.combo;
+    if (cb) {
+      const on = this.combo >= 2;
+      if (on) {
+        cb.classList.remove("drop"); cb.classList.add("on");
+        cb.classList.toggle("t2", this.combo >= 25 && this.combo < 50); cb.classList.toggle("t3", this.combo >= 50 && this.combo < 100); cb.classList.toggle("t4", this.combo >= 100);
+        this.el.comboN.textContent = this.combo;
+        this.el.comboX.textContent = "SCORE ×" + this.comboMult() * (this.odT > 0 ? 2 : 1);
+        this.el.comboBar.style.transform = `scaleX(${Math.max(0, Math.min(1, this.comboT / COMBO_WINDOW)).toFixed(3)})`;
+      } else if (cb.classList.contains("on")) cb.classList.remove("on");
+    }
+    if (this.el.odBar) { this.el.odBar.style.width = (this.od * 100).toFixed(1) + "%"; this.el.od.classList.toggle("full", this.od >= 0.999 && this.odT <= 0); }
     this.el.balls.textContent = this.balls_;
     this.el.ballsBox.classList.toggle("low", this.balls_ <= 5);
     this.el.ballsBox.classList.toggle("zero", this.balls_ <= 0);
@@ -352,8 +407,9 @@ export class Game {
     if (this.state !== "play") return;
     if (this.throwT > 0) return;
     if (this.balls_ <= 0) { this.audio.tone(140, 0.08, 0.05, "square", 90); this.el.ballsBox.classList.remove("shake"); void this.el.ballsBox.offsetWidth; this.el.ballsBox.classList.add("shake"); return; }
-    this.throwT = this.perk.rapid ? 0.05 : 0.09;
-    if (!(this.perk.thrift && Math.random() < 0.25 * this.perk.thrift)) this.balls_ -= 1;
+    const od = this.odT > 0;
+    this.throwT = od ? 0.045 : (this.perk.rapid ? 0.05 : 0.09);
+    if (!od && !(this.perk.thrift && Math.random() < 0.25 * this.perk.thrift)) this.balls_ -= 1;
     // origin: low right of the camera (a hand); direction: through the tap point
     const cam = this.camera;
     this._o.set(0.32, -0.42, -0.5).applyQuaternion(cam.quaternion).add(cam.position);
@@ -363,6 +419,7 @@ export class Game {
     this._camV.copy(this._fwd).multiplyScalar(this.speed);
     let n = this.multi + this.perk.multi;
     if (this.perk.laststand && this.balls_ <= 5) n = Math.max(n, 3);
+    if (od) n = Math.max(n, 2) + 1;
     const sp = 27 * (1 + 0.3 * this.perk.fast);
     for (let i = 0; i < n; i++) {
       const d = this._v.copy(this._d);
@@ -373,12 +430,123 @@ export class Game {
     this.audio.throw();
     this.renderHUD();
   }
+  /** test bot (?auto=aim): throw at the nearest worthwhile thing 6–28 m ahead */
+  aimBot() {
+    let best = null, bz = -1e9;
+    for (const it of this.glass.items) {
+      if (!it.alive || it.age < 0.3) continue;
+      const ok = (it.kind === "pane" && (it.must || it.special)) || it.kind === "crystal" || it.kind === "core";
+      const dz = this.camZ - it.g.position.z;
+      if (ok && dz > 6 && dz < 28 && it.g.position.z > bz) { bz = it.g.position.z; best = it; }
+    }
+    if (!best) return;
+    const v = this._v.copy(best.g.position).project(this.camera);
+    if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1) this.throw(v.x, v.y + 0.02);
+  }
+  /* ---------- v5: combo / score / overdrive / hit-stop (2026-12-10) ---------- */
+  comboMult() { return Math.min(8, 1 + Math.floor(this.combo / 10)); }
+  /** every break goes through here. base = points before multipliers; o.quiet skips the chime (chains chime once) */
+  addBreak(base, x, y, z, o) {
+    o = o || {};
+    this.combo += o.n != null ? o.n : 1;
+    this.comboT = COMBO_WINDOW + (this.perk.afterglow ? 1.2 : 0) + (this.odT > 0 ? 0.6 : 0);
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+    const pts = Math.round(base * this.comboMult() * (this.odT > 0 ? 2 : 1) * (o.x || 1));
+    this.score += pts;
+    if (o.pop) this.fx.pop(x, y + 0.4, z, o.pop === true ? "+" + fmt(pts) : o.pop, o.cls || "");
+    if (this.odT <= 0) {
+      this.od = Math.min(1, this.od + (o.od != null ? o.od : 0.028) * (1 + Math.min(1.5, this.combo * 0.012)) * (this.perk.overcharge ? 1.5 : 1));
+      if (this.od >= 1) this.startOD();
+    }
+    if (!o.quiet) this.audio.chime(this.combo, this.odT > 0);
+    const n = this.el.comboN; if (n) { n.classList.remove("kick"); void n.offsetWidth; n.classList.add("kick"); }
+    // milestones: NICE → GREAT → … then every +100 past the table
+    const ms = MILESTONES[Math.min(this.msIdx, MILESTONES.length - 1)];
+    const need = this.msIdx < MILESTONES.length ? ms[0] : MILESTONES[MILESTONES.length - 1][0] + 100 * (this.msIdx - MILESTONES.length + 1);
+    if (this.combo >= need) {
+      this.msIdx += 1;
+      this.balls_ += ms[2]; this.audio.ballAdd();
+      this.praise(ms[1], `${need} COMBO — 玉 +${ms[2]}`, ms[3], Math.min(5, this.msIdx));
+      this.stopFor(0.07);
+    }
+  }
+  endCombo(hit) {
+    if (this.combo <= 0) return;
+    if (hit) this.audio.comboLost(this.combo);
+    const c = this.el.combo; if (c && this.combo >= 3) { c.classList.add("drop"); }
+    this.combo = 0; this.comboT = 0; this.msIdx = 0;
+  }
+  praise(text, sub, color, level) {
+    const el = this.el.praise; if (!el) return;
+    el.innerHTML = `<b>${text}</b><small>${sub}</small>`; el.style.setProperty("--pc", color);
+    el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+    this.audio.praise(level || 1);
+    this.post.hit(0.35);
+  }
+  /** freeze the sim for a beat (capped so chains don't stall the run) */
+  stopFor(sec) { if (reduced) return; this.hitStop = Math.min(0.12, Math.max(this.hitStop, sec)); }
+  startOD() {
+    this.odMax = OD_TIME + (this.perk.overcharge ? 3 : 0);
+    this.odT = this.odMax; this.od = 1;
+    this.stage.classList.add("od"); this.stage.classList.remove("ending");
+    this.audio.odStart(); this.audio.setMusic(3);
+    this.praise("OVERDRIVE", "玉が減らない・全弾貫通・スコア ×2", "#ff2bd6", 5);
+    this.post.hit(1); this.stopFor(0.12); this.shake = Math.max(this.shake, reduced ? 0.1 : 0.4);
+    this.fx.ring(this.camPos.x, this.camPos.y, this.camZ - 3, 0xff2bd6, 0.5, 9, 0.7, 2);
+  }
+  endOD() {
+    this.odT = 0; this.od = 0;
+    this.stage.classList.remove("od", "ending");
+    this.audio.odEnd(); this.banner("OVERDRIVE 終了");
+  }
+  /** credit one item swept up by a chain (bomb, shock, shards, resonance): rewards + combo, no per-item chime */
+  chainReward(o) {
+    const p = o.g.position, x = p.x, y = p.y, z = p.z;
+    if (o.kind === "pane") { this.glassCount++; this.stats.kills++; this.tallyGlass(); if (o.special === "gold") this.jackpot(o); this.addBreak(80, x, y, z, { quiet: true }); }
+    else if (o.kind === "crystal") { this.crystals++; this.streak++; this.balls_ += 3 + this.perk.crystal; this.fx.pop(x, y + 0.8, z, "+" + (3 + this.perk.crystal), "big"); this.addBreak(150, x, y, z, { quiet: true, od: 0.05 }); }
+    else if (o.kind === "cube") { this.glassCount++; this.stats.kills++; this.balls_ += 1; this.addBreak(60, x, y, z, { quiet: true }); }
+    else if (o.kind === "orb") { this.addBreak(40, x, y, z, { quiet: true }); }
+  }
+  /** red pane: everything breakable within 5.5 m goes, other bombs go off in turn */
+  detonate(it) {
+    const p = it.g.position, px = p.x, py = p.y, pz = p.z, pal = this.world.pal;
+    this.fx.explode(px, py, pz, 0xff4a2a, 1.6, true);
+    this.fx.ring(px, py, pz, 0xffb84a, 0.4, 11, 0.6, 2);
+    this.fx.flash(px, py, pz, 0xffffff, 6, 0.18);
+    this.audio.boom(); this.post.hit(0.9); this.shake = Math.max(this.shake, reduced ? 0.15 : 0.55); this.stopFor(0.09);
+    const caught = [];
+    for (const o of this.glass.items) {
+      if (!o.alive || o === it || !(o.kind === "pane" || o.kind === "crystal" || o.kind === "cube" || o.kind === "orb")) continue;
+      const dx = o.g.position.x - px, dy = o.g.position.y - py, dz = o.g.position.z - pz;
+      if (dx * dx + dy * dy + dz * dz < 30) caught.push(o);
+    }
+    let n = 0;
+    for (const o of caught) {
+      if (!o.alive) continue;
+      const bomb = o.kind === "pane" && o.special === "bomb";
+      this.glass.shatter(o, null, pal, this.world); this.chainReward(o); n++;
+      if (bomb) n += this.detonate(o);
+    }
+    if (n) { this.fx.pop(px, py + 1, pz, `BOOM ×${n + 1}`, "boom"); this.audio.chime(this.combo, this.odT > 0); }
+    return n;
+  }
+  jackpot(it) {
+    const p = it.g.position;
+    this.balls_ += 8; this.audio.jackpot(); this.audio.ballAdd();
+    this.fx.explode(p.x, p.y, p.z, 0xffd36a, 1.3, true);
+    this.fx.ring(p.x, p.y, p.z, 0xffe08a, 0.3, 7, 0.6, 2);
+    this.fx.pop(p.x, p.y + 1.1, p.z, "JACKPOT +8", "jack");
+    this.score += 1000 * this.comboMult();
+    this.stopFor(0.08); this.post.hit(0.5);
+  }
+
   coreHit(it) {
     const p = it.g.position;
     this.fx.explode(p.x, p.y, p.z, 0xffb84a, 0.8, true);
     this.fx.ring(p.x, p.y, p.z, 0xffe2a8, 0.3, 6, 0.6, 2);
     this.fx.pop(p.x, p.y + 0.8, p.z, "CORE", "big");
     this.glass.kill(it);
+    this.addBreak(500, p.x, p.y, p.z, { od: 0.12 }); this.stopFor(0.1);
     this.audio.multi(3); this.audio.stage();
     this.post.hit(0.5);
     this.offerPerks();
@@ -424,18 +592,26 @@ export class Game {
     if (this.collectN >= need) { this.collectN = 0; this.balls_ += 1; this.audio.ballAdd(); }
   }
   orbHit() {
+    if (this.odT > 0) { this.audio.cube(); this.post.hit(0.3); return; }   // overdrive shrugs orbs off
     this.audio.hit(); this.post.hit(0.7, true); this.shake = reduced ? 0.15 : 0.5; this.crack(0.8);
     if (this.god) return;
     if (this.perk.shield > 0) { this.perk.shield -= 1; this.banner("シールドが吸収 // 残り " + this.perk.shield); this.renderHUD(); return; }
     if (this.balls_ <= 0) { if (this.perk.revive > 0) { this.perk.revive -= 1; this.balls_ = 10; this.invuln = 2; this.banner("保険発動 // 玉 10 で続行"); this.renderHUD(); return; } this.die(); return; }
-    this.balls_ = Math.max(0, this.balls_ - 5); this.streak = 0; this.multi = 1;
+    this.balls_ = Math.max(0, this.balls_ - 5); this.streak = 0; this.multi = 1; this.endCombo(true);
     this.banner(`被弾 −5 // 残り ${this.balls_}`);
     this.renderHUD();
   }
   hitCamera(it, hit) {
     // passing through unbroken glass
+    const bomb = it.special === "bomb", gold = it.special === "gold";
     this.glass.shatter(it, hit, this.world.pal, this.world);
     this.glassCount++; this.stats.kills++;
+    if (this.odT > 0) {   // overdrive: you are the ball
+      this.audio.glass(1); this.post.hit(0.5); this.shake = Math.max(this.shake, reduced ? 0.1 : 0.35);
+      this.addBreak(120, this.camPos.x, this.camPos.y + 0.3, this.camZ - 2, { pop: "BREAKTHROUGH", cls: "close" });
+      if (bomb) this.detonate(it); if (gold) this.jackpot(it);
+      return;
+    }
     this.audio.glass(1); this.audio.hit();
     this.post.hit(1, true); this.shake = reduced ? 0.25 : 0.9;
     this.crack(1 + Math.random());
@@ -445,41 +621,52 @@ export class Game {
       if (this.perk.revive > 0) { this.perk.revive -= 1; this.balls_ = 10; this.invuln = 2.0; this.banner("保険発動 // 玉 10 で続行"); this.audio.stage(); this.renderHUD(); return; }
       this.die(); return;
     }
-    const dmg = this.perk.cushion >= 2 ? 3 : (this.perk.cushion === 1 ? 6 : 10);
+    const dmg = this.perk.cushion >= 2 ? 3 : (this.perk.cushion === 1 ? 5 : 8);
     this.balls_ = Math.max(0, this.balls_ - dmg);
-    this.streak = 0; this.multi = 1;
+    this.streak = 0; this.multi = 1; this.endCombo(true);
+    if (bomb) this.detonate(it);
     this.banner(`−${dmg} // 残り ${this.balls_}`);
     this.renderHUD();
   }
   breakGlass(it, hit, b) {
     const pal = this.world.pal;
     if (it.kind === "pane") {
-      if (!this.perk.pierce && this.glass.crackLayer(it, hit, pal)) { this.audio.crack(); b.v.multiplyScalar(0.55); return; }
+      const pierce = this.perk.pierce || this.odT > 0;
+      if (!pierce && this.glass.crackLayer(it, hit, pal)) { this.audio.crack(); b.v.multiplyScalar(0.55); this.addBreak(20, 0, 0, 0, { quiet: true, n: 0 }); return; }
+      const special = it.special;
       this.glass.shatter(it, hit, pal, this.world);
       this.glassCount++; this.stats.kills++;
-      this.audio.glass(Math.min(1, it.w * it.h / 10));
-      this.post.hit(0.18);
+      const area = it.w * it.h;
+      this.audio.glass(Math.min(1, area / 10));
+      this.post.hit(0.18 + (it.must ? 0.12 : 0));
       b.broke += 1;
-      b.v.multiplyScalar(this.perk.pierce ? 0.98 : 0.82);
+      b.v.multiplyScalar(pierce ? 0.98 : 0.82);
       const px = it.g.position.x, py = it.g.position.y, pz = it.g.position.z;
+      // CLOSE!: a must pane taken at the last moment pays double
+      const close = it.must && this.camZ - pz < 4.5;
+      this.addBreak(Math.round(60 + area * 12) * (it.armor ? 2 : 1), px, py, pz, close ? { x: 2, n: 2, pop: "CLOSE!", cls: "close" } : { pop: this.combo >= 9 });
+      if (it.must || area > 6) this.stopFor(close ? 0.075 : 0.045);
+      if (special === "gold") this.jackpot(it);
+      if (special === "bomb") this.detonate(it);
       if (this.perk.shock) {   // chain: neighbours within 3 m (6 m with 破砕拡大) go too
         const R2 = this.perk.shock2 ? 36 : 9;
         for (const o of this.glass.items) {
           if (!o.alive || o.kind !== "pane" || o === it) continue;
           const dx = o.g.position.x - px, dy = o.g.position.y - py, dz = o.g.position.z - pz;
-          if (dx * dx + dy * dy + dz * dz < R2) { this.glass.shatter(o, null, pal, this.world); this.glassCount++; this.stats.kills++; this.tallyGlass(); }
+          if (dx * dx + dy * dy + dz * dz < R2) { this.glass.shatter(o, null, pal, this.world); this.chainReward(o); }
         }
       }
       if (this.perk.shards && Math.random() < 0.35) {   // a shard flies on and takes the next pane
         let best = null, bd = 9;
         for (const o of this.glass.items) { if (!o.alive || o.kind !== "pane" || o === it) continue; const dz = pz - o.g.position.z; if (dz > 0 && dz < bd) { bd = dz; best = o; } }
-        if (best) { this.glass.shatter(best, null, pal, this.world); this.glassCount++; this.stats.kills++; this.tallyGlass(); this.fx.pop(best.g.position.x, best.g.position.y + 0.5, best.g.position.z, "破片", ""); }
+        if (best) { this.glass.shatter(best, null, pal, this.world); this.chainReward(best); this.fx.pop(best.g.position.x, best.g.position.y + 0.5, best.g.position.z, "破片", ""); }
       }
       this.tallyGlass();
     } else if (it.kind === "crystal") {
       this.glass.shatter(it, null, pal, this.world);
       this.crystals++; this.streak++;
       this.balls_ += 3 + this.perk.crystal;
+      this.addBreak(150, it.g.position.x, it.g.position.y, it.g.position.z, { od: 0.05 });
       const before = this.multi;
       const t2 = this.perk.streaker ? 6 : 10, t3 = this.perk.streaker ? 12 : 20;
       this.multi = this.streak >= t3 ? 3 : (this.streak >= t2 ? 2 : 1);
@@ -488,7 +675,7 @@ export class Game {
         for (const o of this.glass.items) {
           if (!o.alive || o.kind !== "crystal" || o === it) continue;
           const dx = o.g.position.x - px, dy = o.g.position.y - py, dz = o.g.position.z - pz;
-          if (dx * dx + dy * dy + dz * dz < 16) { this.glass.shatter(o, null, pal, this.world); this.crystals++; this.streak++; this.balls_ += 3 + this.perk.crystal; this.fx.pop(o.g.position.x, o.g.position.y + 0.8, o.g.position.z, "+" + (3 + this.perk.crystal), "big"); }
+          if (dx * dx + dy * dy + dz * dz < 16) { this.glass.shatter(o, null, pal, this.world); this.chainReward(o); }
         }
       }
       this.audio.crystal(this.streak);
@@ -498,6 +685,7 @@ export class Game {
     } else if (it.kind === "orb") {
       this.glass.shatter(it, null, pal, this.world);
       this.audio.cube(); this.fx.pop(it.g.position.x, it.g.position.y + 0.5, it.g.position.z, "迎撃", "");
+      this.addBreak(40, 0, 0, 0, {});
       b.v.multiplyScalar(0.7);
     } else {
       this.glass.shatter(it, null, pal, this.world);
@@ -505,6 +693,7 @@ export class Game {
       this.balls_ += 1;
       this.audio.cube();
       this.fx.pop(it.g.position.x, it.g.position.y + 0.6, it.g.position.z, "+1", "");
+      this.addBreak(60, 0, 0, 0, {});
       b.v.multiplyScalar(0.75);
     }
     this.renderHUD();
@@ -561,9 +750,18 @@ export class Game {
     if (this.invuln > 0) this.invuln -= dt;
     // speed ramps with stage, eases within the stage
     const mod = 1 + 0.22 * Math.sin(this.dist * 0.021 + 1.2) + 0.08 * Math.sin(this.dist * 0.061);
-    const target = Math.min(30, 8.5 + this.stageIdx * 1.8) * mod * this.zoneSpeed * Math.pow(0.85, this.perk.brake) * Math.pow(1.2, this.perk.hurry);
+    const target = Math.min(30, 9.5 + this.stageIdx * 1.8) * mod * this.zoneSpeed * Math.pow(0.85, this.perk.brake) * Math.pow(1.2, this.perk.hurry) * (this.odT > 0 ? 1.25 : 1);
     this.speed += (target - this.speed) * Math.min(1, dt * 0.6);
     this.path.gain = 1 + Math.min(0.6, this.stageIdx * 0.1);
+    // combo window + overdrive clock
+    if (this.combo > 0) { this.comboT -= dt; if (this.comboT <= 0) this.endCombo(false); }
+    if (this.odT > 0) {
+      this.odT -= dt; this.od = Math.max(0, this.odT / this.odMax);
+      if (this.odT < 1.5) this.stage.classList.add("ending");
+      if (this.odT <= 0) this.endOD();
+    }
+    this.audio.setMusic(this.odT > 0 ? 3 : this.combo >= 25 ? 2 : this.combo >= 8 ? 1 : 0);
+    this.glass.bombChance = this.specialsTest ? 0.35 : (this.stageIdx >= 1 ? 0.1 : 0.04);
     if (this.perk.regen) { this.regenT += dt; if (this.regenT > 5 / this.perk.regen) { this.regenT = 0; this.balls_ += 1; this.audio.ballAdd(); } }
     // 予知: slow time when a must-break pane is close and still standing
     let slow = 1;
@@ -576,7 +774,8 @@ export class Game {
       const S = STAGES[this.stageIdx % STAGES.length];
       this.world.setStage(this.stageIdx); this.world.gatePulse(this.camZ);
       this.stage.style.setProperty("--cd-accent", "#" + new THREE.Color(S.primary).getHexString());
-      this.audio.stage(); this.audio.padChord(S.chord);
+      this.audio.stage(); this.audio.padChord(S.chord); this.audio.setMusic(this.audio.level, S.chord);
+      this.score += 2000 * (this.stageIdx);
       this.banner(`STAGE ${pad2(this.stageIdx + 1)} // ${S.jp} ${S.id}`);
       this.post.hit(0.5);
       this.fx.ring(0, HALL_H / 2, this.camZ - 2, S.primary, 1, 14, 0.9, 2);
@@ -608,8 +807,10 @@ export class Game {
   tick(dt) {
     this.t += dt;
     const playing = this.state === "play", paused = this.state === "pause" || this.state === "pick";
-    const simDt = paused ? 0 : dt * (playing ? this.timeScale : 1);
-    if (playing) { this.input.update(dt); this.step(simDt); if (this.autoThrow) { this.autoT += dt; if (this.autoT > 0.45) { this.autoT = 0; this.throw((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.3); } } }
+    let simDt = paused ? 0 : dt * (playing ? this.timeScale : 1);
+    if (this.hitStop > 0 && playing) { this.hitStop -= dt; simDt *= 0.04; }
+    if (playing) { this.input.update(dt); this.step(simDt); if (this.autoThrow) { this.autoT += dt; if (this.autoT > 0.45) { this.autoT = 0; this.throw((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.3); } }
+      if (this.autoAim) { this.autoT += dt; if (this.autoT > 0.22) { this.autoT = 0; this.aimBot(); } } }
     if (this.state === "dead") { this.deadT += dt; if (this.deadT > 1.3 && this.el.overlay.hidden) this.showDead(); }
 
     // camera advance
@@ -658,6 +859,8 @@ export class Game {
       this.shards.update(simDt, this.camPos);
       this.fx.update(simDt, 0, this.camera, this.w, this.h);
       if (playing) this.collide(); else if (this.state !== "pause") this.attractCollide();
+      this.post.speedTarget = playing ? Math.min(1, Math.max(0, (this.speed - 11) / 14) + (this.odT > 0 ? 0.7 : 0)) : 0;
+      this.post.odTarget = this.odT > 0 ? 1 : 0;
       this.post.update(dt, this.t);
       // vignette tint follows the palette a little
     }

@@ -59,7 +59,7 @@
   </script>
 
   <link rel="stylesheet" href="css/reset.css?v=23">
-  <link rel="stylesheet" href="css/cyber.css?v=24">
+  <link rel="stylesheet" href="css/cyber.css?v=25">
 </head>
 
 <body>
@@ -266,12 +266,16 @@
     <canvas id="cd-canvas"></canvas>
     <div class="cd-hud">
       <div class="cd-top">
-        <div class="cd-stat"><span class="k">DISTANCE</span><b><span id="cd-score">0</span><small> m</small></b></div>
+        <div class="cd-stat"><span class="k">SCORE</span><b><span id="cd-pts">0</span></b><span class="cd-dist"><span id="cd-score">0</span> m</span></div>
         <div class="cd-ballsbox" id="cd-ballsbox"><i class="cd-ballicon" aria-hidden="true"></i><b id="cd-balls">25</b><span class="k">BALLS</span></div>
-        <div class="cd-stat r"><span class="k">BEST</span><b><span id="cd-best">0</span><small> m</small></b></div>
+        <div class="cd-stat r"><span class="k">BEST</span><b><span id="cd-best">0</span></b><span class="cd-dist" id="cd-bestd">0 m</span></div>
       </div>
       <div class="cd-reticle" aria-hidden="true"></div>
       <div class="cd-banner" id="cd-banner"></div>
+      <div class="cd-od" id="cd-od" aria-hidden="true"><span class="k">OVERDRIVE</span><i class="cd-od-t"><i id="cd-od-bar"></i></i></div>
+      <div class="cd-combo" id="cd-combo" aria-hidden="true"><b id="cd-combo-n">0</b><span class="k">COMBO</span><span class="cd-combo-x" id="cd-combo-x">×1</span><i class="cd-combo-t"><i id="cd-combo-bar"></i></i></div>
+      <div class="cd-praise" id="cd-praise" aria-hidden="true"></div>
+      <div class="cd-frame" aria-hidden="true"></div>
       <div class="cd-crack" id="cd-crack" aria-hidden="true"></div>
       <div class="cd-bottom">
         <div class="cd-meter"><span class="k">CRYSTAL STREAK</span><span class="cd-segs" id="cd-streak"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
@@ -295,6 +299,6 @@
   <script src="js/core.js?v=23"></script>
   <script src="js/watch.js?v=23"></script>
   <script src="js/visits.js?v=1"></script>
-  <script type="module" src="js/game/index.js?v=24"></script>
+  <script type="module" src="js/game/index.js?v=25"></script>
 </body>
 </html>

@@ -17,6 +17,8 @@ const CRTShader = {
     uFlash:   { value: 0 },        // 0..1 white/magenta hit tint
     uVig:     { value: 0.55 },
     uRes:     { value: new THREE.Vector2(1, 1) },
+    uSpeed:   { value: 0 },        // 0..1 radial speed streaks at the edges
+    uOD:      { value: 0 },        // 0..1 overdrive: saturation + hue push + edge glow
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -24,7 +26,7 @@ const CRTShader = {
   `,
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
-    uniform float uTime, uShift, uWarp, uFlash, uVig;
+    uniform float uTime, uShift, uWarp, uFlash, uVig, uSpeed, uOD;
     uniform vec2 uRes;
     varying vec2 vUv;
 
@@ -51,6 +53,24 @@ const CRTShader = {
       // vignette
       float v = smoothstep(0.95, 0.35, length(d) * (1.0 + uVig));
       col *= mix(1.0 - uVig * 0.6, 1.0, v);
+      // speed streaks: thin radial lines near the edges that rush outward
+      if (uSpeed > 0.01) {
+        float ang = atan(d.y, d.x);
+        float cell = floor(ang * 110.0);
+        float rnd = fract(sin(cell * 91.7) * 43758.55);
+        float len = length(d);
+        float run = fract(len * 1.6 - uTime * (1.4 + rnd * 1.6) + rnd);
+        float w = abs(fract(ang * 110.0) - 0.5);
+        float line = step(0.86, rnd) * smoothstep(0.3, 0.62, len) * smoothstep(0.45, 0.0, run) * smoothstep(0.12, 0.02, w);
+        col += line * uSpeed * vec3(0.6, 0.9, 1.0) * 0.32;
+      }
+      // overdrive: punchier saturation, warm/magenta edge bloom
+      if (uOD > 0.01) {
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(col, mix(vec3(lum), col, 1.6), uOD);
+        float e = smoothstep(0.42, 0.78, length(d));
+        col += e * e * uOD * mix(vec3(1.0, 0.17, 0.84), vec3(0.1, 0.94, 1.0), 0.5 + 0.5 * sin(uTime * 5.0)) * 0.35;
+      }
       // hit flash: push toward magenta-white
       col = mix(col, vec3(1.0, 0.55, 0.95) * (0.35 + col), uFlash * 0.7);
       gl_FragColor = vec4(col, 1.0);
@@ -95,6 +115,8 @@ export class Post {
     u.uTime.value = t;
     u.uShift.value = this.baseShift + this.shiftPulse * 0.012;
     u.uFlash.value = this.flash;
+    u.uSpeed.value += ((this.reduced ? 0 : this.speedTarget || 0) - u.uSpeed.value) * Math.min(1, dt * 4);
+    u.uOD.value += ((this.odTarget || 0) - u.uOD.value) * Math.min(1, dt * 5);
   }
   render() { this.composer.render(); }
   dispose() { this.composer.dispose && this.composer.dispose(); }

@@ -27,6 +27,16 @@ export class Glass {
     });
     this.edgeMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
     this.edgeMatC = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
+    /* v5 specials: gold = JACKPOT (balls + score), bomb = takes everything within 5 m with it */
+    this.goldMat = new THREE.MeshPhysicalMaterial({ color: 0xffd36a, metalness: 0.3, roughness: 0.2, transparent: true, opacity: 0.55,
+      emissive: 0xffb84a, emissiveIntensity: 0.9, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1 });
+    this.bombMat = new THREE.MeshPhysicalMaterial({ color: 0xff5a3c, metalness: 0, roughness: 0.25, transparent: true, opacity: 0.45,
+      emissive: 0xff2b1a, emissiveIntensity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+    this.edgeGold = new THREE.LineBasicMaterial({ color: new THREE.Color(0xffe08a).multiplyScalar(2.4), transparent: true, opacity: 1 });
+    this.edgeBomb = new THREE.LineBasicMaterial({ color: new THREE.Color(0xff4a2a).multiplyScalar(2.2), transparent: true, opacity: 1 });
+    this.goldC = new THREE.Color(0xffd36a); this.goldRim = new THREE.Color(0xffb84a);
+    this.bombC = new THREE.Color(0xff8a6a); this.bombRim = new THREE.Color(0xff2b1a);
+    this.bombChance = 0; this.goldGap = 140; this.lastGoldZ = 0;
 
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
     const unitBoxEdges = new THREE.EdgesGeometry(unitBox);
@@ -79,6 +89,12 @@ export class Glass {
     Object.assign(it, { alive: true, x, y, z, w, h, t: 0.09, must: !!o.must, motion: o.motion || "static",
       amp: o.amp || 0, freq: o.freq || 1, ph: o.ph != null ? o.ph : Math.random() * 6.28, pivot: o.pivot || 0, age: 0, missed: false,
       hp: o.armor ? 2 : 1, armor: !!o.armor, trig: false, trigT: 0, x2: o.x2 || 0, y2: o.y2 || 0, r2: o.r2 || 0, cx: o.cx || 0, cy: o.cy || 0 });
+    // specials: explicit, or a random bomb (never armored; must panes half as often)
+    let sp = o.special || null;
+    if (!sp && !o.armor && this.bombChance && Math.random() < this.bombChance * (o.must ? 0.5 : 1)) sp = "bomb";
+    it.special = sp;
+    it.mesh.material = sp === "gold" ? this.goldMat : sp === "bomb" ? this.bombMat : this.glassMat;
+    it.edges.material = sp === "gold" ? this.edgeGold : sp === "bomb" ? this.edgeBomb : this.edgeMat;
     it.mesh.scale.set(w, h, it.t); it.edges.scale.set(w, h, it.t);
     // pivot=1: hang from top edge (swing); mesh hangs below the group origin
     it.mesh.position.set(0, it.pivot ? -h / 2 : 0, 0); it.edges.position.copy(it.mesh.position);
@@ -163,7 +179,7 @@ export class Glass {
     const s = stage;
     const list = ["wall", "wall", "wallSmall", "crystalArc", "wallPair", "pillars"];
     if (s >= 2 && Math.random() < 0.5) list.push("sidePanes"); if (Math.random() < 0.6) list.push("cubes");
-    if (s >= 1) list.push("hanging", "grid", "wallSmall", "flip", "door", "cage", "bars");
+    if (s >= 1) list.push("hanging", "grid", "wallSmall", "flip", "door", "cage", "bars", "bombCluster");
     if (s >= 2) list.push("spinner", "hanging", "orbitPair", "drop", "zigzag", "rotor", "pillars", "shutter");
     if (s >= 3) list.push("slider", "bigWall", "grid", "windmill", "rise", "doubleWall", "advance", "door", "turret", "bars");
     if (s >= 4) list.push("spinner", "slider", "doubleWall", "drop", "curtain", "rotor", "cage", "shutter", "turret");
@@ -264,6 +280,14 @@ export class Glass {
       case "gauntlet": { const n = 3 + Math.min(3, (s / 3) | 0); for (let i = 0; i < n; i++) this.mustPane(z - i * rnd(4.5, 6.5), camY, s, { motion: pick(["static", "slide", "bobp", "rotY"]), amp: 1.1 * am, freq: 1.2 * fq }); gap += 3 * n; break; }
       case "crystalArc": { const n = 3 + (Math.random() * 3 | 0); const cy = rnd(1.5, 3.5); const spread = rnd(2.5, 4.5); for (let i = 0; i < n; i++) { const t = n === 1 ? 0 : i / (n - 1) - 0.5; this.crystal(t * spread * 2, cy + Math.cos(t * Math.PI) * 1.2, z - Math.abs(t) * 3, s >= 3 && Math.random() < 0.5 ? { motion: "orbitc", amp: 0.8, freq: 1.5 } : {}); } gap -= 3; break; }
       case "crystalLine": { const x = rnd(-3, 3), y = rnd(1.4, 4); for (let i = 0; i < 5; i++) this.crystal(x + Math.sin(i * 0.9) * 0.6, y, z - i * 3.2, {}); gap += 6; break; }
+      case "bombCluster": { // a red pane ringed by glass and crystals: one good throw clears the lot
+        const cx = rnd(-1.6, 1.6), cy = camY + rnd(0.2, 1.2);
+        this.pane(cx, cy, z, 1.5, 1.5, { special: "bomb", motion: "bobp", amp: 0.25, freq: 1.3 });
+        for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + 0.3; this.pane(cx + Math.cos(a) * 2.3, Math.max(0.9, cy + Math.sin(a) * 1.8), z - 0.6, rnd(1.0, 1.5), rnd(1.0, 1.5), { motion: "static" }); }
+        for (let k = 0; k < 3; k++) this.crystal(cx + rnd(-2.6, 2.6), Math.max(1.1, cy + rnd(-1.5, 1.5)), z - 1.2 - k * 0.6, {});
+        this.mustPane(z - 9, camY, s);
+        gap += 6; break;
+      }
       case "cubes": { const n = 3 + (Math.random() * 4 | 0); const cx = rnd(-2.5, 2.5), cy = rnd(1.5, 4); for (let i = 0; i < n; i++) this.cube(cx + rnd(-1.6, 1.6), cy + rnd(-1.2, 1.2), z - rnd(0, 4), { r: rnd(0.4, 0.7) }); break; }
     }
     return Math.max(6, gap);
@@ -276,6 +300,12 @@ export class Glass {
     while (this.nextZ > camZ - ahead && guard++ < 20) {
       const z = this.nextZ;
       this.nextZ -= this.spawnSet(z, stage, camY);
+      // JACKPOT: a small gold pane that dodges about off the path
+      if (this.lastGoldZ - z > this.goldGap && Math.random() < 0.3) {
+        this.lastGoldZ = z;
+        const gz = z - 6, gx = (Math.random() < 0.5 ? -1 : 1) * rnd(1.2, 3.4), gy = rnd(1.5, 4.4);
+        this.pane(gx, gy, gz, 1.25, 1.25, { special: "gold", motion: Math.random() < 0.5 ? "slide" : "bobp", amp: rnd(0.6, 1.4), freq: rnd(1.4, 2.2) });
+      }
       // perk core: rare, off-centre, restless; sometimes boxed in glass
       if (this.lastCoreZ - z > 170 && Math.random() < 0.28) {
         this.lastCoreZ = z;
@@ -294,6 +324,8 @@ export class Glass {
     this.edgeMat.color.copy(pal.primary).multiplyScalar(1.5);
     this.edgeMatC.color.copy(pal.primary).multiplyScalar(2.0);
     this.edgeMatM.color.copy(pal.primary).multiplyScalar(0.55);
+    this.bombMat.emissiveIntensity = 0.55 + 0.45 * Math.sin(time * 9);
+    this.goldMat.emissiveIntensity = 0.8 + 0.3 * Math.sin(time * 5);
     const passed = [];
     for (const it of this.items) {
       if (!it.alive) continue;
@@ -417,7 +449,9 @@ export class Glass {
       const impact = hit || { lx: 0, ly: 0, dir: [0, 0, -1] };
       // centre frame of the pane without its w/h/t scale (shards are built in metres)
       this._mat.compose(it.mesh.position, this._qI, this._one).premultiply(it.g.matrixWorld);
-      this.shards.spawn(this._mat, it.w, it.h, it.t, impact.lx, impact.ly, impact.dir, pal.glass, pal.primary, Math.min(42, n));
+      const sc = it.special === "gold" ? this.goldC : it.special === "bomb" ? this.bombC : pal.glass;
+      const sr = it.special === "gold" ? this.goldRim : it.special === "bomb" ? this.bombRim : pal.primary;
+      this.shards.spawn(this._mat, it.w, it.h, it.t, impact.lx, impact.ly, impact.dir, sc, sr, Math.min(42, n));
       // impact sparkle in world space
       const wp = this._v.set(impact.lx / it.w, impact.ly / it.h, 0).applyMatrix4(it.mesh.matrixWorld);
       this.fx.flash(wp.x, wp.y, wp.z, pal.primary.getHex(), 1.6, 0.16);
@@ -431,5 +465,5 @@ export class Glass {
     this.kill(it);
   }
 
-  clear() { for (const it of this.items) this.kill(it); this.lastCoreZ = 0; }
+  clear() { for (const it of this.items) this.kill(it); this.lastCoreZ = 0; this.lastGoldZ = 0; }
 }

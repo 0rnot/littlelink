@@ -21,7 +21,7 @@ async function boot() {
     loading = false; return;
   }
   try {
-    const { Game } = await import("./game.js?v=24");
+    const { Game } = await import("./game.js?v=25");
     game = new Game(stage);
     if (fallback) fallback.hidden = true;
   } catch (err) {

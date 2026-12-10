@@ -73,6 +73,69 @@ export class Audio {
   start()   { [110, 165, 220, 330].forEach((f, i) => this.tone(f, 0.6, 0.12, "triangle", f * 1.01, i * 0.12, true)); }
   ballAdd() { this.tone(1320, 0.12, 0.05, "sine", 0, 0, true); this.tone(1760, 0.16, 0.05, "sine", 0, 0.05, true); }
 
+  /* --- v5: combo-pitched chimes, praise fanfares, overdrive, music (2026-12-10) --- */
+  /** the n-th step up a major pentatonic from C6; wraps every 3 octaves so long combos keep climbing */
+  scaleHz(n) { const P = [0, 2, 4, 7, 9]; const i = n % 15; return 1046.5 * Math.pow(2, (P[i % 5] + 12 * Math.floor(i / 5)) / 12) / 2; }
+  /** a bright pitched ping on every break; climbs with the combo — the core "dopamine" sound */
+  chime(combo, od) {
+    const f = this.scaleHz(Math.max(0, combo - 1));
+    this.tone(f, 0.22, 0.07, "triangle", 0, 0, true);
+    this.tone(f * 2, 0.12, 0.035, "sine", 0, 0.012, true);
+    if (od) this.tone(f * 1.5, 0.18, 0.04, "square", 0, 0.03, true);
+  }
+  praise(level) {
+    const roots = [523.3, 587.3, 659.3, 784, 880, 1046.5];
+    const r = roots[Math.min(roots.length - 1, level)];
+    [1, 1.26, 1.5, 2, 2.52].forEach((m, i) => this.tone(r * m, 0.45, 0.075, i % 2 ? "square" : "triangle", 0, i * 0.055, true));
+    this.noise(0.6, 0.22, "highpass", 5000, 9000, 0.6, 0.05, true);
+    this.tone(r / 4, 0.5, 0.2, "sawtooth", r / 8, 0, false);
+  }
+  comboLost(n) { if (n < 5) return; [880, 660, 440].forEach((f, i) => this.tone(f, 0.16, 0.06, "square", f * 0.8, i * 0.07, true)); }
+  odStart() {
+    this.noise(0.9, 0.45, "bandpass", 300, 7000, 1.2, 0, true);
+    [261.6, 329.6, 392, 523.3, 659.3, 784, 1046.5].forEach((f, i) => this.tone(f, 0.5, 0.07, "sawtooth", f * 1.01, 0.25 + i * 0.04, true));
+    this.tone(55, 0.9, 0.35, "sine", 110, 0, false);
+  }
+  odEnd() { this.noise(0.6, 0.25, "lowpass", 4000, 200, 1, 0, true); this.tone(880, 0.5, 0.06, "sawtooth", 220, 0, true); }
+  boom() { this.noise(0.8, 0.8, "lowpass", 2600, 60, 1.2, 0, true); this.tone(60, 0.6, 0.45, "sine", 28); this.tone(2400, 0.3, 0.06, "square", 600, 0.02, true); }
+  jackpot() {
+    [1318, 1568, 2093, 2637, 3136].forEach((f, i) => this.tone(f, 0.3, 0.06, "sine", 0, i * 0.045, true));
+    for (let i = 0; i < 10; i++) this.tone(2600 + Math.random() * 2400, 0.08, 0.035, "square", 0, 0.2 + i * 0.035, true);
+  }
+
+  /** beat layer on top of the pad. level: 0 = kick on 1&3, 1 = four-on-floor + hats, 2 = + bass, 3 = overdrive (+ 16th arp, open hats).
+      Lookahead scheduler (setInterval + AudioContext clock) so the groove holds when frames hitch. */
+  musicOn(bpm) {
+    if (!this.ensure() || this.seq) return;
+    this.bpm = bpm || 124; this.level = this.level || 0; this.step16 = 0; this.nextT = this.ac.currentTime + 0.08;
+    this.musicBus = this.ac.createGain(); this.musicBus.gain.value = this.muted ? 0 : 0.55; this.musicBus.connect(this.master);
+    this.seq = setInterval(() => this.schedule(), 25);
+  }
+  musicOff() {
+    if (!this.seq) return;
+    clearInterval(this.seq); this.seq = 0;
+    const bus = this.musicBus; if (bus) { bus.gain.setTargetAtTime(0, this.ac.currentTime, 0.15); setTimeout(() => { try { bus.disconnect(); } catch (e) {} }, 800); }
+    this.musicBus = null;
+  }
+  musicMute() { if (this.musicBus) this.musicBus.gain.setTargetAtTime(this.muted ? 0 : 0.55, this.ac.currentTime, 0.1); }
+  setMusic(level, chord) { this.level = level; if (chord) this.chord = chord; }
+  schedule() {
+    const ac = this.ac; if (!ac || !this.musicBus) return;
+    const spb = 60 / this.bpm / 4;   // seconds per 16th
+    while (this.nextT < ac.currentTime + 0.12) { this.hitStep(this.step16 % 16, this.nextT); this.nextT += spb; this.step16++; }
+  }
+  hitStep(s, t) {
+    if (this.muted) return;
+    const L = this.level, ac = this.ac, bus = this.musicBus, ch = this.chord || [110, 130.8, 164.8, 196];
+    const env = (node, vol, dur) => { const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); node.connect(g); g.connect(bus); return g; };
+    const kick = L >= 1 ? s % 4 === 0 : (s === 0 || s === 8);
+    if (kick) { const o = ac.createOscillator(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14); env(o, L >= 1 ? 0.5 : 0.32, 0.22); o.start(t); o.stop(t + 0.25); }
+    if (L >= 1 && s % 4 === 2) { const n = ac.createBufferSource(); n.buffer = this.noiseBuf; const f = ac.createBiquadFilter(); f.type = "highpass"; f.frequency.value = L >= 3 ? 6000 : 8000; n.connect(f); env(f, L >= 3 ? 0.16 : 0.09, L >= 3 ? 0.14 : 0.04); n.start(t, Math.random() * 0.5); n.stop(t + 0.16); }
+    if (L >= 2 && s % 2 === 0) { const o = ac.createOscillator(); o.type = "sawtooth"; o.frequency.value = ch[0] / 2 * (s % 8 === 6 ? 1.5 : 1); const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(180, t + 0.12); o.connect(f); env(f, 0.12, 0.13); o.start(t); o.stop(t + 0.15); }
+    if (L >= 3) { const o = ac.createOscillator(); o.type = "square"; o.frequency.value = ch[s % ch.length] * (s % 8 < 4 ? 4 : 8); env(o, 0.035, 0.09); o.start(t); o.stop(t + 0.1); }
+    else if (L >= 2 && s % 4 === 3) { const o = ac.createOscillator(); o.type = "triangle"; o.frequency.value = ch[(s >> 2) % ch.length] * 4; env(o, 0.04, 0.12); o.start(t); o.stop(t + 0.13); }
+  }
+
   /** ambient pad: 4 detuned voices on the stage chord, slow filter LFO */
   padOn(chord) {
     if (!this.ensure()) return;

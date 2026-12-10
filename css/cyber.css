@@ -652,6 +652,7 @@ body.game-on main, body.game-on footer { visibility: hidden; }
 .cd-mini:hover { color: var(--white); border-color: var(--line-bright); }
 .cd-fps { font-size: .5rem; color: var(--fg-faint); letter-spacing: .1em; }
 @media (max-width: 480px) { .cd-side { top: auto; bottom: calc(4.2rem + var(--safe-b)); left: clamp(.7rem, 3vw, 2rem); right: auto; align-items: flex-start; } }
+@media (max-width: 480px) { .cd-perks { bottom: calc(8.6rem + var(--safe-b)); } }
 
 /* overlay cards: title / pause / dead */
 .cd-overlay {
@@ -721,3 +722,78 @@ body.game-on main, body.game-on footer { visibility: hidden; }
 .cd-reticle::before { left: 50%; top: 0; width: 1px; height: 100%; transform: translateX(-50%); }
 .cd-reticle::after { top: 50%; left: 0; height: 1px; width: 100%; transform: translateY(-50%); }
 .cd-stage:not(.playing) .cd-reticle { display: none; }
+
+/* ---------- v5: score / combo / overdrive (2026-12-10) ---------- */
+.cd-dist { display: block; margin-top: .1rem; font-size: .58rem; color: var(--fg-dim); letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+.cd-stat b.bump { animation: cd-bump .18s ease-out; }
+@keyframes cd-bump { 40% { transform: scale(1.12); } }
+
+/* balls: grow + glow on gain, red shake on loss */
+.cd-ballsbox b { display: inline-block; }
+.cd-ballsbox.gain b { animation: cd-gain .42s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes cd-gain { 0% { transform: scale(1); } 35% { transform: scale(1.45); color: #fff; text-shadow: 0 0 24px #fff, 0 0 40px var(--cd-accent); } 100% { transform: scale(1); } }
+.cd-ballsbox.loss b { animation: cd-loss .45s steps(8); }
+@keyframes cd-loss { 0%, 80% { color: var(--cd-mag); } 20% { transform: translateX(-6px) scale(.9); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+
+/* combo: left side, mid height — big number that kicks on every break */
+.cd-combo {
+  position: absolute; left: clamp(.7rem, 3vw, 2rem); top: 36%; display: flex; flex-direction: column; align-items: flex-start;
+  opacity: 0; transform: translateX(-12px); transition: opacity .18s, transform .18s; pointer-events: none;
+}
+.cd-combo.on { opacity: 1; transform: none; }
+.cd-combo b { font-size: clamp(2rem, 9vw, 3.4rem); line-height: .95; color: #fff; font-weight: 700; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 14px var(--cd-accent), 0 0 30px var(--cd-accent); display: inline-block; transform-origin: left center; }
+.cd-combo b.kick { animation: cd-kick .16s ease-out; }
+@keyframes cd-kick { 0% { transform: scale(1.35) skewX(-8deg); } 100% { transform: scale(1); } }
+.cd-combo .k { letter-spacing: .5em; font-size: .55rem; color: var(--cd-accent); margin-top: .15rem; }
+.cd-combo-x { font-size: .8rem; color: #fff; letter-spacing: .15em; margin-top: .2rem; font-weight: 700; text-shadow: 0 0 8px var(--cd-accent); }
+.cd-combo-t { display: block; width: 5.5rem; height: 3px; margin-top: .35rem; background: rgba(255,255,255,.12); }
+.cd-combo-t i { display: block; height: 100%; width: 100%; background: var(--cd-accent); box-shadow: 0 0 8px var(--cd-accent); transform-origin: left; }
+.cd-combo.t2 b { color: #fff6c8; text-shadow: 0 0 14px #ffb84a, 0 0 34px #ffb84a; }
+.cd-combo.t3 b { color: #ffd6f6; text-shadow: 0 0 14px #ff2bd6, 0 0 40px #ff2bd6; }
+.cd-combo.t4 b { background: linear-gradient(90deg, #19f0ff, #fff, #ff2bd6, #ffb84a, #19f0ff); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: cd-rainbow 1.2s linear infinite; filter: drop-shadow(0 0 10px rgba(255,255,255,.6)); }
+@keyframes cd-rainbow { to { background-position: 300% 0; } }
+.cd-combo.drop { opacity: 0; transform: translateY(18px); transition: opacity .5s, transform .5s; }
+
+/* praise: NICE / GREAT / AMAZING / INSANE / GODLIKE */
+.cd-praise { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%); pointer-events: none; text-align: center; white-space: nowrap; opacity: 0; }
+.cd-praise b { display: block; font-size: clamp(1.8rem, 9vw, 3.6rem); letter-spacing: .18em; color: #fff; font-weight: 700; font-style: italic;
+  text-shadow: 0 0 18px var(--pc, var(--cd-accent)), 0 0 46px var(--pc, var(--cd-accent)); }
+.cd-praise small { display: block; font-size: .7rem; letter-spacing: .4em; color: var(--pc, var(--cd-accent)); margin-top: .2rem; }
+.cd-praise.show { animation: cd-praise 1.3s cubic-bezier(.2, 1.4, .3, 1) both; }
+@keyframes cd-praise { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2) rotate(-6deg); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(.92) rotate(0); }
+  22% { transform: translate(-50%, -50%) scale(1.04); } 78% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
+
+/* overdrive gauge under the ball counter */
+.cd-od { position: absolute; left: 50%; top: calc(var(--cd-hud-top) + 5.1rem); transform: translateX(-50%); width: min(46vw, 15rem); text-align: center; pointer-events: none; }
+.cd-od .k { font-size: .45rem; letter-spacing: .5em; }
+.cd-od-t { display: block; height: 4px; margin-top: .25rem; background: rgba(255,255,255,.1); border: 1px solid var(--line); }
+.cd-od-t i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cd-accent), #fff); box-shadow: 0 0 10px var(--cd-accent); transition: width .12s; }
+.cd-od.full .k { color: #fff; animation: blink .3s steps(2, start) infinite; }
+.cd-stage.od .cd-od-t i { background: linear-gradient(90deg, #ff2bd6, #ffb84a, #19f0ff); }
+.cd-stage.od .cd-od .k { color: #fff; text-shadow: 0 0 10px #ff2bd6; }
+
+/* overdrive frame: pulsing edge glow */
+.cd-frame { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s;
+  box-shadow: inset 0 0 40px rgba(255,43,214,.45); }
+.cd-stage.od .cd-frame { opacity: 1; animation: cd-odpulse .47s ease-in-out infinite alternate; }
+.cd-stage.od.ending .cd-frame { animation: cd-odpulse .12s steps(2) infinite; }
+@keyframes cd-odpulse { from { box-shadow: inset 0 0 28px rgba(255,43,214,.55); } to { box-shadow: inset 0 0 56px rgba(25,240,255,.5); } }
+
+.cd-pop.jack { font-size: 1.3rem; color: #ffe08a; text-shadow: 0 0 14px #ffb84a, 0 0 30px #ffb84a; }
+.cd-pop.close { font-size: .95rem; color: #fff; font-style: italic; text-shadow: 0 0 10px #ff2bd6; }
+.cd-pop.boom { font-size: 1.2rem; color: #ffb3a8; text-shadow: 0 0 14px #ff3b2b; }
+
+/* result screen */
+.cd-res { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .9rem; margin: .3rem auto .9rem; max-width: 20rem; text-align: left; }
+.cd-res span { font-size: .5rem; color: var(--fg-dim); letter-spacing: .3em; display: block; }
+.cd-res b { font-size: 1.05rem; color: #fff; font-variant-numeric: tabular-nums; }
+.cd-res .new b { color: #ffe08a; text-shadow: 0 0 12px #ffb84a; }
+.cd-res .new span::after { content: " NEW"; color: #ffb84a; letter-spacing: .1em; animation: blink .5s steps(2, start) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-combo b.kick, .cd-ballsbox.gain b, .cd-ballsbox.loss b, .cd-stage.od .cd-frame, .cd-combo.t4 b { animation: none !important; }
+  .cd-praise.show { animation: cd-banner 1.6s steps(8) both; }
+}
+.cd-newbest { margin: -.1rem 0 .5rem; font-size: .6rem; letter-spacing: .45em; color: #ffe08a; text-shadow: 0 0 10px #ffb84a; animation: blink .6s steps(2, start) infinite; }
