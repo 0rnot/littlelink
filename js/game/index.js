@@ -17,16 +17,16 @@ async function boot() {
   loading = true;
   if (!webglOK()) {
     failed = true;
-    if (fallback) fallback.textContent = "この端末では WebGL が使えないため、創造的破壊は起動できません。別のブラウザでどうぞ。";
+    if (fallback) fallback.textContent = "この端末では WebGL が使えないため、SHATTER RUN は起動できません。別のブラウザでどうぞ。";
     loading = false; return;
   }
   try {
-    const { Game } = await import("./game.js");
+    const { Game } = await import("./game.js?v=24");
     game = new Game(stage);
     if (fallback) fallback.hidden = true;
   } catch (err) {
     failed = true;
-    console.error("[創造的破壊] boot failed", err);
+    console.error("[SHATTER RUN] boot failed", err);
     if (fallback) fallback.textContent = "起動に失敗しました: " + (err && err.message ? err.message : err);
   } finally { loading = false; }
   sync();

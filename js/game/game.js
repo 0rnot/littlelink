@@ -247,8 +247,8 @@ export class Game {
     this.el.overlay.hidden = false;
     this.el.overlay.innerHTML = `<div class="cd-card">
       <p class="cd-k">// AMUSEMENT UNIT 01</p>
-      <h2 class="cd-h glitch" data-text="創造的破壊">創造的破壊</h2>
-      <p class="cd-sub">CREATIVE DESTRUCTION</p>
+      <h2 class="cd-h glitch" data-text="SHATTER RUN">SHATTER RUN</h2>
+      <p class="cd-sub">BREAK THE GLASS. KEEP MOVING.</p>
       <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると 10 個失う。<br>玉が 0 のときにぶつかったら、そこまで。<br>360 m ごとに景色が変わる。金色の CORE を撃ち抜くと強化を 1 つ選べる。</p>
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO ENTER" : "CLICK TO ENTER"}</button>
       <p class="cd-hint">${isTouch ? "タップした場所へ投げる ／ 長押しで連投" : "クリックした場所へ投げる ／ 長押しで連投 ／ Space: 正面へ ／ P: 一時停止 ／ M: 音"}</p>

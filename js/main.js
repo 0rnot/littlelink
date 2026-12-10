@@ -29,7 +29,7 @@
     if (location.hash !== "#game" && !sessionStorage.getItem("lured")) {
       setTimeout(() => {
         if (document.querySelector("#panel-links.active") && window.showToast) {
-          showToast("▶ GAME: 創造的破壊 // ガラスが待っています。");
+          showToast("▶ GAME: SHATTER RUN // ガラスが待っています。");
           sessionStorage.setItem("lured", "1");
         }
       }, 7000);
