@@ -165,6 +165,8 @@ const ShardShader = {
       float k = uT / uLife;
       float alpha = mix(0.85, 0.0, smoothstep(0.55, 1.0, k));
       gl_FragColor = vec4(col, alpha);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }
   `,
 };

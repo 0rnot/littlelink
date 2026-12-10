@@ -1,13 +1,13 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=28";
-import { Post } from "./post.js?v=28";
-import { World, HALL_H } from "./world.js?v=28";
-import { Glass } from "./glass.js?v=28";
-import { ShardClouds } from "./shatter.js";
-import { Balls, BALL_R } from "./balls.js?v=28";
-import { FX } from "./fx.js?v=28";
-import { Audio } from "./audio.js?v=28";
+import { STAGES } from "./palette.js?v=29";
+import { Post } from "./post.js?v=29";
+import { World, HALL_H } from "./world.js?v=29";
+import { Glass } from "./glass.js?v=29";
+import { ShardClouds } from "./shatter.js?v=29";
+import { Balls, BALL_R } from "./balls.js?v=29";
+import { FX } from "./fx.js?v=29";
+import { Audio } from "./audio.js?v=29";
 import { Input } from "./input.js";
 import { Path } from "./path.js";
 
@@ -117,12 +117,15 @@ export class Game {
     this.fx = new FX(this.scene, this.hud);
     this.shards = new ShardClouds(this.scene, 26);
     this.glass = new Glass(this.scene, this.shards, this.fx, this.path);
+    // lite = phones (or ?lite): no post chain (bloom + CRT + output pass), single-pass standard glass, fewer sprites
+    this.lite = (isTouch || /[?&]lite/.test(location.search)) && !/[?&]full/.test(location.search);
     this.glass.camTarget = this.camPos;
     this.glass.onFire = (t) => this.turretFire(t);
     this.balls = new Balls(this.scene);
     this.balls.onDead = (b) => this.ballDone(b);
     this.audio = new Audio();
     this.post = new Post(this.renderer, this.scene, this.camera, { bloomStrength: reduced ? 0.25 : 0.38, radius: 0.22, threshold: 0.9, reduced });
+    if (this.lite) this.enterLite();
     this.post.crt.uniforms.uWarp.value = 0.02;
     this.input = new Input(stage);
 
@@ -155,7 +158,7 @@ export class Game {
     document.addEventListener("mutechange", () => { this.renderMute(); this.audio.padMute(); this.audio.musicMute(); this.audio.humMute(); });
     this.renderMute();
     this.showTitle();
-    this.skip = 0; this.noPost = /[?&]nopost/.test(location.search); this.autoThrow = /[?&]auto=throw/.test(location.search); this.autoAim = /[?&]auto=aim/.test(location.search); this.autoT = 0; this.god = /[?&]god/.test(location.search); this.autoPick = /[?&]autopick/.test(location.search);
+    this.skip = 0; this.noPost = this.lite || /[?&]nopost/.test(location.search); this.autoThrow = /[?&]auto=throw/.test(location.search); this.autoAim = /[?&]auto=aim/.test(location.search); this.autoT = 0; this.god = /[?&]god/.test(location.search); this.autoPick = /[?&]autopick/.test(location.search);
     if (/[?&]nobloom/.test(location.search)) this.post.bloom.enabled = false;
     if (/[?&]nocrt/.test(location.search)) this.post.crt.enabled = false;
     const m = /[?&]cd=(auto|skip:(\d+))/.exec(location.search);
@@ -441,6 +444,20 @@ export class Game {
     this.stageThrows++;
     this.audio.throw();
     this.renderHUD();
+  }
+  enterLite() {
+    this.lite = true; this.noPost = true;
+    this.glass.useLite();
+    if (this.world) this.world.lite = true;
+    // hit flashes move to a DOM overlay (the CRT pass used to tint the frame)
+    if (!this.flashEl) { this.flashEl = document.createElement("div"); this.flashEl.className = "cd-hitflash"; this.stage.querySelector(".cd-hud").prepend(this.flashEl); }
+    const el = this.flashEl;
+    this.post.hit = (strength, tint) => {
+      if (reduced) strength *= 0.35;
+      el.style.setProperty("--hf", Math.min(0.55, strength * 0.45).toFixed(2));
+      el.classList.toggle("tint", !!tint);
+      el.classList.remove("go"); void el.offsetWidth; el.classList.add("go");
+    };
   }
   /** Aim so the ball meets the thing under the tap: ray from the camera through the tap finds the target
       distance (first glass item hit, else 24 m); then solve the throw from the hand so that, with the run speed
@@ -940,7 +957,7 @@ export class Game {
       const avg = this.frameAcc / this.frameN;
       // quality ladder: resolution first, then bloom; climbs back slowly when there is headroom
       if (avg > 1 / 34 && this.pr > this.minPR) { this.pr = Math.max(this.minPR, this.pr - 0.2); this.resize(); }
-      else if (avg > 1 / 34 && this.post.bloom.enabled) { if (++this.slowN >= 2) { this.post.bloom.enabled = false; this.slowN = 0; } }
+      else if (avg > 1 / 34 && !this.lite) { if (++this.slowN >= 2) { this.enterLite(); this.slowN = 0; } }
       else if (avg < 1 / 58 && this.pr < this.maxPR) { this.pr = Math.min(this.maxPR, this.pr + 0.1); this.resize(); }
       if (this.el.fps) this.el.fps.textContent = Math.round(1 / avg) + "fps";
       this.frameAcc = 0; this.frameN = 0;

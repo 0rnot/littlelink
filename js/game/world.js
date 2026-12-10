@@ -3,7 +3,7 @@
    v6 (2026-12-10): six themes (see palette.js). Floor / sky / ceiling crossfade by theme weights;
    architecture carries its theme per instance so rooms past the next gate already wear the next look. */
 import * as THREE from "three";
-import { STAGES, THEMES, themeIndex } from "./palette.js?v=28";
+import { STAGES, THEMES, themeIndex } from "./palette.js?v=29";
 
 export const HALL_W = 11;       // x ∈ [-5.5, 5.5]
 export const HALL_H = 7;
@@ -135,6 +135,8 @@ const FloorShader = {
       float nearK = mix(1.0, near, uW0.x);
       col = mix(uHz, col, fog * nearK);
       gl_FragColor = vec4(lin(col, 1.0 - uW0.x), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }
   `,
 };
@@ -175,6 +177,8 @@ const SkyShader = {
         if (band > 0.0 && band < 1.0) { vec3 rb = clamp(abs(fract(band + vec3(0.0, 0.33, 0.67)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); sky = mix(sky, rb, 0.22 * uClouds * smoothstep(0.0, 0.2, h)); }
       }
       gl_FragColor = vec4(lin(mix(uBg, sky, uSkyK), uSkyK), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }
   `,
 };
@@ -240,6 +244,8 @@ const ArchShader = {
       }
       float fog = 1.0 - smoothstep(${FOG_NEAR.toFixed(1)}, ${FOG_FAR.toFixed(1)}, vDist);
       gl_FragColor = vec4(lin(mix(uHz, col, fog), st == 0 ? 0.0 : 1.0), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }
   `,
 };
@@ -280,6 +286,8 @@ const PropShader = {
       float fog = 1.0 - smoothstep(${FOG_NEAR.toFixed(1)}, ${(FOG_FAR * 1.3).toFixed(1)}, vDist);
       col = mix(uHz, col, fog);
       gl_FragColor = vec4(mix(col, pow(max(col, 0.0), vec3(2.2)) * 1.4, uLin), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }
   `,
 };
@@ -782,12 +790,13 @@ export class World {
     // clouds (dream / aero) and bubbles (aero, a few in pool)
     const cloudK = this.w[1] + this.w[3] * 0.9, bubbleK = this.w[3] + this.w[2] * 0.35;
     const cx = this.path.x(camZ);
+    let si = 0;
     for (const s of this.sprites) {
-      const want = s.bubble ? bubbleK : cloudK;
+      const want = (this.lite && (si++ % 2)) ? 0 : (s.bubble ? bubbleK : cloudK);   // lite: half the sprites
       if (want < 0.02) { if (s.m.visible) s.m.visible = false; s.z = 1e9; continue; }
       if (s.z === 1e9 || s.z > camZ + 6) {   // (re)seed ahead
         if (s.bubble) { const sdx = Math.random() < 0.5 ? -1 : 1; s.x = cx + sdx * rnd(1.8, 8); s.y = rnd(0.3, 5); s.z = camZ - rnd(10, 90); s.s = rnd(0.35, 1.1); s.vy = rnd(0.3, 0.8); }
-        else if (this.w[1] > 0.5 && Math.random() < 0.5) { const sdx = Math.random() < 0.5 ? -1 : 1; s.x = cx + sdx * rnd(HALL_W / 2 + 2, 16); s.y = rnd(0.2, 3); s.z = camZ - rnd(20, 120); s.s = rnd(3, 6); s.vy = 0; }
+        else if (this.w[1] > 0.5 && Math.random() < (this.lite ? 0.25 : 0.5)) { const sdx = Math.random() < 0.5 ? -1 : 1; s.x = cx + sdx * rnd(HALL_W / 2 + 2, 16); s.y = rnd(0.2, 3); s.z = camZ - rnd(20, 120); s.s = rnd(3, 6); s.vy = 0; }
         else { const sdx = Math.random() < 0.5 ? -1 : 1; s.x = cx + sdx * rnd(14, 60); s.y = rnd(8, 26); s.z = camZ - rnd(60, 220); s.s = rnd(8, 16); s.vy = 0; }
       }
       if (s.bubble) { s.y += s.vy * dt; s.x += Math.sin(this.t * 1.3 + s.ph) * 0.3 * dt; if (s.y > HALL_H + 2) s.y = 0.2; }

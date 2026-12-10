@@ -908,3 +908,9 @@ body.game-on header.hud { backdrop-filter: none; -webkit-backdrop-filter: none; 
 .cd-stage:is([data-theme="aero"],[data-theme="dream"],[data-theme="pool"],[data-theme="back"]) .cd-pop.crit { color: #d4007f; text-shadow: 0 0 6px #fff, 0 0 14px #fff; }
 .cd-stage:is([data-theme="aero"],[data-theme="dream"],[data-theme="pool"],[data-theme="back"]) .cd-pop.miss { color: #5a6470; text-shadow: 0 0 6px #fff; }
 .cd-res small { font-size: .55em; color: var(--fg-dim); font-weight: 400; }
+
+/* v7.1 lite mode: hit flash as a DOM overlay (no post-processing pass on phones) */
+.cd-hitflash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 35%, rgba(255,255,255,.9) 100%); }
+.cd-hitflash.tint { background: radial-gradient(ellipse at center, rgba(255,140,240,.25) 20%, rgba(255,43,214,.9) 100%); }
+.cd-hitflash.go { animation: cd-hf .28s ease-out; }
+@keyframes cd-hf { 0% { opacity: var(--hf, .3); } 100% { opacity: 0; } }

@@ -1,7 +1,7 @@
 /* 創造的破壊 // glass.js — the things you break: panes, crystals (pyramids), cubes.
    Pools + per-stage spawner + motion + swept collision helpers + break dispatch. */
 import * as THREE from "three";
-import { HALL_W, HALL_H } from "./world.js?v=28";
+import { HALL_W, HALL_H } from "./world.js?v=29";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -89,6 +89,16 @@ export class Glass {
     this.critChance = 0.7;
   }
 
+  /** phones: physical (clearcoat) glass drawn twice per face is the single most expensive thing on screen.
+      Swap to standard materials drawn in one pass. */
+  useLite() {
+    const swap = (old, make) => { const m = make(); for (const it of this.items) if (it.mesh.material === old) it.mesh.material = m; old.dispose(); return m; };
+    const std = (o) => Object.assign(new THREE.MeshStandardMaterial(o), { forceSinglePass: true });
+    this.glassMat = swap(this.glassMat, () => std({ color: 0xffffff, metalness: 0, roughness: 0.12, transparent: true, opacity: 0.3, envMapIntensity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+    this.crystalMat = swap(this.crystalMat, () => std({ color: 0xffffff, metalness: 0, roughness: 0.1, transparent: true, opacity: 0.55, envMapIntensity: 0.7, side: THREE.DoubleSide, depthWrite: false, emissive: 0xffffff, emissiveIntensity: 0.45 }));
+    this.goldMat = swap(this.goldMat, () => std({ color: 0xffd36a, metalness: 0.3, roughness: 0.2, transparent: true, opacity: 0.6, emissive: 0xffb84a, emissiveIntensity: 1.1, side: THREE.DoubleSide, depthWrite: false }));
+    this.bombMat = swap(this.bombMat, () => std({ color: 0xff5a3c, metalness: 0, roughness: 0.25, transparent: true, opacity: 0.5, emissive: 0xff2b1a, emissiveIntensity: 1.0, side: THREE.DoubleSide, depthWrite: false }));
+  }
   free(kind) { return this.items.find(i => i.kind === kind && !i.alive) || null; }
 
   /* ---------- spawning ---------- */
