@@ -1,13 +1,13 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js";
-import { Post } from "./post.js?v=25";
-import { World, HALL_H } from "./world.js";
-import { Glass } from "./glass.js?v=25";
+import { STAGES } from "./palette.js?v=26";
+import { Post } from "./post.js?v=26";
+import { World, HALL_H } from "./world.js?v=26";
+import { Glass } from "./glass.js?v=26";
 import { ShardClouds } from "./shatter.js";
 import { Balls, BALL_R } from "./balls.js";
-import { FX } from "./fx.js";
-import { Audio } from "./audio.js?v=25";
+import { FX } from "./fx.js?v=26";
+import { Audio } from "./audio.js?v=26";
 import { Input } from "./input.js";
 import { Path } from "./path.js";
 
@@ -20,6 +20,7 @@ const MILESTONES = [
   [10, "NICE", 2, "#19f0ff"], [25, "GREAT", 3, "#3dff9a"], [50, "AMAZING", 5, "#ffb84a"],
   [100, "INSANE", 8, "#ff2bd6"], [150, "GODLIKE", 10, "#c04bff"], [200, "UNSTOPPABLE", 12, "#ffffff"],
 ];
+const ZONE_WARN = 75;
 const COMBO_WINDOW = 2.6;        // seconds without a break before the combo drops
 const OD_TIME = 7;               // overdrive length
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -92,6 +93,7 @@ export class Game {
       muteBtn: $("#cd-mute"), pauseBtn: $("#cd-pause"), fps: $("#cd-fps"), perks: $("#cd-perks"),
       pts: $("#cd-pts"), bestd: $("#cd-bestd"), combo: $("#cd-combo"), comboN: $("#cd-combo-n"), comboX: $("#cd-combo-x"),
       comboBar: $("#cd-combo-bar"), praise: $("#cd-praise"), od: $("#cd-od"), odBar: $("#cd-od-bar"),
+      zone: $("#cd-zone"),
     };
     this.stats = loadStats();
     this.renderBest();
@@ -194,10 +196,11 @@ export class Game {
     this.nextGate = -STAGE_LEN; this.gatePlaced = false; this.throwT = 0;
     this.perk = {}; for (const k of PERK_KEYS) this.perk[k] = 0;
     this.taken = {}; this.regenT = 0; this.timeScale = 1; this.pickChoices = null; this.collectN = 0;
-    this.zone = null; this.nextZoneZ = -260; this.gMul = 1; this.zoneSpeed = 1;
+    this.zone = null; this.zonePlan = null; this.nextZoneZ = -260; this.gMul = 1; this.zoneSpeed = 1;
     this.score = 0; this.scoreShown = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.msIdx = 0;
     this.od = 0; this.odT = 0; this.odMax = OD_TIME; this.hitStop = 0; this.prevBalls = START_BALLS; this.speed = 9;
-    if (this.balls) this.balls.wind = 0; if (this.world) { this.world.setMotes(null); this.world.fogTarget = 210; }
+    if (this.balls) this.balls.wind = 0; if (this.world) { this.world.setMotes(null); this.world.fogTarget = 210; this.world.setZoneMark(null); }
+    if (this.el && this.el.zone) this.el.zone.className = "cd-zone";
     if (this.balls) { this.balls.scale = 1; this.balls.g = 10.5; this.balls.magnetK = 0; this.balls.magnetR = 4; this.balls.maxBounces = 3; }
     if (this.glass) { this.glass.crystalScale = 1; this.glass.crystalBias = 0; }
     if (this.input) this.input.repeat = 0.2;
@@ -208,7 +211,7 @@ export class Game {
     this.camZ = 0; this.camPos.set(0, CAM_Y, 0); this.camPrev.copy(this.camPos);
     this.path.reseed();
     this.world.reset(this.camZ);
-    this.stage.style.setProperty("--cd-accent", "#" + new THREE.Color(STAGES[0].primary).getHexString());
+    this.applyTheme(STAGES[0]);
     this.glass.nextZ = -22;
     this.glass.bombChance = 0.04;
     this.stage.classList.remove("od", "ending");
@@ -222,10 +225,14 @@ export class Game {
     // test switches: ?odtest = gauge nearly full, ?specials = gold/bomb everywhere
     if (/[?&]odtest/.test(location.search)) this.od = 0.95;
     if (/[?&]specials/.test(location.search)) { this.glass.goldGap = 20; this.specialsTest = true; }
+    // ?stage=N starts in stage N (look check), ?zone=wind forces the zone kind
+    const stq = /[?&]stage=(\d+)/.exec(location.search);
+    if (stq) { this.stageIdx = +stq[1]; this.world.setStage(this.stageIdx); this.world.snap(); this.applyTheme(STAGES[this.stageIdx % STAGES.length]); this.nextZoneZ = -120; }
+    const zq = /[?&]zone=(\w+)/.exec(location.search); this.forceZone = zq ? zq[1] : null;
     this.stats.runs += 1; this.saveStats();
     this.audio.resume(); this.audio.start(); this.audio.padOn(STAGES[0].chord);
     this.audio.setMusic(0, STAGES[0].chord); this.audio.musicOn(124);
-    this.banner(`STAGE 01 // ${STAGES[0].jp} ${STAGES[0].id}`);
+    { const S0 = STAGES[this.stageIdx % STAGES.length]; this.banner(`STAGE ${pad2(this.stageIdx + 1)} // ${S0.jp} ${S0.id}`); this.el.wave.textContent = `STAGE ${pad2(this.stageIdx + 1)} // ${S0.jp}`; }
     this.renderHUD();
   }
   die() {
@@ -563,27 +570,79 @@ export class Game {
     this.audio.throw();
     this.fx.flash(t.g.position.x, t.g.position.y, t.g.position.z, this.world.pal.primary.getHex(), 1.2, 0.1);
   }
-  /* zones: fog (visibility) / low-g / high-g stretches, 1–2 per stage from stage 2 */
+  /* zones: fog / dark / low-g / high-g / wind / boost stretches from stage 2.
+     Each is planned ZONE_WARN m ahead: the floor gets marked, the HUD chip counts down, and wind
+     shows its direction + speed before it starts and the whole time it blows. */
+  zoneInfo(kind) {
+    return {
+      fog: ["視界不良", "見えてから投げるしかない"], dark: ["暗黒", "光る辺だけが頼り"],
+      lowg: ["低重力", "玉が落ちない"], highg: ["高重力", "玉がすぐ落ちる。上を狙え"],
+      wind: ["横風", "玉が横に流される"], boost: ["加速", "反応で撃て"],
+    }[kind];
+  }
   updateZones() {
+    const Z = this.el.zone;
     if (this.zone) {
       if (this.camZ < this.zone.z1) { // leave
-        this.zone = null; this.world.fogTarget = 210; this.gMul = 1; this.balls.g = 10.5 * Math.pow(0.7, this.perk.lowg); this.balls.wind = 0; this.zoneSpeed = 1; this.world.setMotes(null); this.banner("区画を抜けた");
-      }
+        this.zone = null; this.world.fogTarget = 210; this.gMul = 1; this.balls.g = 10.5 * Math.pow(0.7, this.perk.lowg); this.balls.wind = 0; this.zoneSpeed = 1; this.world.setMotes(null); this.world.setZoneMark(null);
+        this.banner("区画を抜けた");
+      } else this.renderZone(this.zone, false);
+      if (!this.zone && Z) Z.className = "cd-zone";
       return;
     }
-    if (this.stageIdx >= 1 && this.camZ < this.nextZoneZ) {
-      const kinds = ["fog", "lowg", "highg", "wind", "boost", "dark"]; const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    // plan the next zone ahead of time
+    if (!this.zonePlan && this.stageIdx >= 1 && this.camZ < this.nextZoneZ + ZONE_WARN) {
+      const kinds = ["fog", "lowg", "highg", "wind", "boost", "dark", "wind"]; const kind = this.forceZone || kinds[Math.floor(Math.random() * kinds.length)];
       const len = 80 + Math.random() * 60;
-      this.zone = { kind, z0: this.camZ, z1: this.camZ - len };
-      this.nextZoneZ = this.camZ - len - 130 - Math.random() * 120;
-      if (kind === "fog") { this.world.fogTarget = 58; this.banner("視界不良区画 // 見えてから投げるしかない"); }
-      if (kind === "dark") { this.world.fogTarget = 34; this.banner("暗黒区画 // 光る辺だけが頼り"); }
-      if (kind === "lowg") { this.gMul = 0.3; this.balls.g = 10.5 * 0.3 * Math.pow(0.7, this.perk.lowg); this.world.setMotes("lowg"); this.banner("低重力区画 // 玉が落ちない"); }
-      if (kind === "highg") { this.gMul = 2.1; this.balls.g = 10.5 * 2.1 * Math.pow(0.7, this.perk.lowg); this.world.setMotes("highg"); this.banner("高重力区画 // 玉がすぐ落ちる。上を狙え"); }
-      if (kind === "wind") { const w = (Math.random() < 0.5 ? -1 : 1) * (5 + this.stageIdx * 0.6); this.balls.wind = w; this.world.setMotes("wind", w * 0.8); this.banner(`横風区画 // ${w < 0 ? "左" : "右"}へ流される`); }
-      if (kind === "boost") { this.zoneSpeed = 1.35; this.world.setMotes("boost"); this.banner("加速区画 // 反応で撃て"); }
-      this.audio.stage();
+      const z0 = Math.min(this.nextZoneZ, this.camZ - ZONE_WARN);
+      const wind = kind === "wind" ? (Math.random() < 0.5 ? -1 : 1) * Math.min(11, 5 + this.stageIdx * 0.6 + Math.random() * 1.5) : 0;
+      this.zonePlan = { kind, z0, z1: z0 - len, wind };
+      this.world.setZoneMark(this.zonePlan);
+      const [name] = this.zoneInfo(kind);
+      this.banner(kind === "wind" ? `${wind < 0 ? "◀◀" : "▶▶"} 横風接近 // ${Math.abs(wind).toFixed(1)} m/s` : `${name}区画 接近`);
+      this.audio.warn(kind === "wind");
     }
+    const P = this.zonePlan;
+    if (!P) return;
+    if (this.camZ > P.z0) { this.renderZone(P, true); return; }
+    // enter
+    this.zone = P; this.zonePlan = null;
+    this.nextZoneZ = P.z1 - 130 - Math.random() * 120;
+    const kind = P.kind, [name, sub] = this.zoneInfo(kind);
+    if (kind === "fog") this.world.fogTarget = 58;
+    if (kind === "dark") this.world.fogTarget = 34;
+    if (kind === "lowg") { this.gMul = 0.3; this.balls.g = 10.5 * 0.3 * Math.pow(0.7, this.perk.lowg); this.world.setMotes("lowg"); }
+    if (kind === "highg") { this.gMul = 2.1; this.balls.g = 10.5 * 2.1 * Math.pow(0.7, this.perk.lowg); this.world.setMotes("highg"); }
+    if (kind === "wind") { this.balls.wind = P.wind; this.world.setMotes("wind", P.wind * 1.1); }
+    if (kind === "boost") { this.zoneSpeed = 1.35; this.world.setMotes("boost"); }
+    this.banner(kind === "wind" ? `横風 // ${P.wind < 0 ? "◀◀ 左へ" : "右へ ▶▶"} ${Math.abs(P.wind).toFixed(1)} m/s` : `${name}区画 // ${sub}`);
+    this.audio.stage();
+    this.renderZone(P, false);
+  }
+  /** HUD chip: name, arrow + m/s + strength bar for wind, and metres to go (warning) or left (active) */
+  renderZone(P, warn) {
+    const Z = this.el.zone; if (!Z) return;
+    const [name] = this.zoneInfo(P.kind);
+    const m = Math.max(0, Math.round(warn ? this.camZ - P.z0 : this.camZ - P.z1));
+    const key = `${P.kind}|${warn}|${m}`;
+    if (Z._key === key) return; Z._key = key;
+    const cls = `cd-zone on k-${P.kind}${warn ? " warn" : ""}${warn && m < 25 ? " soon" : ""}${P.wind < 0 ? " left" : ""}`;
+    if (Z.className !== cls) Z.className = cls;
+    if (!Z._built) { Z.innerHTML = `<span class="zk"></span><span class="zw"><i class="za"></i><b class="zv"></b><i class="zbar"><i></i></i></span><span class="zm"></span>`; Z._built = true; }
+    Z.querySelector(".zk").textContent = warn ? `${name}区画まで` : `${name}区画`;
+    const isWind = P.kind === "wind";
+    Z.querySelector(".zw").hidden = !isWind;
+    if (isWind) {
+      Z.querySelector(".za").textContent = P.wind < 0 ? "◀◀◀" : "▶▶▶";
+      Z.querySelector(".zv").innerHTML = `${Math.abs(P.wind).toFixed(1)}<small>m/s</small>`;
+      Z.querySelector(".zbar i").style.width = `${Math.min(100, Math.abs(P.wind) / 11 * 100)}%`;
+    }
+    Z.querySelector(".zm").textContent = warn ? `${m} m` : `残り ${m} m`;
+  }
+  /** per-stage look for the DOM UI: accent + theme skin */
+  applyTheme(S) {
+    this.stage.style.setProperty("--cd-accent", "#" + new THREE.Color(S.primary).getHexString());
+    this.stage.dataset.theme = S.theme || "cyber";
   }
   tallyGlass() {
     if (!this.perk.collector) return;
@@ -768,12 +827,12 @@ export class Game {
     if (this.perk.slow) for (const it of this.glass.items) { if (it.alive && it.kind === "pane" && it.must && it.z < this.camZ && it.z > this.camZ - 12) { slow = 0.55; break; } }
     this.timeScale += (slow - this.timeScale) * Math.min(1, dt * 6);
     // stage boundaries
-    if (!this.gatePlaced && this.camZ - 220 < this.nextGate) { this.world.placeGate(this.nextGate + 7); this.gatePlaced = true; }
+    if (!this.gatePlaced && this.camZ - 220 < this.nextGate) { this.world.placeGate(this.nextGate + 7, this.stageIdx + 1); this.gatePlaced = true; }
     if (this.camZ <= this.nextGate) {
       this.stageIdx += 1; this.gatePlaced = false; this.nextGate -= STAGE_LEN;
       const S = STAGES[this.stageIdx % STAGES.length];
       this.world.setStage(this.stageIdx); this.world.gatePulse(this.camZ);
-      this.stage.style.setProperty("--cd-accent", "#" + new THREE.Color(S.primary).getHexString());
+      this.applyTheme(S);
       this.audio.stage(); this.audio.padChord(S.chord); this.audio.setMusic(this.audio.level, S.chord);
       this.score += 2000 * (this.stageIdx);
       this.banner(`STAGE ${pad2(this.stageIdx + 1)} // ${S.jp} ${S.id}`);
@@ -849,7 +908,10 @@ export class Game {
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }
 
     if (!paused) {
-      this.world.update(simDt, this.camZ, this.stageIdx);
+      this.world.update(simDt, this.camZ, this.stageIdx, this.camPos);
+      // bright themes would bloom into white: raise the threshold with them
+      this.post.bloom.threshold = 0.9 + this.world.light * 0.6 + (this.world.bright - this.world.light) * 0.2;
+      this.fx.dim = 1 - this.world.light * 0.6;
       const passed = this.glass.update(simDt, this.t, this.camZ, this.world.pal);
       if (playing) for (const it of passed) if (it.kind === "core") this.banner("CORE を逃した");
       this.world.solidsNear(this.camZ - 20, 60, this._solids);

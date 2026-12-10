@@ -1,9 +1,10 @@
 /* 創造的破壊 // fx.js — shards, shock rings, flashes, glints, score popups */
 import * as THREE from "three";
-import { C } from "./palette.js";
+import { C } from "./palette.js?v=26";
 
 export class FX {
   constructor(scene, hudEl) {
+    this.dim = 1;   // additive FX are toned down on the bright themes (set by the game)
     this.scene = scene;
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3(); this._e = new THREE.Euler();
 
@@ -95,7 +96,7 @@ export class FX {
   }
   ring(x, y, z, color, r0, r1, dur, axis) {
     const R = this.rings.find(r => r.life >= r.max) || this.rings[0];
-    R.m.material.color.set(color).multiplyScalar(1.8);
+    R.m.material.color.set(color).multiplyScalar(1.8 * this.dim);
     R.m.position.set(x, y, z);
     R.m.rotation.set(axis === 1 ? 0 : Math.PI / 2, 0, Math.random() * Math.PI);
     if (axis === 2) R.m.rotation.set(0, Math.PI / 2, 0);
@@ -103,7 +104,7 @@ export class FX {
   }
   flash(x, y, z, color, size, dur) {
     const F = this.flashes.find(f => f.life >= f.max) || this.flashes[0];
-    F.m.material.color.set(color).multiplyScalar(2.2);
+    F.m.material.color.set(color).multiplyScalar(2.2 * this.dim);
     F.m.position.set(x, y, z);
     F.life = 0; F.max = dur; F.size = size; F.m.visible = true;
   }

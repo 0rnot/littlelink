@@ -90,6 +90,11 @@ export class Audio {
     this.noise(0.6, 0.22, "highpass", 5000, 9000, 0.6, 0.05, true);
     this.tone(r / 4, 0.5, 0.2, "sawtooth", r / 8, 0, false);
   }
+  /** zone ahead: two rising beeps, plus a breath of wind noise for wind zones */
+  warn(wind) {
+    [740, 988].forEach((f, i) => this.tone(f, 0.13, 0.05, "square", 0, i * 0.14, true));
+    if (wind) this.noise(1.4, 0.16, "bandpass", 500, 1400, 0.8, 0.1, true);
+  }
   comboLost(n) { if (n < 5) return; [880, 660, 440].forEach((f, i) => this.tone(f, 0.16, 0.06, "square", f * 0.8, i * 0.07, true)); }
   odStart() {
     this.noise(0.9, 0.45, "bandpass", 300, 7000, 1.2, 0, true);
