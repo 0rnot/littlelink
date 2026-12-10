@@ -107,6 +107,15 @@ export class Audio {
       H.g.gain.setTargetAtTime(0, t, 0.5); setTimeout(() => { try { H.o1.stop(); H.o2.stop(); } catch (e) {} }, 2500);
     }
   }
+  /** CRITICAL: glassy bell that climbs with the chain + a sub thump + sparkle */
+  crit(chain) {
+    const f = 880 * Math.pow(2, Math.min(12, chain - 1) / 12);
+    this.tone(f, 0.5, 0.09, "sine", 0, 0, true); this.tone(f * 1.5, 0.4, 0.06, "triangle", 0, 0.03, true); this.tone(f * 2.01, 0.6, 0.04, "sine", 0, 0.06, true);
+    this.tone(70, 0.35, 0.4, "sine", 34, 0, false);
+    this.noise(0.4, 0.2, "highpass", 6000, 11000, 0.7, 0.02, true);
+  }
+  /** MISS: dull thunk and a falling blip */
+  miss() { this.tone(180, 0.12, 0.08, "square", 90, 0, false); this.tone(420, 0.16, 0.04, "triangle", 210, 0.05, false); }
   /** zone ahead: two rising beeps, plus a breath of wind noise for wind zones */
   warn(wind) {
     [740, 988].forEach((f, i) => this.tone(f, 0.13, 0.05, "square", 0, i * 0.14, true));

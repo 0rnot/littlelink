@@ -27,6 +27,7 @@ export class Balls {
     this.trailColor = new THREE.Color(0xffffff);
     this.g = 10.5; this.scale = 1; this.maxBounces = 3;   // perks tweak these
     this.magnets = null; this.magnetK = 0; this.magnetR = 4; this.wind = 0;
+    this.onDead = null;   // called when a ball expires (the game counts misses)
   }
 
   throw(origin, dir, speed, inheritV) {
@@ -74,7 +75,7 @@ export class Balls {
           if (onBounce) onBounce(b.p, b.v.length());
         }
       }
-      if (b.t > 3.6 || b.bounces > this.maxBounces) { b.alive = false; continue; }
+      if (b.t > 3.6 || b.bounces > this.maxBounces) { b.alive = false; if (this.onDead) this.onDead(b); continue; }
       // trail history
       b.hist.unshift([b.p.x, b.p.y, b.p.z]);
       if (b.hist.length > this.trailN + 1) b.hist.length = this.trailN + 1;

@@ -3,7 +3,7 @@
    v6 (2026-12-10): six themes (see palette.js). Floor / sky / ceiling crossfade by theme weights;
    architecture carries its theme per instance so rooms past the next gate already wear the next look. */
 import * as THREE from "three";
-import { STAGES, THEMES, themeIndex } from "./palette.js?v=27";
+import { STAGES, THEMES, themeIndex } from "./palette.js?v=28";
 
 export const HALL_W = 11;       // x ∈ [-5.5, 5.5]
 export const HALL_H = 7;
@@ -377,15 +377,16 @@ export class World {
 
     /* props */
     const geos = {
-      box: [new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), 140, 0, 0],
-      sphere: [new THREE.IcosahedronGeometry(1, 2), 50, 0, 0],
-      gloss: [new THREE.IcosahedronGeometry(1, 2), 40, 1, 0],
+      box: [new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), 160, 0, 0],
+      sphere: [new THREE.IcosahedronGeometry(1, 2), 80, 0, 0],
+      gloss: [new THREE.IcosahedronGeometry(1, 1), 70, 1, 0],
       chrome: [new THREE.CylinderGeometry(1, 1, 1, 6), 60, 1, 0],
-      cyl: [new THREE.CylinderGeometry(1, 1, 1, 7), 60, 0, 0],
+      cyl: [new THREE.CylinderGeometry(1, 1, 1, 7), 90, 0, 0],
       cone: [new THREE.ConeGeometry(1, 1, 5).translate(0, 0.5, 0), 120, 0, 0],
       torus: [new THREE.TorusGeometry(1, 0.28, 6, 18), 40, 0, 0],
       arch: [new THREE.TorusGeometry(1, 0.14, 6, 20, Math.PI), 24, 0, 0],
       glow: [new THREE.IcosahedronGeometry(1, 1), 40, 0, 1],
+      glowbox: [new THREE.BoxGeometry(1, 1, 1), 50, 0, 1],
     };
     this.propU = { uHz: { value: new THREE.Color() }, uLin: { value: 0 } };
     this.propKinds = {};
@@ -690,15 +691,31 @@ export class World {
   decor(theme, z, step, hw, sd) {
     const P = (...a) => this.prop(...a);
     if (theme === "aero") {
-      if (Math.random() < 0.3) { const r = rnd(18, 40), s = sd(); P("sphere", s * rnd(r * 0.6 + 14, r * 0.6 + 50), -r * 0.62, z - rnd(0, 30), r * 1.7, r, r * 1.3, pick([0x6fce4f, 0x58bf45, 0x8fdc5f])); }
+      if (Math.random() < 0.3) { const r = rnd(18, 40), s = sd(); P("sphere", s * (r * 1.7 + rnd(12, 34)), -r * 0.62, z - rnd(0, 30), r * 1.7, r, r * 1.1, pick([0x6fce4f, 0x58bf45, 0x8fdc5f])); }
       if (Math.random() < 0.08) { const s = sd(), x = s * rnd(26, 50), h = rnd(14, 20), zz = z - rnd(0, 20);
         P("cyl", x, h / 2, zz, 0.25, h, 0.25, 0xf4f8ff); P("sphere", x, h, zz + 0.3, 0.5, 0.5, 0.7, 0xf4f8ff);
         for (let i = 0; i < 3; i++) { const a = i * 2.094 + Math.random(); P("box", x + Math.sin(a) * 0.1, h, zz + 0.6, 0.35, 5.2, 0.08, 0xf4f8ff, 0, 0, -a); } }
+      if (Math.random() < 0.22) { const s = sd(), x = s * rnd(hw + 3, hw + 14), h = rnd(1.6, 3.2), r = rnd(0.9, 1.6);   // lollipop tree
+        P("cyl", x, h / 2, z, 0.12, h, 0.12, 0xf4efe6); P("gloss", x, h + r * 0.8, z, r, r * 0.9, r, pick([0x5fd35a, 0x7fe06a, 0x46c25a])); }
+      if (Math.random() < 0.15) { const r = rnd(0.25, 0.5); P("gloss", sd() * rnd(hw + 1.2, hw + 5), rnd(2, 6), z - rnd(0, 6), r * 0.8, r * 1.15, r * 0.8, 0x9fe4ff); }   // water drop
+    } else if (theme === "cyber") {
+      if (Math.random() < 0.3) { const c = pick([0x19f0ff, 0x2b6bff, 0xff2bd6]); const k = rnd(0.4, 1.4); P("glowbox", sd() * rnd(9, 30), rnd(7, 22), z - rnd(0, 20), k, k, k, c, rnd(0, 3), rnd(0, 3), 0); }
     } else if (theme === "dream") {
+      if (Math.random() < 0.2) { const x = sd() * rnd(hw + 2, hw + 10), y = rnd(2.5, 7), c = pick([0xff6fa8, 0x6fb3ff, 0xffd36a, 0x9ff0a0, 0xc28fff]);   // balloon on a string
+        P("gloss", x, y, z, 0.45, 0.55, 0.45, c); P("cyl", x, y - 1.1, z, 0.01, 1.6, 0.01, 0xffffff); }
+      if (Math.random() < 0.08) { const s = sd(), x = s * rnd(hw + 2, hw + 6);   // an old TV left in the field, still on
+        P("box", x, 0, z, 1.1, 0.85, 0.8, 0x6a5a5a); P("glowbox", x, 0.44, z + 0.41, 0.86, 0.6, 0.02, pick([0x9fd8ff, 0xd0d0ff, 0xbfffe0])); }
+      if (Math.random() < 0.05) P("sphere", sd() * rnd(60, 90), rnd(30, 50), z - 60, 9, 9, 9, 0xfff6e0);   // a pale moon at noon
       if (Math.random() < 0.18) P(Math.random() < 0.5 ? "torus" : "sphere", sd() * rnd(hw + 4, 24), rnd(6, 16), z - rnd(0, 10), rnd(1, 2.6), rnd(1, 2.6), rnd(1, 2.6), pick([0xffb3d9, 0xb3d9ff, 0xfff0b3, 0xc8b3ff]), rnd(0, 3), rnd(0, 3), 0);
     } else if (theme === "pool") {
       if (Math.random() < 0.22) P("torus", sd() * rnd(hw - 1.2, hw - 0.5), 0.1, z - rnd(0, step), 0.5, 0.5, 0.5, Math.random() < 0.5 ? 0xff4a4a : 0xffffff, Math.PI / 2, 0, 0);
+      if (Math.random() < 0.12) { const x = sd() * rnd(hw - 1.4, hw - 0.6), zz = z - rnd(0, step), k = rnd(0.7, 1.1);   // rubber duck
+        P("sphere", x, 0.22 * k, zz, 0.32 * k, 0.24 * k, 0.42 * k, 0xffd21f); P("sphere", x, 0.55 * k, zz + 0.22 * k, 0.2 * k, 0.2 * k, 0.2 * k, 0xffd21f); P("cone", x, 0.52 * k, zz + 0.4 * k, 0.07 * k, 0.18 * k, 0.07 * k, 0xff7a1f, Math.PI / 2, 0, 0); }
+    } else if (theme === "back") {
+      if (Math.random() < 0.2) P("box", sd() * (hw + 0.08), 0, z - rnd(0, 4), 0.04, 2.2, 1.0, 0x2a2410);   // a dark doorway that goes nowhere
     } else if (theme === "vapor") {
+      if (Math.random() < 0.18) { const r = rnd(0.6, 2.2); P("gloss", sd() * rnd(hw + 3, 20), rnd(2, 12), z - rnd(0, 10), r, r, r, pick([0xffc8f0, 0xc8f4ff, 0xf0f0f0])); }   // chrome spheres
+      if (Math.random() < 0.1) { const x = sd() * rnd(hw + 3, hw + 12), h = rnd(1.2, 4); P("cyl", x, h / 2, z, 0.45, h, 0.45, 0xf0e6f0); }   // broken column
       if (this.room !== "palms" && Math.random() < 0.12) { const s = sd(), x = s * rnd(hw + 4, hw + 16), h = rnd(5, 8);
         P("cyl", x, h / 2, z, 0.2, h, 0.2, 0x3a1a4a);
         for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; P("cone", x + Math.cos(a) * 1.1, h - 0.3, z + Math.sin(a) * 1.1, 0.35, 2.6, 0.12, 0x1fae9a, Math.sin(a) * 1.25, -a, -Math.cos(a) * 1.25); } }
@@ -708,6 +725,7 @@ export class World {
     const i = this.archData.indexOf(a);
     this.sizesAttr.setXYZ(i, a.w, a.h, a.d); this.sizesAttr.needsUpdate = true;
     this.styleAttr.setX(i, a.style || 0); this.styleAttr.needsUpdate = true;
+    this.archDirty = true;
   }
   solidsNear(z, range, out) {
     out.length = 0;
@@ -742,17 +760,20 @@ export class World {
     this.key.position.set(3, 8, camZ + 4); this.key.target.position.set(0, 0, camZ - 20);
 
     // architecture
-    for (const a of this.archData) if (a.z !== 1e9 && a.z - a.d * 0.5 > camZ + BEHIND) a.z = 1e9;
+    for (const a of this.archData) if (a.z !== 1e9 && a.z - a.d * 0.5 > camZ + BEHIND) { a.z = 1e9; this.archDirty = true; }
     if (this.gateTheme && this.gateTheme.z > camZ + BEHIND) this.gateTheme = null;
     let guard = 0;
     while (this.nextArchZ > camZ - AHEAD && guard++ < 60) { this.nextArchZ -= this.spawnArchAt(this.nextArchZ, stage); }
-    for (let i = 0; i < this.nArch; i++) {
-      const a = this.archData[i];
-      if (a.z === 1e9) this._m.makeScale(0, 0, 0);
-      else { this._q.setFromAxisAngle(this._up, a.yaw || 0); this._m.compose(this._p.set(a.x, a.y, a.z), this._q, this._s.set(a.w, a.h, a.d)); }
-      this.arch.setMatrixAt(i, this._m);
+    if (this.archDirty) {
+      this.archDirty = false;
+      for (let i = 0; i < this.nArch; i++) {
+        const a = this.archData[i];
+        if (a.z === 1e9) this._m.makeScale(0, 0, 0);
+        else { this._q.setFromAxisAngle(this._up, a.yaw || 0); this._m.compose(this._p.set(a.x, a.y, a.z), this._q, this._s.set(a.w, a.h, a.d)); }
+        this.arch.setMatrixAt(i, this._m);
+      }
+      this.arch.instanceMatrix.needsUpdate = true;
     }
-    this.arch.instanceMatrix.needsUpdate = true;
 
     for (const K of Object.values(this.propKinds)) {
       for (let i = 0; i < K.slots.length; i++) { const sl = K.slots[i]; if (sl.z !== 1e9 && sl.z > camZ + BEHIND + 30) { sl.z = 1e9; K.mesh.setMatrixAt(i, this._hidden); K.dirty = true; } }
@@ -801,6 +822,7 @@ export class World {
   }
   reset(camZ) {
     for (const a of this.archData) a.z = 1e9;
+    this.archDirty = true;
     for (const G of this.gates) { G.z = 1e9; G.g.visible = false; }
     for (const s of this.sprites) { s.z = 1e9; s.m.visible = false; }
     for (const K of Object.values(this.propKinds)) { K.slots.forEach((sl, i) => { sl.z = 1e9; K.mesh.setMatrixAt(i, this._hidden); }); K.dirty = true; }

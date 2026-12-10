@@ -1,13 +1,13 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=27";
-import { Post } from "./post.js?v=27";
-import { World, HALL_H } from "./world.js?v=27";
-import { Glass } from "./glass.js?v=27";
+import { STAGES } from "./palette.js?v=28";
+import { Post } from "./post.js?v=28";
+import { World, HALL_H } from "./world.js?v=28";
+import { Glass } from "./glass.js?v=28";
 import { ShardClouds } from "./shatter.js";
-import { Balls, BALL_R } from "./balls.js";
-import { FX } from "./fx.js?v=27";
-import { Audio } from "./audio.js?v=27";
+import { Balls, BALL_R } from "./balls.js?v=28";
+import { FX } from "./fx.js?v=28";
+import { Audio } from "./audio.js?v=28";
 import { Input } from "./input.js";
 import { Path } from "./path.js";
 
@@ -103,7 +103,7 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.9;
-    this.maxPR = Math.min(window.devicePixelRatio || 1, isTouch ? 1.4 : 1.75);
+    this.maxPR = Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 1.75);
     this.pr = this.maxPR; this.minPR = isTouch ? 0.65 : 1; this.slowN = 0;
 
     this.scene = new THREE.Scene();
@@ -120,6 +120,7 @@ export class Game {
     this.glass.camTarget = this.camPos;
     this.glass.onFire = (t) => this.turretFire(t);
     this.balls = new Balls(this.scene);
+    this.balls.onDead = (b) => this.ballDone(b);
     this.audio = new Audio();
     this.post = new Post(this.renderer, this.scene, this.camera, { bloomStrength: reduced ? 0.25 : 0.38, radius: 0.22, threshold: 0.9, reduced });
     this.post.crt.uniforms.uWarp.value = 0.02;
@@ -198,6 +199,7 @@ export class Game {
     this.perk = {}; for (const k of PERK_KEYS) this.perk[k] = 0;
     this.taken = {}; this.regenT = 0; this.timeScale = 1; this.pickChoices = null; this.collectN = 0;
     this.zone = null; this.zonePlan = null; this.nextZoneZ = -260; this.gMul = 1; this.zoneSpeed = 1;
+    this.critSlow = 0; this.perfects = 0; this.rushDone = -1; this.rushZ = null; this.misses = 0; this.stageMiss = 0; this.stageThrows = 0; this.critChain = 0; this.crits = 0; this.bestCritChain = 0; this.missTold = false;
     this.score = 0; this.scoreShown = 0; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.msIdx = 0;
     this.od = 0; this.odT = 0; this.odMax = OD_TIME; this.hitStop = 0; this.prevBalls = START_BALLS; this.speed = 9;
     if (this.balls) this.balls.wind = 0; if (this.world) { this.world.setMotes(null); this.world.fogTarget = 210; this.world.setZoneMark(null); }
@@ -300,7 +302,7 @@ export class Game {
       <p class="cd-k">// SIGNAL LOST</p>
       <h2 class="cd-h">${isBest ? "記録更新" : "衝突"}</h2>
       <p class="cd-big">${fmt(this.score)}<small> pts</small></p>${nb.score ? `<p class="cd-newbest">NEW BEST SCORE</p>` : ""}
-      <div class="cd-res">${cell("DISTANCE", fmt(this.dist) + " m", nb.dist)}${cell("MAX COMBO", this.maxCombo, nb.combo)}${cell("STAGE", pad2(this.stageIdx + 1), false)}${cell("GLASS", this.glassCount, false)}</div>
+      <div class="cd-res">${cell("DISTANCE", fmt(this.dist) + " m", nb.dist)}${cell("MAX COMBO", this.maxCombo, nb.combo)}${cell("STAGE", pad2(this.stageIdx + 1), false)}${cell("GLASS", this.glassCount, false)}${cell("CRITICAL", this.crits + (this.bestCritChain > 1 ? ` <small>(最大 ${this.bestCritChain} 連続)</small>` : ""), false)}${cell("MISS", this.misses, false)}</div>
       <p class="cd-sub">BEST ${fmt(this.stats.bestScore)} pts — ${fmt(this.stats.best)} m — COMBO ${this.stats.bestCombo}</p>
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO RE-ENTER" : "CLICK TO RE-ENTER"}</button>
       <p class="cd-hint">割った分は、記録に残ります。</p>
@@ -421,22 +423,49 @@ export class Game {
     // origin: low right of the camera (a hand); direction: through the tap point
     const cam = this.camera;
     this._o.set(0.32, -0.42, -0.5).applyQuaternion(cam.quaternion).add(cam.position);
-    this._d.set(nx, ny, 1).unproject(cam).sub(this._o).normalize();   // far-plane point → true ray
-    // slight upward bias so long throws arc rather than dive
-    this._d.y += 0.045; this._d.normalize();
     this._camV.copy(this._fwd).multiplyScalar(this.speed);
+    const sp = 27 * (1 + 0.3 * this.perk.fast);
+    this.aimAt(nx, ny, sp);   // → this._d: the ball lands where you tapped (parallax + gravity + run speed solved)
     let n = this.multi + this.perk.multi;
     if (this.perk.laststand && this.balls_ <= 5) n = Math.max(n, 3);
     if (od) n = Math.max(n, 2) + 1;
-    const sp = 27 * (1 + 0.3 * this.perk.fast);
+    // one throw = one group: if none of its balls breaks anything, it's a MISS
+    const grp = { left: 0, hit: false, od };
+    const add = (b) => { if (b) { b.grp = grp; grp.left++; } };
     for (let i = 0; i < n; i++) {
       const d = this._v.copy(this._d);
       if (n > 1) { const a = (i - (n - 1) / 2) * 0.05; d.x += a; d.normalize(); }
-      this.balls.throw(this._o, d, sp, this._camV);
+      add(this.balls.throw(this._o, d, sp, this._camV));
     }
-    if (this.perk.spread) for (const a of [-0.16, 0.16]) { const d = this._v.copy(this._d); d.x += a; d.y += 0.02; d.normalize(); this.balls.throw(this._o, d, sp * 0.95, this._camV); }
+    if (this.perk.spread) for (const a of [-0.16, 0.16]) { const d = this._v.copy(this._d); d.x += a; d.y += 0.02; d.normalize(); add(this.balls.throw(this._o, d, sp * 0.95, this._camV)); }
+    this.stageThrows++;
     this.audio.throw();
     this.renderHUD();
+  }
+  /** Aim so the ball meets the thing under the tap: ray from the camera through the tap finds the target
+      distance (first glass item hit, else 24 m); then solve the throw from the hand so that, with the run speed
+      added and gravity pulling, the ball reaches that point. */
+  aimAt(nx, ny, sp) {
+    const cam = this.camera;
+    if (!this._ray) { this._ray = new THREE.Raycaster(); this._ndc = new THREE.Vector2(); this._tgt = new THREE.Vector3(); this._vr = new THREE.Vector3(); this._aimList = []; }
+    cam.updateMatrixWorld();
+    this._ray.setFromCamera(this._ndc.set(nx, ny), cam);
+    const L = this._aimList; L.length = 0;
+    for (const it of this.glass.items) { if (it.alive && it.kind !== "metal" && it.kind !== "turret" && it.g.position.z < this.camZ - 1 && it.g.position.z > this.camZ - 60) L.push(it.mesh); }
+    const hits = L.length ? this._ray.intersectObjects(L, false) : [];
+    const D = hits.length ? Math.max(3, hits[0].distance) : 24;
+    const T = this._tgt.copy(this._ray.ray.direction).multiplyScalar(D).add(this._ray.ray.origin);
+    const g = this.balls.g, w = this.balls.wind || 0;
+    let t = D / (sp + this.speed);
+    const v = this._vr;
+    for (let k = 0; k < 4; k++) {
+      v.copy(T).sub(this._o).divideScalar(t);
+      v.y += 0.5 * g * t; v.x -= 0.5 * w * t;   // cancel gravity and (most of) the crosswind
+      v.sub(this._camV);
+      t = Math.max(0.05, t * v.length() / sp);
+    }
+    v.copy(T).sub(this._o).divideScalar(t); v.y += 0.5 * g * t; v.x -= 0.5 * w * t; v.sub(this._camV);
+    this._d.copy(v).normalize();
   }
   /** test bot (?auto=aim): throw at the nearest worthwhile thing 6–28 m ahead */
   aimBot() {
@@ -448,12 +477,48 @@ export class Game {
       if (ok && dz > 6 && dz < 28 && it.g.position.z > bz) { bz = it.g.position.z; best = it; }
     }
     if (!best) return;
-    const v = this._v.copy(best.g.position).project(this.camera);
-    if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1) this.throw(v.x, v.y + 0.02);
+    this.camera.updateMatrixWorld();
+    const v = (best.kind === "pane" && best.hasCrit ? (best.g.updateMatrixWorld(true), best.crit.getWorldPosition(this._v)) : this._v.copy(best.g.position)).project(this.camera);
+    if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1) this.throw(v.x, v.y);
   }
   /* ---------- v5: combo / score / overdrive / hit-stop (2026-12-10) ---------- */
   comboMult() { return Math.min(8, 1 + Math.floor(this.combo / 10)); }
   /** every break goes through here. base = points before multipliers; o.quiet skips the chime (chains chime once) */
+  /** a ball expired; when its whole throw broke nothing, that's a MISS */
+  ballDone(b) {
+    const g = b.grp; if (!g) return; b.grp = null;
+    g.left -= 1;
+    if (g.left > 0 || g.hit || g.od || this.state !== "play") return;
+    this.misses++; this.stageMiss++; this.critChain = 0;
+    this.fx.pop(b.p.x, b.p.y + 0.3, b.p.z, "MISS", "miss");
+    this.audio.miss();
+    if (this.combo >= 4) {
+      const lost = Math.ceil(this.combo / 2);
+      this.combo -= lost;
+      const c = this.el.combo; if (c) { c.classList.remove("halve"); void c.offsetWidth; c.classList.add("halve"); }
+      this.fx.pop(b.p.x, b.p.y - 0.2, b.p.z, `COMBO −${lost}`, "miss");
+    }
+    if (!this.missTold) { this.missTold = true; this.banner("MISS // 何も割れない一投はコンボ半減"); }
+  }
+  /** weak-spot hit: armour ignored, neighbours go too, balls back, a beat of slow motion */
+  critHit(it, hit) {
+    this.critChain++; this.crits++; if (this.critChain > this.bestCritChain) this.bestCritChain = this.critChain;
+    const p = it.g.position, ch = this.critChain;
+    this.addBreak(140, p.x, p.y, p.z, { x: 2 + Math.min(4, ch) * 0.5, n: 3, pop: ch > 1 ? `CRITICAL ×${ch}` : "CRITICAL", cls: "crit", od: 0.07, quiet: true });
+    const give = 1 + Math.min(3, Math.floor(ch / 3));
+    this.balls_ += give; this.fx.pop(p.x, p.y + 1.0, p.z, `+${give}`, "big");
+    this.audio.crit(ch); this.audio.ballAdd();
+    this.stopFor(0.11); this.post.hit(0.45, true); this.shake = Math.max(this.shake || 0, reduced ? 0.05 : 0.25);
+    this.critSlow = 0.35;
+    this.fx.ring(p.x, p.y, p.z, 0xff2bd6, 0.3, 5, 0.5, 2); this.fx.ring(p.x, p.y, p.z, 0xffffff, 0.2, 3, 0.35, 2);
+    const pal = this.world.pal;
+    for (const o of this.glass.items) {   // shatter wave: neighbours within 2.8 m
+      if (!o.alive || o === it || (o.kind !== "pane" && o.kind !== "cube" && o.kind !== "crystal")) continue;
+      const dx = o.g.position.x - p.x, dy = o.g.position.y - p.y, dz = o.g.position.z - p.z;
+      if (dx * dx + dy * dy + dz * dz < 7.8) { this.glass.shatter(o, null, pal, this.world); this.chainReward(o); }
+    }
+    if (ch > 0 && ch % 5 === 0) { this.balls_ += 5; this.praise(ch >= 15 ? "DEADEYE" : ch >= 10 ? "MARKSMAN" : "SNIPER", `ノーミスで CRITICAL ${ch} 回 — 玉 +5`, "#ff2bd6", Math.min(5, 2 + ch / 5)); }
+  }
   addBreak(base, x, y, z, o) {
     o = o || {};
     this.combo += o.n != null ? o.n : 1;
@@ -691,8 +756,10 @@ export class Game {
   }
   breakGlass(it, hit, b) {
     const pal = this.world.pal;
+    if (b && b.grp) b.grp.hit = true;
     if (it.kind === "pane") {
-      const pierce = this.perk.pierce || this.odT > 0;
+      const crit = this.glass.isCrit(it, hit);
+      const pierce = this.perk.pierce || this.odT > 0 || crit;
       if (!pierce && this.glass.crackLayer(it, hit, pal)) { this.audio.crack(); b.v.multiplyScalar(0.55); this.addBreak(20, 0, 0, 0, { quiet: true, n: 0 }); return; }
       const special = it.special;
       this.glass.shatter(it, hit, pal, this.world);
@@ -709,6 +776,7 @@ export class Game {
       if (it.must || area > 6) this.stopFor(close ? 0.075 : 0.045);
       if (special === "gold") this.jackpot(it);
       if (special === "bomb") this.detonate(it);
+      if (crit) this.critHit(it, hit);
       if (this.perk.shock) {   // chain: neighbours within 3 m (6 m with 破砕拡大) go too
         const R2 = this.perk.shock2 ? 36 : 9;
         for (const o of this.glass.items) {
@@ -771,7 +839,7 @@ export class Game {
         if (Math.abs(gz - b.p.z) > 6) continue;
         if (it.kind === "pane") { const h = this.glass.hitPane(it, b.pp, b.p, BALL_R); if (h) { this.breakGlass(it, h, b); } }
         else if (it.kind === "metal") { if (this.glass.bounceMetal(it, b, BALL_R * this.balls.scale)) { this.audio.clang(); this.fx.glints(b.p.x, b.p.y, b.p.z, this.world.pal.primary.getHex(), 6); } }
-        else if (it.kind === "core") { if (this.glass.hitSolid(it, b.pp, b.p, BALL_R * this.balls.scale)) { this.coreHit(it); } }
+        else if (it.kind === "core") { if (this.glass.hitSolid(it, b.pp, b.p, BALL_R * this.balls.scale)) { if (b.grp) b.grp.hit = true; this.coreHit(it); } }
         else if (it.kind === "turret") { if (this.glass.hitSolid(it, b.pp, b.p, BALL_R)) { b.v.multiplyScalar(-0.4); this.audio.clang(); } }
         else if (this.glass.hitSolid(it, b.pp, b.p, BALL_R * this.balls.scale)) this.breakGlass(it, null, b);
       }
@@ -831,6 +899,12 @@ export class Game {
     // stage boundaries
     if (!this.gatePlaced && this.camZ - 220 < this.nextGate) { this.world.placeGate(this.nextGate + 7, this.stageIdx + 1); this.gatePlaced = true; }
     if (this.camZ <= this.nextGate) {
+      // PERFECT: a whole stage without a single MISS
+      if (this.stageMiss === 0 && this.stageThrows >= 8) {
+        const bonus = 3000 * (this.stageIdx + 1); this.score += bonus; this.balls_ += 8; this.perfects = (this.perfects || 0) + 1;
+        setTimeout(() => { if (this.state === "play") this.praise("PERFECT", `ノーミス通過 +${fmt(bonus)} — 玉 +8`, "#ffe08a", 5); }, 700);
+      }
+      this.stageMiss = 0; this.stageThrows = 0;
       this.stageIdx += 1; this.gatePlaced = false; this.nextGate -= STAGE_LEN;
       const S = STAGES[this.stageIdx % STAGES.length];
       this.world.setStage(this.stageIdx); this.world.gatePulse(this.camZ);
@@ -845,6 +919,15 @@ export class Game {
       if (this.perk.hurry) this.balls_ += 8 * this.perk.hurry;
     }
     this.glass.populate(this.camZ, this.stageIdx, CAM_Y, 200);
+    // BONUS RUSH: once per stage from stage 2, injected at the spawn front around mid-stage
+    if (this.stageIdx >= 1 && this.rushDone !== this.stageIdx && this.camZ < this.nextGate + STAGE_LEN * 0.5 + 200) {
+      this.rushDone = this.stageIdx; this.rushZ = this.glass.rush(CAM_Y);
+    }
+    if (this.rushZ != null && this.camZ < this.rushZ + 18) {
+      this.rushZ = null;
+      this.praise("BONUS RUSH", "全部割れ — 金とクリスタルの雨", "#ffe08a", 4);
+      this.audio.jackpot();
+    }
     this.updateZones();
   }
 
@@ -872,8 +955,9 @@ export class Game {
     const playing = this.state === "play", paused = this.state === "pause" || this.state === "pick";
     let simDt = paused ? 0 : dt * (playing ? this.timeScale : 1);
     if (this.hitStop > 0 && playing) { this.hitStop -= dt; simDt *= 0.04; }
+    else if (this.critSlow > 0 && playing && !reduced) { this.critSlow -= dt; simDt *= 0.4 + 0.6 * (1 - this.critSlow / 0.35); }
     if (playing) { this.input.update(dt); this.step(simDt); if (this.autoThrow) { this.autoT += dt; if (this.autoT > 0.45) { this.autoT = 0; this.throw((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.3); } }
-      if (this.autoAim) { this.autoT += dt; if (this.autoT > 0.22) { this.autoT = 0; this.aimBot(); } } }
+      if (this.autoAim) { this.autoT += dt; if (this.autoT > 0.4) { this.autoT = 0; this.aimBot(); } } }
     if (this.state === "dead") { this.deadT += dt; if (this.deadT > 1.3 && this.el.overlay.hidden) this.showDead(); }
 
     // camera advance

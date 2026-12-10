@@ -1,7 +1,7 @@
 /* 創造的破壊 // glass.js — the things you break: panes, crystals (pyramids), cubes.
    Pools + per-stage spawner + motion + swept collision helpers + break dispatch. */
 import * as THREE from "three";
-import { HALL_W, HALL_H } from "./world.js?v=27";
+import { HALL_W, HALL_H } from "./world.js?v=28";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -56,20 +56,29 @@ export class Glass {
     const cube = new THREE.BoxGeometry(0.9, 0.9, 0.9);
     const cubeEdges = new THREE.EdgesGeometry(cube);
 
+    /* weak spot (CRITICAL): a small target ring + dot on the pane's face. Normal blending so it reads on
+       dark and on daylight themes; pink core, white ring. */
+    this.critRingMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.6), side: THREE.DoubleSide, depthWrite: false, transparent: true });
+    this.critDotMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2bd6).multiplyScalar(1.4), side: THREE.DoubleSide, depthWrite: false, transparent: true });
+    const critRing = new THREE.RingGeometry(0.21, 0.28, 20), critDot = new THREE.CircleGeometry(0.11, 14);
+    const critTick = new THREE.RingGeometry(0.34, 0.38, 4, 1, 0, Math.PI * 2);
+    this.critR = 0.4;   // metres from the mark centre that count as a hit
     const mk = (kind, n) => {
       for (let i = 0; i < n; i++) {
         const g = new THREE.Group();
         let mesh, edges;
         let inner = null;
-        if (kind === "pane") { mesh = new THREE.Mesh(unitBox, this.glassMat); edges = new THREE.LineSegments(unitBoxEdges, this.edgeMat); inner = new THREE.LineSegments(unitBoxEdges, this.edgeMatC); inner.visible = false; }
+        let crit = null;
+        if (kind === "pane") { mesh = new THREE.Mesh(unitBox, this.glassMat); edges = new THREE.LineSegments(unitBoxEdges, this.edgeMat); inner = new THREE.LineSegments(unitBoxEdges, this.edgeMatC); inner.visible = false;
+          crit = new THREE.Group(); crit.add(new THREE.Mesh(critRing, this.critRingMat), new THREE.Mesh(critDot, this.critDotMat), new THREE.Mesh(critTick, this.critRingMat)); crit.visible = false; crit.renderOrder = 3; }
         else if (kind === "crystal") { mesh = new THREE.Mesh(pyr, this.crystalMat); edges = new THREE.LineSegments(pyrEdges, this.edgeMatC); }
         else if (kind === "metal") { mesh = new THREE.Mesh(unitBox, this.metalMat); edges = new THREE.LineSegments(unitBoxEdges, this.edgeMatM); }
         else if (kind === "turret") { mesh = new THREE.Mesh(turretGeo, this.metalMat); edges = new THREE.LineSegments(new THREE.EdgesGeometry(turretGeo), this.edgeMatM); const barrel = new THREE.Mesh(barrelGeo, this.metalMat); mesh.add(barrel); }
         else if (kind === "core") { mesh = new THREE.Mesh(coreGeo, this.coreMat); edges = new THREE.LineSegments(new THREE.EdgesGeometry(coreGeo), this.coreEdge); const r1 = new THREE.Mesh(coreRingGeo, this.coreEdge.clone ? new THREE.MeshBasicMaterial({ color: 0xffe2a8 }) : this.coreMat); const r2 = r1.clone(); r2.rotation.x = Math.PI / 2; mesh.add(r1, r2); }
         else if (kind === "orb") { mesh = new THREE.Mesh(orbGeo, this.crystalMat); edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(0.36, 0)), this.edgeMatC); }
         else { mesh = new THREE.Mesh(cube, this.crystalMat); edges = new THREE.LineSegments(cubeEdges, this.edgeMatC); }
-        g.add(mesh, edges); if (inner) g.add(inner); g.visible = false; scene.add(g);
-        this.items.push({ kind, g, mesh, edges, inner, alive: false, hp: 1, armor: false, x: 0, y: 0, z: 1e9, w: 1, h: 1, t: 0.08, r: 0.7, must: false,
+        g.add(mesh, edges); if (inner) g.add(inner); if (crit) g.add(crit); g.visible = false; scene.add(g);
+        this.items.push({ kind, g, mesh, edges, inner, crit, cu: 0, cv: 0, hasCrit: false, alive: false, hp: 1, armor: false, x: 0, y: 0, z: 1e9, w: 1, h: 1, t: 0.08, r: 0.7, must: false,
           motion: "static", amp: 0, freq: 1, ph: 0, pivot: 0, spin: 0, age: 0, missed: false, yaw: 0, fireT: 0, vx: 0, vy: 0, vz: 0 });
       }
     };
@@ -77,6 +86,7 @@ export class Glass {
     this.lastCoreZ = 0;
     this.solids = [];
     this.crystalScale = 1; this.crystalBias = 0;
+    this.critChance = 0.7;
   }
 
   free(kind) { return this.items.find(i => i.kind === kind && !i.alive) || null; }
@@ -102,8 +112,21 @@ export class Glass {
     it.inner.visible = !!o.armor; it.inner.scale.set(w * 0.82, h * 0.82, it.t); it.inner.position.copy(it.mesh.position);
     it.g.position.set(x, y, z); it.g.rotation.set(0, Math.atan2(-this.path.dx(z), 1), 0); it.g.visible = true;
     it.yaw = it.g.rotation.y;
+    // weak spot: most must panes and armour, some others; kept off the dead centre so it has to be aimed
+    const want = o.crit != null ? o.crit : (sp ? false : o.armor ? true : Math.random() < (o.must ? this.critChance : this.critChance * 0.55));
+    it.hasCrit = want && w > 0.9 && h > 0.9;
+    if (it.hasCrit) {
+      const mu = Math.max(0, w / 2 - 0.35), mv = Math.max(0, h / 2 - 0.35);
+      let u = (Math.random() * 2 - 1) * mu, v = (Math.random() * 2 - 1) * mv;
+      if (Math.abs(u) < 0.45 && Math.abs(v) < 0.45 && (mu > 0.5 || mv > 0.5)) { if (mu >= mv) u = Math.sign(u || 1) * Math.min(mu, rnd(0.55, 0.9)); else v = Math.sign(v || 1) * Math.min(mv, rnd(0.55, 0.9)); }
+      it.cu = u; it.cv = v;
+      it.crit.position.set(u, v + it.mesh.position.y, it.t / 2 + 0.012);
+      it.crit.visible = true;
+    } else it.crit.visible = false;
     return it;
   }
+  /** did this hit land on the weak spot? */
+  isCrit(it, hit) { if (!it.hasCrit || !hit) return false; const dx = hit.lx - it.cu, dy = hit.ly - it.cv; return dx * dx + dy * dy < this.critR * this.critR; }
   crystal(x, y, z, opts) {
     const it = this.free("crystal"); if (!it) return null;
     x += this.path.x(z);
@@ -293,6 +316,22 @@ export class Glass {
     return Math.max(6, gap);
   }
 
+  /** BONUS RUSH: a 48 m stretch of loot (crystals in rings, gold panes, cubes) injected at the spawn front.
+      Returns the z where it starts so the game can announce it. */
+  rush(camY) {
+    const z0 = this.nextZ - 4;
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.39996, rr = 1.6 + (i % 4) * 0.7;
+      this.crystal(Math.cos(a) * rr, camY + 0.6 + Math.sin(a) * rr * 0.6, z0 - i * 2.8, { motion: i % 3 ? "bob" : "orbitc", amp: 0.5, freq: 1.4 });
+    }
+    for (let k = 0; k < 3; k++) {
+      const gx = (k % 2 ? -1 : 1) * rnd(1.4, 3.2);
+      this.pane(gx, rnd(1.6, 4.2), z0 - 10 - k * 13, 1.3, 1.3, { special: "gold", motion: "slide", amp: rnd(0.6, 1.2), freq: rnd(1.6, 2.4) });
+    }
+    for (let i = 0; i < 8; i++) this.cube(rnd(-3.5, 3.5), rnd(1.2, 4.6), z0 - rnd(4, 44), { r: rnd(0.45, 0.7) });
+    this.nextZ = z0 - 52;
+    return z0;
+  }
   /** keep the road ahead populated */
   populate(camZ, stage, camY, ahead) {
     if (this.nextZ > camZ - 30) this.nextZ = camZ - 30;
@@ -326,6 +365,7 @@ export class Glass {
     this.edgeMatM.color.copy(pal.primary).multiplyScalar(0.55);
     this.bombMat.emissiveIntensity = 0.55 + 0.45 * Math.sin(time * 9);
     this.goldMat.emissiveIntensity = 0.8 + 0.3 * Math.sin(time * 5);
+    const cp = 0.75 + 0.25 * Math.sin(time * 8); this.critDotMat.opacity = cp; this.critRingMat.opacity = 0.65 + 0.35 * cp;
     const passed = [];
     for (const it of this.items) {
       if (!it.alive) continue;

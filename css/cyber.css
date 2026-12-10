@@ -899,3 +899,12 @@ body.game-on main, body.game-on footer { visibility: hidden; }
 /* v6.1: the page's CRT scanlines fight the 3D view (moiré on phones) — off while the game is up */
 body.game-on .fx-scanlines, body.game-on .fx-flicker { display: none; }
 body.game-on header.hud { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(5,5,5,.96); }
+
+/* ---------- v7: CRITICAL / MISS / PERFECT (2026-12-10) ---------- */
+.cd-pop.crit { font-size: 1.35rem; font-style: italic; color: #fff; letter-spacing: .08em; text-shadow: 0 0 10px #ff2bd6, 0 0 26px #ff2bd6, 0 0 2px #fff; }
+.cd-pop.miss { font-size: .9rem; color: #9aa3ad; letter-spacing: .25em; text-shadow: 0 0 6px rgba(0,0,0,.6); }
+.cd-combo.halve b { animation: cd-halve .45s steps(6); }
+@keyframes cd-halve { 0% { color: #9aa3ad; transform: translateY(6px) scale(.85); } 100% { transform: none; } }
+.cd-stage:is([data-theme="aero"],[data-theme="dream"],[data-theme="pool"],[data-theme="back"]) .cd-pop.crit { color: #d4007f; text-shadow: 0 0 6px #fff, 0 0 14px #fff; }
+.cd-stage:is([data-theme="aero"],[data-theme="dream"],[data-theme="pool"],[data-theme="back"]) .cd-pop.miss { color: #5a6470; text-shadow: 0 0 6px #fff; }
+.cd-res small { font-size: .55em; color: var(--fg-dim); font-weight: 400; }
