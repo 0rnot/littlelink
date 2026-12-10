@@ -90,6 +90,23 @@ export class Audio {
     this.noise(0.6, 0.22, "highpass", 5000, 9000, 0.6, 0.05, true);
     this.tone(r / 4, 0.5, 0.2, "sawtooth", r / 8, 0, false);
   }
+  /** backrooms: the fluorescent buzz (mains hum + a thin rattle) */
+  hum(on) {
+    if (!this.ac) return;
+    const t = this.ac.currentTime;
+    if (on && !this.humNode) {
+      const g = this.ac.createGain(); g.gain.value = 0; g.connect(this.master);
+      const o1 = this.ac.createOscillator(); o1.type = "sawtooth"; o1.frequency.value = 60;
+      const o2 = this.ac.createOscillator(); o2.type = "sine"; o2.frequency.value = 120;
+      const lp = this.ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 420;
+      o1.connect(lp); lp.connect(g); o2.connect(g); o1.start(); o2.start();
+      this.humNode = { g, o1, o2 };
+      g.gain.setTargetAtTime(this.muted ? 0 : 0.05, t, 1.2);
+    } else if (!on && this.humNode) {
+      const H = this.humNode; this.humNode = null;
+      H.g.gain.setTargetAtTime(0, t, 0.5); setTimeout(() => { try { H.o1.stop(); H.o2.stop(); } catch (e) {} }, 2500);
+    }
+  }
   /** zone ahead: two rising beeps, plus a breath of wind noise for wind zones */
   warn(wind) {
     [740, 988].forEach((f, i) => this.tone(f, 0.13, 0.05, "square", 0, i * 0.14, true));
@@ -170,5 +187,6 @@ export class Audio {
     this.pad.voices.forEach((o, i) => o.frequency.setTargetAtTime(chord[i % chord.length], t, 1.5));
   }
   padOff() { if (this.pad) this.pad.g.gain.setTargetAtTime(0, this.ac.currentTime, 0.8); }
+  humMute() { if (this.humNode) this.humNode.g.gain.setTargetAtTime(this.muted ? 0 : 0.05, this.ac.currentTime, 0.2); }
   padMute() { if (this.pad) this.pad.g.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ac.currentTime, 0.3); }
 }

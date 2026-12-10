@@ -23,7 +23,7 @@ export const STAGES = [
   S({ id: "SUNSET DRIVE", jp: "夕凪", theme: "vapor", bg: 0x2a0b3d, fog: 0x5a1a5e, primary: 0xff3fd2, secondary: 0x25e8ff, glass: 0xffc9f2, ball: 0xfff0fb, floor: 0x1a0630,
     sky1: 0x1b0638, sky2: 0xff7a59, tileA: 0xf4e6f2, tileB: 0x14052a, sun: 1, sunSize: 0.11, stripe: 1, sunCol: 0xffd25a, chord: [92.5, 116.5, 138.6, 185] }),
   S({ id: "LEVEL 0", jp: "黄色い部屋", theme: "back", bg: 0xb3a66e, fog: 0xc4b987, primary: 0x6b5a1e, secondary: 0xfff6c8, glass: 0xfff3c4, ball: 0xfffbe8, floor: 0x9a8a4a,
-    sky1: 0xd2c88f, sky2: 0xc4b987, tileA: 0xd3c78f, tileB: 0x857a4e, chord: [98, 103.8, 146.8, 155.6] }),
+    sky1: 0xd2c88f, sky2: 0xc4b987, tileA: 0xcdc49c, tileB: 0x7d7554, chord: [98, 103.8, 146.8, 155.6] }),
   S({ id: "VIOLET", jp: "紫電", theme: "cyber", bg: 0x07020d, fog: 0x1a0830, primary: 0xc04bff, secondary: 0xff2bd6, glass: 0xe6c2ff, ball: 0xf3e6ff, floor: 0x3a1460,
     sky1: 0x07020d, sky2: 0x07020d, tileA: 0x3a1460, tileB: 0x07020d, chord: [92.5, 110, 138.6, 164.8] }),
   S({ id: "AFTERGLOW", jp: "薄明", theme: "dream", bg: 0xd99ab4, fog: 0xe9aab8, primary: 0xffe45c, secondary: 0x7b5cff, glass: 0xfff0d6, ball: 0xfff6e8, floor: 0x8a6bb0,

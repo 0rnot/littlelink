@@ -3,7 +3,7 @@
    v6 (2026-12-10): six themes (see palette.js). Floor / sky / ceiling crossfade by theme weights;
    architecture carries its theme per instance so rooms past the next gate already wear the next look. */
 import * as THREE from "three";
-import { STAGES, THEMES, themeIndex } from "./palette.js?v=26";
+import { STAGES, THEMES, themeIndex } from "./palette.js?v=27";
 
 export const HALL_W = 11;       // x ∈ [-5.5, 5.5]
 export const HALL_H = 7;
@@ -62,15 +62,17 @@ const FloorShader = {
       float near = smoothstep(0.0, 4.0, vDist);
       vec3 col = vec3(0.0);
       if (uCeil > 0.5) {
-        // ceiling: only cyber / pool / back have one; dither it away elsewhere
+        // ceiling: only cyber / pool / back have one (mesh is hidden otherwise)
         float vis = uW0.x + uW0.z + uW1.z;
-        if (hash21(gl_FragCoord.xy) > vis) discard;
         if (uW0.x > 0.001) { float g = gridLine(p, 1.0) * 0.10 + gridLine(p, 5.0) * 0.5; col += uW0.x * (uBg * (0.4 + 0.35 * lane) + uColor * g * 0.5 + uColor2 * edge * 0.9); }
-        if (uW0.z > 0.001) { col += uW0.z * mix(uTileA, uTileB, 0.25) * 0.92 * det(tTile, p / 2.4, 0.55); }
+        if (uW0.z > 0.001) {
+          vec2 f = fract(p / vec2(5.5, 7.0)); float sky = step(0.3, f.x) * step(f.x, 0.7) * step(0.25, f.y) * step(f.y, 0.75);
+          col += uW0.z * (mix(uTileA, uTileB, 0.25) * 0.92 * det(tTile, p / 2.4, 0.55) * (1.0 - sky) + sky * vec3(1.5, 1.6, 1.6));
+        }
         if (uW1.z > 0.001) {   // backrooms: ceiling tiles with fluorescent panels
           vec2 c = p / vec2(1.2, 1.2); float g = gridLine(p, 1.2);
           vec2 id = floor(c); vec2 f = fract(c);
-          float lamp = step(0.62, hash21(id * 0.73)) * step(0.15, f.x) * step(f.x, 0.85) * step(0.2, f.y) * step(f.y, 0.8);
+          float lamp = step(0.5, fract(id.x * 0.5)) * step(0.5, fract(id.y / 3.0 + 0.1)) * step(0.15, f.x) * step(f.x, 0.85) * step(0.2, f.y) * step(f.y, 0.8);
           float flick = 0.85 + 0.15 * step(0.97, hash21(id + floor(uTime * 12.0)));
           col += uW1.z * (mix(uTileA * 0.95, uTileB, g * 0.6) + lamp * flick * vec3(1.6, 1.6, 1.4));
         }
@@ -105,8 +107,8 @@ const FloorShader = {
           col += uW1.y * d;
         }
         if (uW1.z > 0.001) {   // backrooms: damp carpet
-          float n = vnoise(p * 0.35);
-          vec3 d = mix(uTileB, uTileA, 0.45 + 0.3 * n) * det(tCarpet, p / 1.6, 0.8);
+          float n = vnoise(p * 0.18);
+          vec3 d = mix(uTileB, uTileA, 0.55) * det(tCarpet, p / 1.6, 0.8) * (1.0 - 0.28 * smoothstep(0.62, 0.8, n));
           col += uW1.z * d;
         }
         // stage-gate pulse
@@ -121,7 +123,7 @@ const FloorShader = {
           if (uZone.z < 1.5) {          // wind: chevrons pointing downwind, sliding with it
             float s = sign(uZone.w);
             float u = lx * s - uTime * (1.5 + abs(uZone.w) * 0.45);
-            mark = step(0.8, fract(u / 1.8 - abs(fract(vW.z / 2.4) - 0.5) * 1.1)) * 0.75;
+            mark = step(mix(0.8, 0.88, 1.0 - uW0.x - uW1.y), fract(u / 1.8 - abs(fract(vW.z / 2.4) - 0.5) * 1.1)) * mix(0.75, 0.55, 1.0 - uW0.x - uW1.y);
           } else if (uZone.z < 2.5) {   // boost: chevrons pointing forward
             mark = step(0.75, fract((-vW.z + uTime * 9.0) / 3.0 - abs(lx) * 0.22));
           } else {                      // other zones: dotted floor
@@ -151,7 +153,8 @@ const SkyShader = {
     void main() {
       vec3 d = normalize(vDir); float h = d.y;
       vec3 sky = mix(uSky2, uSky1, smoothstep(-0.02, 0.6, h));
-      vec3 sd3 = normalize(vec3(0.0, 0.1, -1.0));
+      // vaporwave sun sits dead ahead on the horizon; daytime suns stay up and to the side, out of the aim line
+      vec3 sd3 = uStripe > 0.5 ? normalize(vec3(0.0, 0.1, -1.0)) : normalize(vec3(0.75, 0.42, -1.0));
       float sd = dot(d, sd3);
       if (uSun > 0.01) {
         float ang = acos(clamp(sd, -1.0, 1.0));
@@ -162,14 +165,14 @@ const SkyShader = {
           disc *= 1.0 - cut;
           vec3 sc = mix(vec3(1.0, 0.25, 0.55), uSunCol, smoothstep(-1.0, 0.8, rel));
           sky = mix(sky, sc * 1.4, disc * uSun);
-        } else sky = mix(sky, uSunCol * 1.6, disc * uSun);
-        sky += uSunCol * (pow(max(sd, 0.0), 90.0) * 0.6 + pow(max(sd, 0.0), 9.0) * 0.18) * uSun;
+        } else sky = mix(sky, uSunCol * 1.1, disc * uSun);
+        sky += uSunCol * (pow(max(sd, 0.0), 90.0) * 0.35 + pow(max(sd, 0.0), 9.0) * 0.1) * uSun;
       }
-      if (uClouds > 0.01 && h > -0.05) {
-        vec2 q = d.xz / (h + 0.22) * 1.3 + vec2(uTime * 0.012, uTime * 0.004);
-        float c = smoothstep(0.52, 0.78, fbm(q));
-        float shade = 0.9 + 0.1 * fbm(q * 2.0 + 3.0);
-        sky = mix(sky, vec3(1.0) * shade, c * uClouds * smoothstep(-0.05, 0.18, h));
+      // aero: a faint rainbow arc opposite the sun side
+      if (uClouds > 0.01 && uStripe < 0.5) {
+        float ra = acos(clamp(dot(d, normalize(vec3(0.0, -0.35, -1.0))), -1.0, 1.0));
+        float band = (ra - 0.72) / 0.07;
+        if (band > 0.0 && band < 1.0) { vec3 rb = clamp(abs(fract(band + vec3(0.0, 0.33, 0.67)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); sky = mix(sky, rb, 0.22 * uClouds * smoothstep(0.0, 0.2, h)); }
       }
       gl_FragColor = vec4(lin(mix(uBg, sky, uSkyK), uSkyK), 1.0);
     }
@@ -241,7 +244,48 @@ const ArchShader = {
   `,
 };
 
+/* ---------- props: theme motifs (doors, lamps, orbs, palms, floats, hills…) ----------
+   One InstancedMesh per shape, per-instance colour, same fog/linearisation as the hall. */
+const PropShader = {
+  vertexShader: /* glsl */`
+    varying vec3 vN, vC, vV; varying float vDist;
+    void main() {
+      mat4 m = modelMatrix * instanceMatrix;
+      vec4 w = m * vec4(position, 1.0);
+      vN = normalize(mat3(m) * normal);
+      #ifdef USE_INSTANCING_COLOR
+        vC = instanceColor;
+      #else
+        vC = vec3(1.0);
+      #endif
+      vV = normalize(cameraPosition - w.xyz);
+      vec4 mv = viewMatrix * w; vDist = -mv.z;
+      gl_Position = projectionMatrix * mv;
+    }
+  `,
+  fragmentShader: /* glsl */`
+    uniform vec3 uHz; uniform float uLin, uGloss, uGlow;
+    varying vec3 vN, vC, vV; varying float vDist;
+    void main() {
+      vec3 n = normalize(vN);
+      float shade = 0.62 + 0.38 * max(n.y, 0.0) + 0.14 * abs(n.x) - 0.12 * max(-n.y, 0.0);
+      vec3 col = vC * mix(shade, 1.0, uGlow);
+      if (uGloss > 0.0) {
+        vec3 r = reflect(-vV, n);
+        float sp = pow(max(dot(r, normalize(vec3(0.3, 0.85, 0.4))), 0.0), 28.0);
+        float rim = pow(1.0 - abs(dot(n, vV)), 2.5);
+        col = col * 0.8 + vec3(1.0) * (sp * 1.1 + rim * 0.5) * uGloss;
+      }
+      col *= 1.0 + uGlow * 0.8;
+      float fog = 1.0 - smoothstep(${FOG_NEAR.toFixed(1)}, ${(FOG_FAR * 1.3).toFixed(1)}, vDist);
+      col = mix(uHz, col, fog);
+      gl_FragColor = vec4(mix(col, pow(max(col, 0.0), vec3(2.2)) * 1.4, uLin), 1.0);
+    }
+  `,
+};
+
 function rnd(a, b) { return a + Math.random() * (b - a); }
+function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
 /** soft sprite textures, drawn once */
 function cloudTex() {
@@ -324,12 +368,36 @@ export class World {
     /* clouds + bubbles (sprites), faded in by theme */
     this.cloudMap = cloudTex(); this.bubbleMap = bubbleTex();
     this.sprites = [];
-    for (let i = 0; i < 46; i++) {
-      const bubble = i >= 28;
+    for (let i = 0; i < 30; i++) {
+      const bubble = i >= 16;
       const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubble ? this.bubbleMap : this.cloudMap, transparent: true, depthWrite: false, opacity: 0, fog: !bubble }));
       m.visible = false; scene.add(m);
       this.sprites.push({ m, bubble, x: 0, y: 0, z: 1e9, s: 1, ph: Math.random() * 6.28, vy: 0 });
     }
+
+    /* props */
+    const geos = {
+      box: [new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), 140, 0, 0],
+      sphere: [new THREE.IcosahedronGeometry(1, 2), 50, 0, 0],
+      gloss: [new THREE.IcosahedronGeometry(1, 2), 40, 1, 0],
+      chrome: [new THREE.CylinderGeometry(1, 1, 1, 6), 60, 1, 0],
+      cyl: [new THREE.CylinderGeometry(1, 1, 1, 7), 60, 0, 0],
+      cone: [new THREE.ConeGeometry(1, 1, 5).translate(0, 0.5, 0), 120, 0, 0],
+      torus: [new THREE.TorusGeometry(1, 0.28, 6, 18), 40, 0, 0],
+      arch: [new THREE.TorusGeometry(1, 0.14, 6, 20, Math.PI), 24, 0, 0],
+      glow: [new THREE.IcosahedronGeometry(1, 1), 40, 0, 1],
+    };
+    this.propU = { uHz: { value: new THREE.Color() }, uLin: { value: 0 } };
+    this.propKinds = {};
+    const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const [k, [geo, n, gloss, glow]] of Object.entries(geos)) {
+      const mat = new THREE.ShaderMaterial({ ...PropShader, uniforms: { uHz: this.propU.uHz, uLin: this.propU.uLin, uGloss: { value: gloss }, uGlow: { value: glow } } });
+      const mesh = new THREE.InstancedMesh(geo, mat, n); mesh.frustumCulled = false;
+      for (let i = 0; i < n; i++) { mesh.setMatrixAt(i, hidden); mesh.setColorAt(i, new THREE.Color(1, 1, 1)); }
+      scene.add(mesh);
+      this.propKinds[k] = { mesh, slots: Array.from({ length: n }, () => ({ z: 1e9 })), dirty: false };
+    }
+    this._e = new THREE.Euler(); this._c = new THREE.Color(); this._hidden = hidden;
 
     /* stage gates */
     this.gates = [];
@@ -474,7 +542,10 @@ export class World {
     A.uTileA.value.copy(P.tileA); A.uTileB.value.copy(P.tileB); A.uSec.value.copy(P.secondary);
     this.scene.fog.color.copy(P.fog).lerp(P.bg, 0.45 * (1 - this.bright));
     if (!this.scene.background) this.scene.background = new THREE.Color();
-    this.scene.background.copy(P.bg);
+    // background shows only through gaps: make it the (linearised) horizon colour
+    const lk = this.bright, bgc = this.scene.background.copy(hz);
+    if (lk > 0) { bgc.r = bgc.r + (Math.pow(bgc.r, 2.2) * 1.4 - bgc.r) * lk; bgc.g = bgc.g + (Math.pow(bgc.g, 2.2) * 1.4 - bgc.g) * lk; bgc.b = bgc.b + (Math.pow(bgc.b, 2.2) * 1.4 - bgc.b) * lk; }
+    this.propU.uHz.value.copy(hz); this.propU.uLin.value = lk;
     const K = this.skyMat.uniforms;
     K.uSky1.value.copy(P.sky1); K.uSky2.value.copy(P.sky2); K.uBg.value.copy(P.bg); K.uSunCol.value.copy(P.sunCol);
     K.uSkyK.value = this.bright; K.uClouds.value = this.sky.clouds; K.uSun.value = this.sky.sun; K.uSunSize.value = this.sky.sunSize; K.uStripe.value = this.sky.stripe;
@@ -489,10 +560,10 @@ export class World {
   pickRoom(z, theme) {
     const kinds = {
       cyber: ["corridor", "cathedral", "open", "tunnel", "colonnade"],
-      dream: ["doors", "stairs", "arches", "floaters", "doors"],
-      pool: ["poolhall", "poolcols", "poolhall"],
-      aero: ["towers", "floaters", "glassarch"],
-      vapor: ["marble", "arches", "pyramids"],
+      dream: ["doors", "stairs", "lamps", "doors", "arches", "floaters"],
+      pool: ["poolhall", "poolarch", "poolcols", "poolarch"],
+      aero: ["orbs", "towers", "glassarch", "orbs"],
+      vapor: ["marble", "palms", "pyramids", "palms"],
       back: ["backwalls", "backwalls", "backmaze"],
     }[theme] || ["corridor"];
     this.room = kinds[Math.floor(Math.random() * kinds.length)];
@@ -508,66 +579,95 @@ export class World {
     const put = (x, y, zz, w, h, d, solid) => { const a = free(); if (!a) return; Object.assign(a, { x: x + this.path.x(zz), y, z: zz, w, h, d, solid: !!solid, yaw, style }); this.mark(a); };
     const hw = HALL_W / 2;
     const sd = () => (Math.random() < 0.5 ? -1 : 1);
+    const step = this.roomStep(z, put, hw, sd);
+    this.decor(theme, z, step, hw, sd);
+    return step;
+  }
+  roomStep(z, put, hw, sd) {
+    const P = (k, x, y, zz, sx, sy, sz, col, rx, ry, rz) => this.prop(k, x, y, zz, sx, sy, sz, col, rx, ry, rz);
     switch (this.room) {
       /* cyber */
       case "corridor": put(-hw - 0.6, 0, z, 0.5, HALL_H + 1.5, 10.5, true); put(hw + 0.6, 0, z, 0.5, HALL_H + 1.5, 10.5, true); if (Math.random() < 0.5) put(0, HALL_H + 0.2, z, HALL_W + 1.6, 0.4, 0.5, false); return 10;
       case "cathedral": put(-hw - 0.3, 0, z, 0.7, HALL_H + 5, 0.7, true); put(hw + 0.3, 0, z, 0.7, HALL_H + 5, 0.7, true); put(0, HALL_H + 4.2, z, HALL_W + 2, 0.5, 0.7, false); return rnd(8, 11);
       case "colonnade": for (let i = 0; i < 2; i++) { put(-hw - 0.4, 0, z - i * 4, 0.32, HALL_H + 2, 0.32, true); put(hw + 0.4, 0, z - i * 4, 0.32, HALL_H + 2, 0.32, true); } return 8;
       case "tunnel": put(-hw - 0.4, 0, z, 0.6, HALL_H + 0.6, 0.6, true); put(hw + 0.4, 0, z, 0.6, HALL_H + 0.6, 0.6, true); put(0, HALL_H + 0.6, z, HALL_W + 2, 0.6, 0.6, false); return 7;
-      /* dreamcore: doors standing in the open, stairs to nowhere, arches, things floating */
+      /* dreamcore: painted doors standing in the open, stairs to nowhere, streetlamps in the void */
       case "doors": {
-        const s = sd(), x = s * rnd(hw + 1.5, hw + 9), w = rnd(1.1, 1.5), h = rnd(2.3, 2.8);
-        put(x - w / 2, 0, z, 0.18, h, 0.18, false); put(x + w / 2, 0, z, 0.18, h, 0.18, false); put(x, h, z, w + 0.18, 0.18, 0.18, false);
-        if (Math.random() < 0.5) put(x, 0, z + 0.25, w, h, 0.06, false);   // a door leaf, shut
-        return rnd(9, 16);
+        const s = sd(), x = s * rnd(hw + 1.4, hw + 7), w = 1.2, h = 2.5, fl = Math.random() < 0.3 ? rnd(2, 7) : 0;
+        const leaf = pick([0x7fa8ff, 0xffe08a, 0x9ff0c8, 0xff9fd0, 0xc9a8ff]);
+        P("box", x - w / 2, fl, z, 0.16, h, 0.2, 0xffffff); P("box", x + w / 2, fl, z, 0.16, h, 0.2, 0xffffff); P("box", x, fl + h, z, w + 0.16, 0.16, 0.2, 0xffffff);
+        if (Math.random() < 0.7) { P("box", x, fl, z + 0.02, w - 0.06, h - 0.04, 0.06, leaf); P("glow", x + s * 0.38 * -1 + 0.0, fl + 1.15, z + 0.1, 0.07, 0.07, 0.07, 0xffd36a); }
+        else P("glow", x, fl + h / 2, z, w - 0.1, h - 0.1, 0.03, 0xfff6ff);   // an open door full of light
+        return rnd(8, 13);
       }
       case "stairs": {
-        const s = sd(), x0 = s * rnd(hw + 2, hw + 7), n = 6 + (Math.random() * 6 | 0);
-        for (let i = 0; i < n; i++) put(x0 + s * i * 0.55, 0, z, 0.6, 0.35 * (i + 1), 2.2, false);
-        return rnd(14, 22);
+        const s = sd(), x0 = s * rnd(hw + 2, hw + 7), n = 6 + (Math.random() * 6 | 0), base = Math.random() < 0.5 ? rnd(2, 8) : 0;
+        const col = pick([0xffffff, 0xffd6ea, 0xd6e6ff]);
+        for (let i = 0; i < n; i++) P("box", x0 + s * i * 0.55, base + 0.35 * i, z, 0.6, 0.35, 1.8, col);
+        if (base) P("box", x0 - s * 0.3, base - 0.1, z, 0.2, 0.1, 1.8, col);
+        return rnd(12, 20);
       }
-      case "arches": {
-        const h = HALL_H + rnd(1, 3);
-        put(-hw - 0.5, 0, z, 0.8, h, 0.8, true); put(hw + 0.5, 0, z, 0.8, h, 0.8, true); put(0, h, z, HALL_W + 1.8, 0.9, 0.8, false);
-        return rnd(11, 16);
+      case "lamps": {
+        for (const s of [-1, 1]) { P("cyl", s * (hw + 1.2), 2.1, z, 0.07, 4.2, 0.07, 0x5a4a7a); P("glow", s * (hw + 1.2), 4.35, z, 0.32, 0.32, 0.32, 0xfff0b0); }
+        return rnd(10, 14);
       }
       case "floaters": {
-        put(sd() * rnd(hw + 3, 24), rnd(4, 14), z - rnd(0, 10), rnd(1.2, 4), rnd(1.2, 4), rnd(1.2, 4), false);
-        if (Math.random() < 0.6) put(sd() * rnd(hw + 3, 24), rnd(3, 12), z - rnd(0, 10), rnd(0.8, 2.5), rnd(0.8, 2.5), rnd(0.8, 2.5), false);
-        return rnd(8, 14);
+        P(Math.random() < 0.5 ? "torus" : "sphere", sd() * rnd(hw + 3, 22), rnd(5, 14), z - rnd(0, 10), rnd(1.2, 3), rnd(1.2, 3), rnd(1.2, 3), pick([0xffb3d9, 0xb3d9ff, 0xfff0b3, 0xc8b3ff]), rnd(0, 3), rnd(0, 3), 0);
+        return rnd(7, 12);
       }
-      /* poolrooms: tiled walls with openings, square columns */
+      /* poolrooms: tiled walls, round arches, ladders and floats */
       case "poolhall": {
         const gap = Math.random() < 0.35;
         if (!gap || Math.random() < 0.5) put(-hw - 0.5, 0, z, 0.5, HALL_H + 2, 8, true);
         if (!gap || Math.random() < 0.5) put(hw + 0.5, 0, z, 0.5, HALL_H + 2, 8, true);
+        if (Math.random() < 0.35) { const s = sd(), lx = s * (hw + 0.1);   // a pool ladder on the wall
+          P("chrome", lx, 0.9, z - 2.2, 0.05, 1.8, 0.05, 0xe8f4f8); P("chrome", lx, 0.9, z - 1.6, 0.05, 1.8, 0.05, 0xe8f4f8);
+          for (let i = 0; i < 3; i++) P("chrome", lx, 0.4 + i * 0.5, z - 1.9, 0.04, 0.6, 0.04, 0xe8f4f8, Math.PI / 2, 0, 0); }
         return 8;
       }
+      case "poolarch": {
+        put(-hw - 0.3, 0, z, 0.8, HALL_H + 2.5, 0.8, true); put(hw + 0.3, 0, z, 0.8, HALL_H + 2.5, 0.8, true);
+        P("arch", 0, HALL_H * 0.5, z, hw + 0.3, hw + 0.3 - 1.3, 1, 0xf2fbfb);
+        return rnd(7, 10);
+      }
       case "poolcols": put(-hw - 0.2, 0, z, 1.1, HALL_H + 2, 1.1, true); put(hw + 0.2, 0, z, 1.1, HALL_H + 2, 1.1, true); if (Math.random() < 0.5) put(sd() * rnd(hw + 3, hw + 8), 0, z - 3, 1.1, HALL_H + 2, 1.1, false); return rnd(6, 9);
-      /* aero: glassy towers far off, floating glossy blocks, light arches */
+      /* aero: glossy orbs, wind turbines on green hills, glassy towers */
       case "towers": {
-        put(sd() * rnd(14, 40), 0, z - rnd(0, 20), rnd(3, 7), rnd(14, 46), rnd(3, 7), false);
-        if (Math.random() < 0.5) put(sd() * rnd(14, 40), 0, z - rnd(0, 20), rnd(3, 6), rnd(10, 30), rnd(3, 6), false);
-        return rnd(14, 22);
+        put(sd() * rnd(16, 40), 0, z - rnd(0, 20), rnd(3, 7), rnd(14, 46), rnd(3, 7), false);
+        return rnd(16, 26);
+      }
+      case "orbs": {
+        const n = 1 + (Math.random() * 3 | 0);
+        for (let i = 0; i < n; i++) { const r = rnd(0.5, 1.5); P("gloss", sd() * rnd(hw + 1.6, hw + 9), rnd(1.5, 6.5), z - rnd(0, 8), r, r, r, pick([0x2aa7f0, 0x5fd0ff, 0x6fdc5a, 0xb8f0ff])); }
+        return rnd(6, 11);
       }
       case "glassarch": put(-hw - 0.6, 0, z, 0.5, HALL_H + 1, 0.5, true); put(hw + 0.6, 0, z, 0.5, HALL_H + 1, 0.5, true); put(0, HALL_H + 1, z, HALL_W + 1.7, 0.35, 1.4, false); return rnd(12, 18);
-      /* vapor: marble colonnade, arches, pyramids (stepped) on the horizon */
+      /* vapor: marble colonnade, palm trees, pyramids (stepped) on the horizon */
       case "marble": put(-hw - 0.5, 0, z, 0.7, HALL_H + 1.5, 0.7, true); put(hw + 0.5, 0, z, 0.7, HALL_H + 1.5, 0.7, true); put(-hw - 0.5, HALL_H + 1.5, z, 1.1, 0.4, 1.1, false); put(hw + 0.5, HALL_H + 1.5, z, 1.1, 0.4, 1.1, false); return 7;
+      case "palms": {
+        const s = sd(), x = s * rnd(hw + 2.5, hw + 14), h = rnd(5, 8), lean = s * rnd(0.05, 0.2);
+        P("cyl", x + Math.sin(lean) * h / 2, h / 2, z, 0.2, h, 0.2, 0x3a1a4a, 0, 0, -lean);
+        const tx = x + Math.sin(lean) * h;
+        for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; P("cone", tx + Math.cos(a) * 1.1, h - 0.3, z + Math.sin(a) * 1.1, 0.35, 2.6, 0.12, 0x1fae9a, Math.sin(a) * 1.25, -a, -Math.cos(a) * 1.25); }
+        return rnd(7, 12);
+      }
       case "pyramids": {
         const s = sd(), x = s * rnd(20, 40), zz = z - rnd(0, 20), b = rnd(10, 18);
         for (let i = 0; i < 5; i++) put(x, i * b * 0.16, zz, b * (1 - i * 0.19), b * 0.16, b * (1 - i * 0.19), false);
         return rnd(20, 30);
       }
-      /* backrooms: walls everywhere, openings at random */
+      /* backrooms: walls hugging the lane, side doorways into more of the same, EXIT signs */
       case "backwalls": {
-        if (Math.random() < 0.8) put(-hw - 0.4, 0, z, 0.3, HALL_H + 2, 6, true);
-        if (Math.random() < 0.8) put(hw + 0.4, 0, z, 0.3, HALL_H + 2, 6, true);
-        if (Math.random() < 0.3) put(sd() * rnd(hw + 3, hw + 10), 0, z, rnd(4, 9), HALL_H + 2, 0.3, false);
+        for (const s of [-1, 1]) {
+          if (Math.random() < 0.82) put(s * (hw + 0.25), 0, z, 0.3, HALL_H + 2, 6, true);
+          else { put(s * (hw + 3.2), 0, z, 0.3, HALL_H + 2, 6, false); put(s * (hw + 1.7), 0, z - 3, 3.2, HALL_H + 2, 0.3, false); put(s * (hw + 1.7), 0, z + 3, 3.2, HALL_H + 2, 0.3, false); }
+        }
+        if (Math.random() < 0.12) P("glow", sd() * (hw + 0.05), HALL_H - 0.4, z, 0.06, 0.32, 0.9, 0x2bff6a);
         return 6;
       }
       case "backmaze": {
-        for (let i = 0; i < 3; i++) { const s = sd(); put(s * rnd(hw + 1, hw + 14), 0, z - rnd(0, 8), Math.random() < 0.5 ? 0.3 : rnd(3, 8), HALL_H + 2, Math.random() < 0.5 ? 0.3 : rnd(3, 8), false); }
-        return rnd(6, 10);
+        for (const s of [-1, 1]) { put(s * (hw + 0.25), 0, z, 0.3, HALL_H + 2, 2.5, true); put(s * (hw + 0.25), 0, z - 5, 0.3, HALL_H + 2, 2.5, true); put(s * rnd(hw + 2, hw + 6), 0, z - 2.5, rnd(2, 5), HALL_H + 2, 0.3, false); }
+        return 7.5;
       }
       default: {   // cyber "open": distant monoliths
         const side = sd();
@@ -575,6 +675,33 @@ export class World {
         if (Math.random() < 0.4) put(-side * rnd(12, 30), 0, z - rnd(0, 20), rnd(2, 6), rnd(6, 26), rnd(2, 6), false);
         return rnd(14, 24);
       }
+    }
+  }
+  /** place a prop; x is relative to the hall centre at z */
+  prop(kind, x, y, z, sx, sy, sz, color, rx = 0, ry = 0, rz = 0) {
+    const K = this.propKinds[kind]; if (!K) return;
+    const i = K.slots.findIndex(s => s.z === 1e9); if (i < 0) return;
+    K.slots[i].z = z;
+    this._q.setFromEuler(this._e.set(rx, ry + Math.atan2(-this.path.dx(z), 1), rz));
+    this._m.compose(this._p.set(x + this.path.x(z), y, z), this._q, this._s.set(sx, sy, sz));
+    K.mesh.setMatrixAt(i, this._m); K.mesh.setColorAt(i, this._c.set(color)); K.dirty = true;
+  }
+  /** extra motifs sprinkled on top of the room, per theme */
+  decor(theme, z, step, hw, sd) {
+    const P = (...a) => this.prop(...a);
+    if (theme === "aero") {
+      if (Math.random() < 0.3) { const r = rnd(18, 40), s = sd(); P("sphere", s * rnd(r * 0.6 + 14, r * 0.6 + 50), -r * 0.62, z - rnd(0, 30), r * 1.7, r, r * 1.3, pick([0x6fce4f, 0x58bf45, 0x8fdc5f])); }
+      if (Math.random() < 0.08) { const s = sd(), x = s * rnd(26, 50), h = rnd(14, 20), zz = z - rnd(0, 20);
+        P("cyl", x, h / 2, zz, 0.25, h, 0.25, 0xf4f8ff); P("sphere", x, h, zz + 0.3, 0.5, 0.5, 0.7, 0xf4f8ff);
+        for (let i = 0; i < 3; i++) { const a = i * 2.094 + Math.random(); P("box", x + Math.sin(a) * 0.1, h, zz + 0.6, 0.35, 5.2, 0.08, 0xf4f8ff, 0, 0, -a); } }
+    } else if (theme === "dream") {
+      if (Math.random() < 0.18) P(Math.random() < 0.5 ? "torus" : "sphere", sd() * rnd(hw + 4, 24), rnd(6, 16), z - rnd(0, 10), rnd(1, 2.6), rnd(1, 2.6), rnd(1, 2.6), pick([0xffb3d9, 0xb3d9ff, 0xfff0b3, 0xc8b3ff]), rnd(0, 3), rnd(0, 3), 0);
+    } else if (theme === "pool") {
+      if (Math.random() < 0.22) P("torus", sd() * rnd(hw - 1.2, hw - 0.5), 0.1, z - rnd(0, step), 0.5, 0.5, 0.5, Math.random() < 0.5 ? 0xff4a4a : 0xffffff, Math.PI / 2, 0, 0);
+    } else if (theme === "vapor") {
+      if (this.room !== "palms" && Math.random() < 0.12) { const s = sd(), x = s * rnd(hw + 4, hw + 16), h = rnd(5, 8);
+        P("cyl", x, h / 2, z, 0.2, h, 0.2, 0x3a1a4a);
+        for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; P("cone", x + Math.cos(a) * 1.1, h - 0.3, z + Math.sin(a) * 1.1, 0.35, 2.6, 0.12, 0x1fae9a, Math.sin(a) * 1.25, -a, -Math.cos(a) * 1.25); } }
     }
   }
   mark(a) {
@@ -597,7 +724,7 @@ export class World {
     for (const key of Object.keys(this.sky)) this.sky[key] += (this.skyT[key] - this.sky[key]) * k;
     this.applyPal();
     // bright themes see further
-    const far = this.fogTarget * (1 + this.bright * 0.35);
+    const far = this.fogTarget * (1 + this.bright * 0.35) * (1 - this.w[5] * 0.5);
     this.scene.fog.far += (far - this.scene.fog.far) * Math.min(1, dt * 0.8);
     this.scene.fog.near = Math.min(FOG_NEAR, this.scene.fog.far * 0.3);
     this.archMat.uniforms.uTime.value = this.t;
@@ -605,6 +732,11 @@ export class World {
     if (this.pulseT < 1) { this.pulseT = Math.min(1, this.pulseT + dt * 0.5); this.gridMat.uniforms.uPulseZ.value = this.pulseZ; this.gridMat.uniforms.uPulseT.value = this.pulseT; }
 
     this.floor.position.z = camZ - 200; this.ceil.position.z = camZ - 200;
+    // ceiling: cyber / pool / backrooms only; backrooms hangs it low
+    const w = this.w, cv = w[0] + w[2] + w[5];
+    this.ceil.visible = cv > 0.35;
+    if (cv > 0.01) this.ceil.position.y = (w[0] * (HALL_H + 2) + w[2] * (HALL_H + 2.5) + w[5] * (HALL_H + 0.7)) / cv;
+    this.dome.visible = w[1] + w[3] + w[4] > 0.02;
     this.dome.position.set(camPos ? camPos.x : 0, 0, camZ);
     this.fill.position.set(0, HALL_H - 1, camZ - 6);
     this.key.position.set(3, 8, camZ + 4); this.key.target.position.set(0, 0, camZ - 20);
@@ -622,6 +754,10 @@ export class World {
     }
     this.arch.instanceMatrix.needsUpdate = true;
 
+    for (const K of Object.values(this.propKinds)) {
+      for (let i = 0; i < K.slots.length; i++) { const sl = K.slots[i]; if (sl.z !== 1e9 && sl.z > camZ + BEHIND + 30) { sl.z = 1e9; K.mesh.setMatrixAt(i, this._hidden); K.dirty = true; } }
+      if (K.dirty) { K.mesh.instanceMatrix.needsUpdate = true; if (K.mesh.instanceColor) K.mesh.instanceColor.needsUpdate = true; K.dirty = false; }
+    }
     // clouds (dream / aero) and bubbles (aero, a few in pool)
     const cloudK = this.w[1] + this.w[3] * 0.9, bubbleK = this.w[3] + this.w[2] * 0.35;
     const cx = this.path.x(camZ);
@@ -630,7 +766,8 @@ export class World {
       if (want < 0.02) { if (s.m.visible) s.m.visible = false; s.z = 1e9; continue; }
       if (s.z === 1e9 || s.z > camZ + 6) {   // (re)seed ahead
         if (s.bubble) { const sdx = Math.random() < 0.5 ? -1 : 1; s.x = cx + sdx * rnd(1.8, 8); s.y = rnd(0.3, 5); s.z = camZ - rnd(10, 90); s.s = rnd(0.35, 1.1); s.vy = rnd(0.3, 0.8); }
-        else { const sdx = Math.random() < 0.5 ? -1 : 1; s.x = cx + sdx * rnd(10, 60); s.y = rnd(6, 26); s.z = camZ - rnd(40, 220); s.s = rnd(10, 26); s.vy = 0; }
+        else if (this.w[1] > 0.5 && Math.random() < 0.5) { const sdx = Math.random() < 0.5 ? -1 : 1; s.x = cx + sdx * rnd(HALL_W / 2 + 2, 16); s.y = rnd(0.2, 3); s.z = camZ - rnd(20, 120); s.s = rnd(3, 6); s.vy = 0; }
+        else { const sdx = Math.random() < 0.5 ? -1 : 1; s.x = cx + sdx * rnd(14, 60); s.y = rnd(8, 26); s.z = camZ - rnd(60, 220); s.s = rnd(8, 16); s.vy = 0; }
       }
       if (s.bubble) { s.y += s.vy * dt; s.x += Math.sin(this.t * 1.3 + s.ph) * 0.3 * dt; if (s.y > HALL_H + 2) s.y = 0.2; }
       s.m.position.set(s.x, s.y, s.z); s.m.scale.set(s.s * (s.bubble ? 1 : 2), s.s, 1);
@@ -666,6 +803,7 @@ export class World {
     for (const a of this.archData) a.z = 1e9;
     for (const G of this.gates) { G.z = 1e9; G.g.visible = false; }
     for (const s of this.sprites) { s.z = 1e9; s.m.visible = false; }
+    for (const K of Object.values(this.propKinds)) { K.slots.forEach((sl, i) => { sl.z = 1e9; K.mesh.setMatrixAt(i, this._hidden); }); K.dirty = true; }
     this.nextArchZ = camZ - 6; this.room = null; this.gateTheme = null;
     this.setZoneMark(null);
     this.stageIdx = 0; this.target = this.makePal(STAGES[0]); this.pal = this.makePal(STAGES[0]);

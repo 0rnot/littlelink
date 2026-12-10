@@ -1,13 +1,13 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=26";
-import { Post } from "./post.js?v=26";
-import { World, HALL_H } from "./world.js?v=26";
-import { Glass } from "./glass.js?v=26";
+import { STAGES } from "./palette.js?v=27";
+import { Post } from "./post.js?v=27";
+import { World, HALL_H } from "./world.js?v=27";
+import { Glass } from "./glass.js?v=27";
 import { ShardClouds } from "./shatter.js";
 import { Balls, BALL_R } from "./balls.js";
-import { FX } from "./fx.js?v=26";
-import { Audio } from "./audio.js?v=26";
+import { FX } from "./fx.js?v=27";
+import { Audio } from "./audio.js?v=27";
 import { Input } from "./input.js";
 import { Path } from "./path.js";
 
@@ -21,6 +21,7 @@ const MILESTONES = [
   [100, "INSANE", 8, "#ff2bd6"], [150, "GODLIKE", 10, "#c04bff"], [200, "UNSTOPPABLE", 12, "#ffffff"],
 ];
 const ZONE_WARN = 75;
+const THEME_NAME = { cyber: "CYBERSPACE", aero: "FRUTIGER AERO", dream: "DREAMCORE", pool: "POOLROOMS", vapor: "VAPORWAVE", back: "BACKROOMS" };
 const COMBO_WINDOW = 2.6;        // seconds without a break before the combo drops
 const OD_TIME = 7;               // overdrive length
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -103,7 +104,7 @@ export class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.9;
     this.maxPR = Math.min(window.devicePixelRatio || 1, isTouch ? 1.4 : 1.75);
-    this.pr = this.maxPR;
+    this.pr = this.maxPR; this.minPR = isTouch ? 0.65 : 1; this.slowN = 0;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.08, 400);
@@ -150,7 +151,7 @@ export class Game {
       this.audio.resume();
       if (b.dataset.act === "start") this.start(); else if (b.dataset.act === "resume") this.togglePause();
     });
-    document.addEventListener("mutechange", () => { this.renderMute(); this.audio.padMute(); this.audio.musicMute(); });
+    document.addEventListener("mutechange", () => { this.renderMute(); this.audio.padMute(); this.audio.musicMute(); this.audio.humMute(); });
     this.renderMute();
     this.showTitle();
     this.skip = 0; this.noPost = /[?&]nopost/.test(location.search); this.autoThrow = /[?&]auto=throw/.test(location.search); this.autoAim = /[?&]auto=aim/.test(location.search); this.autoT = 0; this.god = /[?&]god/.test(location.search); this.autoPick = /[?&]autopick/.test(location.search);
@@ -171,11 +172,11 @@ export class Game {
     if (on) {
       this.input.enabled = true; this.last = performance.now(); this.resize();
       if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
-      if (this.state === "play") { this.audio.padOn(STAGES[this.stageIdx % STAGES.length].chord); this.audio.musicOn(124); }
+      if (this.state === "play") { this.audio.padOn(STAGES[this.stageIdx % STAGES.length].chord); this.audio.musicOn(124); this.audio.hum(this.stage.dataset.theme === "back"); }
     } else {
       this.input.enabled = false;
       if (this.state === "play") this.togglePause(true);
-      this.audio.padOff(); this.audio.musicOff();
+      this.audio.padOff(); this.audio.musicOff(); this.audio.hum(false);
       if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
     }
   }
@@ -232,7 +233,7 @@ export class Game {
     this.stats.runs += 1; this.saveStats();
     this.audio.resume(); this.audio.start(); this.audio.padOn(STAGES[0].chord);
     this.audio.setMusic(0, STAGES[0].chord); this.audio.musicOn(124);
-    { const S0 = STAGES[this.stageIdx % STAGES.length]; this.banner(`STAGE ${pad2(this.stageIdx + 1)} // ${S0.jp} ${S0.id}`); this.el.wave.textContent = `STAGE ${pad2(this.stageIdx + 1)} // ${S0.jp}`; }
+    { const S0 = STAGES[this.stageIdx % STAGES.length]; this.banner(`STAGE ${pad2(this.stageIdx + 1)} // ${S0.jp} — ${THEME_NAME[S0.theme] || S0.id}`); this.el.wave.textContent = `STAGE ${pad2(this.stageIdx + 1)} // ${S0.jp}`; }
     this.renderHUD();
   }
   die() {
@@ -240,7 +241,7 @@ export class Game {
     this.stage.classList.remove("playing");
     this.post.hit(1, true); this.shake = reduced ? 0.2 : 1;
     this.crack(3);
-    this.audio.padOff(); this.audio.musicOff(); this.audio.dead();
+    this.audio.padOff(); this.audio.musicOff(); this.audio.hum(false); this.audio.dead();
     this.stage.classList.remove("od", "ending"); this.odT = 0; this.post.odTarget = 0; this.post.speedTarget = 0;
     this.endCombo(false);
     this.newBest = { score: this.score > this.stats.bestScore, dist: Math.round(this.dist) > this.stats.best, combo: this.maxCombo > this.stats.bestCombo };
@@ -255,7 +256,7 @@ export class Game {
   togglePause(force) {
     if (this.state === "play") {
       this.state = "pause";
-      this.audio.padOff(); this.audio.musicOff();
+      this.audio.padOff(); this.audio.musicOff(); this.audio.hum(false);
       this.el.overlay.hidden = false;
       this.el.overlay.innerHTML = `<div class="cd-card"><p class="cd-k">// PAUSED</p><h2 class="cd-h">一時停止</h2>
         <p class="cd-sub">${fmt(this.dist)} m — STAGE ${pad2(this.stageIdx + 1)} — 玉 ${this.balls_}</p>
@@ -264,13 +265,13 @@ export class Game {
     } else if (this.state === "pause" && !force) {
       this.state = "play";
       this.el.overlay.hidden = true;
-      this.audio.padOn(STAGES[this.stageIdx % STAGES.length].chord); this.audio.musicOn(124);
+      this.audio.padOn(STAGES[this.stageIdx % STAGES.length].chord); this.audio.musicOn(124); this.audio.hum(this.stage.dataset.theme === "back");
       this.last = performance.now();
     }
   }
   toggleMute() {
     if (window.Casino) window.Casino.setMuted(!window.Casino.muted);
-    this.renderMute(); this.audio.padMute(); this.audio.musicMute();
+    this.renderMute(); this.audio.padMute(); this.audio.musicMute(); this.audio.humMute();
   }
   renderMute() { this.el.muteBtn.textContent = (window.Casino && window.Casino.muted) ? "MUTE" : "SND"; }
   saveStats() {
@@ -643,6 +644,7 @@ export class Game {
   applyTheme(S) {
     this.stage.style.setProperty("--cd-accent", "#" + new THREE.Color(S.primary).getHexString());
     this.stage.dataset.theme = S.theme || "cyber";
+    if (this.audio) this.audio.hum(S.theme === "back" && this.state === "play");
   }
   tallyGlass() {
     if (!this.perk.collector) return;
@@ -835,7 +837,7 @@ export class Game {
       this.applyTheme(S);
       this.audio.stage(); this.audio.padChord(S.chord); this.audio.setMusic(this.audio.level, S.chord);
       this.score += 2000 * (this.stageIdx);
-      this.banner(`STAGE ${pad2(this.stageIdx + 1)} // ${S.jp} ${S.id}`);
+      this.banner(`STAGE ${pad2(this.stageIdx + 1)} // ${S.jp} — ${THEME_NAME[S.theme] || S.id}`);
       this.post.hit(0.5);
       this.fx.ring(0, HALL_H / 2, this.camZ - 2, S.primary, 1, 14, 0.9, 2);
       if (this.stageIdx + 1 > this.stats.wave) { this.stats.wave = this.stageIdx + 1; this.saveStats(); }
@@ -853,7 +855,9 @@ export class Game {
     this.frameAcc += dt; this.frameN++;
     if (this.frameAcc > 2.5) {
       const avg = this.frameAcc / this.frameN;
-      if (avg > 1 / 34 && this.pr > 1) { this.pr = Math.max(1, this.pr - 0.25); this.resize(); }
+      // quality ladder: resolution first, then bloom; climbs back slowly when there is headroom
+      if (avg > 1 / 34 && this.pr > this.minPR) { this.pr = Math.max(this.minPR, this.pr - 0.2); this.resize(); }
+      else if (avg > 1 / 34 && this.post.bloom.enabled) { if (++this.slowN >= 2) { this.post.bloom.enabled = false; this.slowN = 0; } }
       else if (avg < 1 / 58 && this.pr < this.maxPR) { this.pr = Math.min(this.maxPR, this.pr + 0.1); this.resize(); }
       if (this.el.fps) this.el.fps.textContent = Math.round(1 / avg) + "fps";
       this.frameAcc = 0; this.frameN = 0;

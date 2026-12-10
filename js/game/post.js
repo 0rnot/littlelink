@@ -47,9 +47,7 @@ const CRTShader = {
       float g = texture2D(tDiffuse, uv).g;
       float b = texture2D(tDiffuse, uv - d * k * 2.0).b;
       vec3 col = vec3(r, g, b);
-      // subtle rolling scanline shimmer (CSS overlay does the heavy lines)
-      float sl = 0.94 + 0.06 * sin(uv.y * uRes.y * 1.5 + uTime * 6.0);
-      col *= sl;
+            // (scanline shimmer removed in v6.1: moiré on phone screens)
       // vignette
       float v = smoothstep(0.95, 0.35, length(d) * (1.0 + uVig));
       col *= mix(1.0 - uVig * 0.6, 1.0, v);
