@@ -659,6 +659,7 @@ body.game-on main, body.game-on footer { visibility: hidden; }
   position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto;
   background: radial-gradient(ellipse at center, rgba(5,5,5,.2), rgba(5,5,5,.78) 70%);
   padding: calc(var(--cd-hud-top) + 1rem) 1rem 1rem;
+  z-index: 5;   /* above the projected score pops, which freeze in place while a card is up */
 }
 .cd-overlay[hidden] { display: none; }
 .cd-card {
