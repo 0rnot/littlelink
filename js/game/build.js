@@ -20,7 +20,7 @@ const pct = (v) => Math.round(v * 100) + "%";
 /* ---- ACTIVE: 5 groups × 10, fired in slot order. fire() lives in game.js (needs the world). ---- */
 export const MODS = {
   /* 弾体 — the ball itself */
-  accel:  { g: "弾体", name: "加速",   icon: "»", v: [1.2, 1.3, 1.45, 1.65, 2.0],   d: (v) => `玉の速さ ×${v}` },
+  accel:  { g: "弾体", name: "加速",   icon: "»", v: [1.2, 1.3, 1.45, 1.65, 2.0], max: 2.8,  d: (v) => `玉の速さ ×${v}` },
   big:    { g: "弾体", name: "大玉",   icon: "●", v: [1.3, 1.55, 1.8, 2.2, 3.0],    d: (v) => `玉の大きさ ×${v}` },
   shrink: { g: "弾体", name: "縮小",   icon: "·", v: [1.15, 1.25, 1.35, 1.5, 1.7],  d: (v) => `玉が小さくなり、速さ ×${v}・得点 ×${v}` },
   home:   { g: "弾体", name: "追尾",   icon: "◎", v: [3, 5, 8, 12, 20],             d: (v) => `以後、前方の弱点へ曲がる（強さ ${v}）` },
@@ -68,7 +68,7 @@ export const MODS = {
   loop:   { g: "特殊", name: "輪廻",   icon: "∞", v: [1, 1, 2, 2, 3],               d: (v) => `ここまで来たら先頭のパネルに戻る（${v} 回）` },
   clone:  { g: "特殊", name: "残像",   icon: "⧉", v: [1, 1, 2, 2, 3],               d: (v) => `手元から同じ狙いでもう ${v} 発（玉は減らない。この次のパネルから始まる）` },
   rush:   { g: "特殊", name: "即時",   icon: "⇶", v: [1, 1, 2, 2, 3],               d: (v) => `この後の ${v} 枚を間を置かずに発動` },
-  tempo:  { g: "特殊", name: "加速詠唱", icon: "⏩", v: [0.8, 0.65, 0.5, 0.35, 0.2], d: (v) => `この玉のパネル間隔 ×${v}` },
+  tempo:  { g: "特殊", name: "加速詠唱", icon: "⏩", v: [0.8, 0.65, 0.5, 0.35, 0.2], min: 0.12, d: (v) => `この玉のパネル間隔 ×${v}` },
   stopw:  { g: "特殊", name: "時止め", icon: "⏱", v: [0.3, 0.5, 0.8, 1.1, 1.6],    d: (v) => `周り 20 m の動く板が ${v} 秒止まる` },
   bullet: { g: "特殊", name: "鈍化",   icon: "⌛", v: [0.85, 0.75, 0.65, 0.55, 0.45], d: (v) => `0.5 秒間、時間 ×${v}` },
   life:   { g: "特殊", name: "持続",   icon: "⧖", v: [0.5, 1, 1.5, 2, 3],           d: (v) => `玉の寿命 +${v} 秒` },
@@ -84,16 +84,16 @@ export const TRAITS = {
   critwave:  { g: "急所", name: "衝撃波",     icon: "◎", v: [1.15, 1.35, 1.6, 2.0, 2.6],    d: (v) => `CRITICAL の周囲割れ ×${v} の広さ` },
   armor:     { g: "急所", name: "砕甲",       icon: "⛨", v: [6, 5, 4, 3, 2],                d: (v) => `要塞板は弱点以外でも ${v} 発で割れる` },
   critslow:  { g: "急所", name: "集中",       icon: "◐", v: [1.3, 1.6, 2.0, 2.5, 3.2],      d: (v) => `CRITICAL のスロー ×${v} の長さ` },
-  critchain: { g: "急所", name: "狙撃手",     icon: "⌖", v: [5, 4, 4, 3, 2],                d: (v) => `連続 CRITICAL の褒美（玉 +5）が ${v} 回ごと` },
+  critchain: { g: "急所", name: "狙撃手",     icon: "⌖", v: [5, 4, 4, 3, 2], min: 2,              d: (v) => `連続 CRITICAL の褒美（玉 +5）が ${v} 回ごと` },
   critscore: { g: "急所", name: "急所の名誉", icon: "★", v: [1.5, 2, 2.5, 3, 5],            d: (v) => `CRITICAL の得点 ×${v}` },
   lockpick:  { g: "急所", name: "解錠",       icon: "⚿", v: [1.15, 1.3, 1.45, 1.6, 1.9],    d: (v) => `錠前の鍵が ×${v} の大きさ` },
-  focus:     { g: "急所", name: "見切り",     icon: "◑", v: [0.95, 0.9, 0.85, 0.8, 0.72],   d: (v) => `動く板の速さ ×${v}` },
+  focus:     { g: "急所", name: "見切り",     icon: "◑", v: [0.95, 0.9, 0.85, 0.8, 0.72], min: 0.6,  d: (v) => `動く板の速さ ×${v}` },
   /* 経済 */
   regen:     { g: "経済", name: "自己修復",   icon: "♻", v: [12, 10, 8, 7, 6],              d: (v) => `${v} 秒ごとに玉 +1` },
   thrift:    { g: "経済", name: "倹約",       icon: "¢", v: [0.05, 0.1, 0.15, 0.2, 0.28],   d: (v) => `${pct(v)} で投げても玉が減らない` },
   interest:  { g: "経済", name: "利子",       icon: "%", v: [1.05, 1.08, 1.12, 1.16, 1.22], d: (v) => `ステージクリアで玉 ×${v}（最大 +20）` },
   chipper:   { g: "経済", name: "両替",       icon: "⇄", v: [1, 2, 3, 4, 6],                d: (v) => `ステージクリアで CHIP +${v}` },
-  discount:  { g: "経済", name: "値切り",     icon: "✂", v: [0.08, 0.15, 0.22, 0.32, 0.5],  d: (v) => `ガチャが ${pct(v)} 安い` },
+  discount:  { g: "経済", name: "値切り",     icon: "✂", v: [0.08, 0.15, 0.22, 0.32, 0.5], max: 0.6, d: (v) => `ガチャが ${pct(v)} 安い` },
   luck:      { g: "経済", name: "幸運",       icon: "♣", v: [1.1, 1.25, 1.4, 1.65, 2.2],    d: (v) => `SR 以上が ×${v} 出やすい` },
   collector: { g: "経済", name: "収集家",     icon: "▦", v: [18, 15, 13, 11, 9],            d: (v) => `板を ${v} 枚割るごとに玉 +1` },
   crystal:   { g: "経済", name: "結晶精錬",   icon: "◇", v: [1, 1, 2, 3, 4],                d: (v) => `結晶で得る玉 +${v}` },
@@ -113,6 +113,25 @@ export const TRAITS = {
 };
 export const GROUPS = ["弾体", "分岐", "破壊", "重力", "特殊", "急所", "経済", "生存"];
 export const defOf = (it) => it.kind === "act" ? MODS[it.id] : TRAITS[it.id];
+/** value at rarity r; past UR (synergy boosts) it keeps the last step, clamped */
+export function valAt(T, r) {
+  const v = T.v; if (r <= TOP) return v[Math.max(0, r)];
+  const a = v[TOP], d = v[TOP] - v[TOP - 1];
+  let x = a + d * (r - TOP);
+  if (d >= 0) x = Math.min(x, T.max != null ? T.max : a * 1.6); else x = Math.max(x, T.min != null ? T.min : a * 0.6);
+  return v.every(n => Number.isInteger(n)) ? Math.round(x) : Math.round(x * 100) / 100;
+}
+/** synergy: equipped panels of one group. actives 2 → Lv1, 3 → Lv2; passives 3 → Lv1, 5 → Lv2.
+   A synergy reads that group's values Lv rarity steps higher. 3 different active groups = 混成 (+1 CHIP per stage). */
+export const SYN_NEED = { act: [2, 3], pas: [3, 5] };
+export function synergy(acts, pas) {
+  const cnt = (arr) => { const c = {}; for (const it of arr) { const g = defOf(it).g; c[g] = (c[g] || 0) + 1; } return c; };
+  const ca = cnt(acts), cp = cnt(pas), list = [], boost = {};
+  for (const [c, need, kind] of [[ca, SYN_NEED.act, "act"], [cp, SYN_NEED.pas, "pas"]])
+    for (const g in c) { const lv = c[g] >= need[1] ? 2 : c[g] >= need[0] ? 1 : 0; list.push({ g, kind, n: c[g], lv, need: lv >= 1 ? need[1] : need[0] }); if (lv) boost[g] = lv; }
+  list.sort((a, b) => b.lv - a.lv || b.n - a.n);
+  return { list, boost, mixed: acts.length >= 3 && Object.keys(ca).length === acts.length, ca, cp };
+}
 export const descOf = (kind, id, r) => { const T = kind === "act" ? MODS[id] : TRAITS[id]; return T.d(T.v[r], r); };
 /** 条件 = holds the chain until met; 以後 = lasts for the rest of the flight; 即時 = happens once, now */
 export const typeOf = (it) => it.kind !== "act" ? "パッシブ" : MODS[it.id].c ? "条件" : /^以後/.test(MODS[it.id].d(MODS[it.id].v[0], 0)) ? "以後" : "即時";

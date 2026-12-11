@@ -9,7 +9,7 @@ import { Balls, BALL_R } from "./balls.js?v=31";
 import { FX } from "./fx.js?v=31";
 import { Audio } from "./audio.js?v=31";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, playGacha } from "./build.js?v=31";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, playGacha } from "./build.js?v=31";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
@@ -283,7 +283,9 @@ export class Game {
     </div>`;
   }
   /* ---------- v8/v9 build: inventory, 3 ordered actives, 5 passive slots, merge, gacha ---------- */
-  pv(id) { const r = this.pas[id]; return r == null ? 0 : TRAITS[id].v[r]; }
+  pv(id) { const r = this.pas[id]; return r == null ? 0 : valAt(TRAITS[id], r); }
+  /** an item's value with its synergy boost */
+  val(it) { return valAt(MODS[it.id] || TRAITS[it.id], it.r + (it.b || 0)); }
   rk(id) { const r = this.pas[id]; return r == null ? -1 : r; }
   item(uid) { return this.inv.find(x => x.uid === uid) || null; }
   slotMods() { const out = []; for (const u of this.slots) { const it = u && this.item(u); if (it) out.push(it); } return out; }
@@ -317,7 +319,14 @@ export class Game {
   /** only the equipped passives count. Also caches the actives' flight profile for aiming. */
   recalc() {
     this.pas = {};
-    for (const u of this.pslots) { const it = u && this.item(u); if (it && (this.pas[it.id] == null || it.r > this.pas[it.id])) this.pas[it.id] = it.r; }
+    const eqA = this.slotMods(), eqP = this.pslots.map(u => u && this.item(u)).filter(Boolean);
+    const prev = this.syn, syn = this.syn = synergy(eqA, eqP);
+    for (const it of this.inv) it.b = 0;
+    for (const it of eqA.concat(eqP)) it.b = syn.boost[(MODS[it.id] || TRAITS[it.id]).g] || 0;
+    for (const it of eqP) { const r = it.r + it.b; if (this.pas[it.id] == null || r > this.pas[it.id]) this.pas[it.id] = r; }
+    // a synergy that just formed (or levelled up) gets announced
+    if (prev) for (const x of syn.list) { const o = prev.list.find(y => y.g === x.g && y.kind === x.kind); if (x.lv > 0 && (!o || o.lv < x.lv)) { this.synNew = x; this.audio.gachaUp(2 + x.lv); } }
+    if (prev && syn.mixed && !prev.mixed) this.synNew = { g: "混成", lv: 1, mixed: true };
     this.glass.lockScale = this.pv("lockpick") || 1;
     this.glass.goldGap = 140 / (1 + 0.25 * (this.rk("goldrush") + 1));
     const mods = this.slotMods();
@@ -325,14 +334,14 @@ export class Game {
     // flight profile: speed and gravity changes along the timeline, so a tap still lands where you tapped.
     // conditional panels stop the prediction (we cannot know when they will be met)
     const P = []; let t = 0, dt = PANEL_DT * (this.pv("quick") || 1), last = null, rush = 0;
-    const eff = (m) => { const v = MODS[m.id].v[m.r];
+    const eff = (m) => { const v = this.val(m);
       if (m.id === "accel" || m.id === "shrink") P.push({ t, k: v }); else if (m.id === "lowg" || m.id === "dive") P.push({ t, gm: v }); else if (m.id === "antig") P.push({ t, gm: -v }); else if (m.id === "hover") P.push({ t, hover: v });
       else if (m.id === "tempo") dt *= v; else if (m.id === "rush") rush += v; };
     for (const m of mods) {
       if (m.id === "loop") break;
-      if (m.id === "echo") { if (last) for (let k = 0; k < MODS.echo.v[m.r]; k++) eff(last); }
+      if (m.id === "echo") { if (last) for (let k = 0; k < this.val(m); k++) eff(last); }
       else { eff(m); last = m; }
-      if (m.id === "hover") { t += MODS.hover.v[m.r]; continue; }
+      if (m.id === "hover") { t += this.val(m); continue; }
       if (MODS[m.id].c) break;
       if (m.id === "rush") continue;
       if (rush > 0) rush--; else t += dt;
@@ -350,6 +359,7 @@ export class Game {
     const el = this.el.perks; if (!el) return;
     const mods = this.slots.map(u => u && this.item(u));
     el.innerHTML = mods.map((m, i) => m ? `<i class="bh r${m.r}${MODS[m.id].c ? " c" : ""}" data-i="${i}" title="${MODS[m.id].name}">${MODS[m.id].icon}</i>` : `<i class="bh e" data-i="${i}">·</i>`).join("<b>›</b>")
+      + (this.syn ? this.syn.list.filter(x => x.lv).map(x => `<i class="bh syn l${x.lv}">${x.g}${x.lv === 2 ? "Ⅱ" : "Ⅰ"}</i>`).join("") : "")
       + (this.pv("shield") ? `<i class="bh sh${this.charges.shield > 0 ? " on" : ""}" title="シールド">⛉</i>` : "") + `<i class="bh chip">◆${this.chips}</i>`;
     this.hudIcons = el.querySelectorAll("i.bh[data-i]"); this.hudSi = -2;
   }
@@ -369,7 +379,7 @@ export class Game {
     if (!it) return `<button class="pt e ${cls || ""}" type="button" ${attr}>${badgeHTML(null)}<span class="pt-n">空き</span></button>`;
     const T = MODS[it.id] || TRAITS[it.id];
     const sel = this.sel && this.sel.uid === it.uid ? " sel" : "";
-    return `<button class="pt ${it.kind} r${it.r}${sel} ${cls || ""}" type="button" ${attr}>${badgeHTML(it)}<span class="pt-n">${T.name}</span>${it.kind === "act" && MODS[it.id].c ? `<span class="pt-c">条件</span>` : ""}${this.mergeable(it) ? `<span class="pt-m">合成</span>` : ""}</button>`;
+    return `<button class="pt ${it.kind} r${it.r}${sel} ${cls || ""}" type="button" ${attr}>${badgeHTML(it)}${it.b ? `<span class="pt-b">+${it.b}</span>` : ""}<span class="pt-n">${T.name}</span>${it.kind === "act" && MODS[it.id].c ? `<span class="pt-c">条件</span>` : ""}${this.mergeable(it) ? `<span class="pt-m">合成</span>` : ""}</button>`;
   }
   buildHTML() {
     const s = this.sel, sk = s ? s.kind : null;
@@ -387,11 +397,18 @@ export class Game {
     const nA = this.inv.filter(x => x.kind === "act" && !this.equipped(x.uid)).length, nP = this.inv.filter(x => x.kind === "pas" && !this.equipped(x.uid)).length;
     const invTgt = s && s.slot != null && s.kind === tab ? " tgt" : "";
     return `<div class="bd">
-      <div class="bd-sec act"><p class="bd-h"><b>アクティブ</b><span>左から順に発動 ・ <em>条件</em> は満たすまで次を待つ</span></p><div class="bd-slots act">${row("act")}</div></div>
-      <div class="bd-sec pas"><p class="bd-h"><b>パッシブ</b><span>装着した 5 枚だけが効く</span></p><div class="bd-slots pas">${row("pas")}</div></div>
+      <div class="bd-sec act"><p class="bd-h"><b>アクティブ</b><span>左から順に発動 ・ <em>条件</em> は満たすまで次を待つ</span></p><div class="bd-slots act">${row("act")}</div>${this.synHTML("act")}</div>
+      <div class="bd-sec pas"><p class="bd-h"><b>パッシブ</b><span>装着した 5 枚だけが効く</span></p><div class="bd-slots pas">${row("pas")}</div>${this.synHTML("pas")}</div>
       <div class="bd-tabs"><button type="button" data-tab="act" class="${tab === "act" ? "on" : ""}">アクティブ所持 <b>${nA}</b></button><button type="button" data-tab="pas" class="${tab === "pas" ? "on" : ""}">パッシブ所持 <b>${nP}</b></button></div>
       <div class="bd-inv${invTgt}">${bench.length ? bench.map(it => this.tileHTML(it, `data-uid="${it.uid}"`)).join("") : `<p class="bd-none">${tab === "act" ? "装着していないアクティブはありません" : "装着していないパッシブはありません"}</p>`}</div>
     </div>`;
+  }
+  /** synergy strip under a slot row: formed ones lit, the rest show how many more of that group are needed */
+  synHTML(kind) {
+    const S = this.syn; if (!S) return "";
+    const items = S.list.filter(x => x.kind === kind).map(x => `<span class="sy l${x.lv}">${x.lv ? `<b>${x.g}共鳴 Lv${x.lv}</b>` : x.g}<small>${x.n}/${x.need}${x.lv === 2 ? " MAX" : ""}</small></span>`);
+    if (kind === "act" && S.mixed) items.unshift(`<span class="sy l1 mx"><b>混成</b><small>クリアで CHIP+1</small></span>`);
+    return `<div class="syn">${items.join("") || `<span class="sy-h">${kind === "act" ? "同じ系統を 2 枚で共鳴 Lv1、3 枚で Lv2 ・ 全部別なら 混成" : "同じ系統を 3 枚で共鳴 Lv1、5 枚で Lv2"}</span>`}</div>`;
   }
   /** footer: the picked panel in big text + what you can do with it */
   detailHTML() {
@@ -406,7 +423,8 @@ export class Game {
     if (this.mergeable(it)) btns.push(`<button type="button" class="dt-b mg" data-do="merge">合成 → ${RAR[it.r + 1]}</button>`);
     return `<div class="dt r${it.r}">${badgeHTML(it, "big")}<div class="dt-t">
       <p class="dt-n"><b>${T.name}</b><span class="dt-r">${RAR[it.r]}</span><span class="dt-g">${T.g} · ${ty}</span></p>
-      <p class="dt-d">${T.d(T.v[it.r], it.r)}</p>
+      <p class="dt-d">${T.d(this.val(it), it.r)}</p>
+      ${it.b ? `<p class="dt-s">${T.g}共鳴で値が ${it.b} 段上がっています</p>` : ""}
       ${ty === "条件" ? `<p class="dt-c">条件を満たすまで、右のパネルは発動しません</p>` : ""}
       <p class="dt-v">${vals.map((v, i) => `<span class="${i === it.r ? "on" : ""}">${RAR[i]} ${v}</span>`).join("")}</p>
       ${!on && s.uid != null ? `<p class="dt-c">光っている枠をタップでも装着できます</p>` : ""}
@@ -463,7 +481,9 @@ export class Game {
   /** the sheet shared by supply and pause: header, scrolling body, fixed footer (details + the main button) */
   sheetHTML(kind, head, body, btn) {
     const fresh = this.sheetFresh ? " fresh" : ""; this.sheetFresh = false;
-    return `<div class="cd-sheet ${kind}${fresh}"><div class="sh-hd">${head}</div><div class="sh-body">${body}</div><div class="sh-ft">${this.detailHTML()}${btn}</div></div>`;
+    const sn = this.synNew; this.synNew = null;
+    const pop = sn ? `<div class="sy-pop${sn.lv === 2 ? " l2" : ""}"><b>${sn.mixed ? "混成" : sn.g + "共鳴 Lv" + sn.lv}</b><small>${sn.mixed ? "3 系統バラバラ ・ ステージクリアで CHIP +1" : `${sn.g}パネルの値が ${sn.lv} 段上がる`}</small></div>` : "";
+    return `<div class="cd-sheet ${kind}${fresh}">${pop}<div class="sh-hd">${head}</div><div class="sh-body">${body}</div><div class="sh-ft">${this.detailHTML()}${btn}</div></div>`;
   }
   renderPause() {
     this.el.overlay.innerHTML = this.sheetHTML("pause",
@@ -573,6 +593,7 @@ export class Game {
     if (this.state !== "pick" || !this.pickChoices) return;
     const p = this.pickChoices[i]; if (!p) return;
     this.addItem(p);
+    if (this.synNew) { const x = this.synNew; this.synNew = null; setTimeout(() => this.praise(x.mixed ? "混成" : `${x.g}共鳴 Lv${x.lv}`, x.mixed ? "ステージクリアで CHIP +1" : `${x.g}パネルの値が ${x.lv} 段上がる`, "#ffc63a", 2), 900); }
     this.pickChoices = null;
     this.state = "play";
     this.el.overlay.hidden = true;
@@ -1167,7 +1188,7 @@ export class Game {
     }
   }
   firePanel(b, m) {
-    const v = MODS[m.id].v[m.r];
+    const v = this.val(m);
     if (m.id !== "echo" && m.id !== "loop") b.last = m;
     const lin = (n, ax, ay) => (i) => { const k = i - (n - 1) / 2; return [k * ax, k * ay]; };
     const rnd = (ax, ay) => () => [(Math.random() - 0.5) * 2 * ax, (Math.random() - 0.5) * 2 * ay];
@@ -1360,7 +1381,7 @@ export class Game {
       this.fx.ring(0, HALL_H / 2, this.camZ - 2, S.primary, 1, 14, 0.9, 2);
       if (this.stageIdx + 1 > this.stats.wave) { this.stats.wave = this.stageIdx + 1; this.saveStats(); }
       if (this.pv("interest")) this.balls_ += Math.min(20, Math.round(this.balls_ * (this.pv("interest") - 1)));
-      this.chips += 4 + this.pv("chipper");
+      this.chips += 4 + this.pv("chipper") + (this.syn && this.syn.mixed ? 1 : 0);
       this.supplyAt = this.time + 1.1;   // the stage banner first, then the supply screen
     }
     this.glass.populate(this.camZ, this.stageIdx, CAM_Y, 200);
