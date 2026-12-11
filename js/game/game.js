@@ -1,15 +1,15 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=35";
-import { Post } from "./post.js?v=35";
-import { World, HALL_H } from "./world.js?v=35";
-import { Glass } from "./glass.js?v=35";
-import { ShardClouds } from "./shatter.js?v=35";
-import { Balls, BALL_R } from "./balls.js?v=35";
-import { FX } from "./fx.js?v=35";
-import { Audio } from "./audio.js?v=35";
+import { STAGES } from "./palette.js?v=36";
+import { Post } from "./post.js?v=36";
+import { World, HALL_H } from "./world.js?v=36";
+import { Glass } from "./glass.js?v=36";
+import { ShardClouds } from "./shatter.js?v=36";
+import { Balls, BALL_R } from "./balls.js?v=36";
+import { FX } from "./fx.js?v=36";
+import { Audio } from "./audio.js?v=36";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=35";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=36";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
@@ -112,7 +112,7 @@ export class Game {
     this.state = "title";
     this.active = false; this.raf = 0; this.last = 0; this.t = 0;
     this.frameAcc = 0; this.frameN = 0; this.shake = 0;
-    this._solids = []; this._v = new THREE.Vector3(); this._d = new THREE.Vector3(); this._o = new THREE.Vector3();
+    this._solids = []; this._v = new THREE.Vector3(); this._d = new THREE.Vector3(); this._o = new THREE.Vector3(); this._fanD = new THREE.Vector3(); this._fanB = new THREE.Vector3();
     this._camV = new THREE.Vector3(); this._fwd = new THREE.Vector3(0, 0, -1); this._look = new THREE.Vector3();
     this.resetRun();
 
