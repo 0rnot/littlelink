@@ -1,15 +1,15 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=33";
-import { Post } from "./post.js?v=33";
-import { World, HALL_H } from "./world.js?v=33";
-import { Glass } from "./glass.js?v=33";
-import { ShardClouds } from "./shatter.js?v=33";
-import { Balls, BALL_R } from "./balls.js?v=33";
-import { FX } from "./fx.js?v=33";
-import { Audio } from "./audio.js?v=33";
+import { STAGES } from "./palette.js?v=34";
+import { Post } from "./post.js?v=34";
+import { World, HALL_H } from "./world.js?v=34";
+import { Glass } from "./glass.js?v=34";
+import { ShardClouds } from "./shatter.js?v=34";
+import { Balls, BALL_R } from "./balls.js?v=34";
+import { FX } from "./fx.js?v=34";
+import { Audio } from "./audio.js?v=34";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, playGacha } from "./build.js?v=33";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=34";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
@@ -39,6 +39,19 @@ const NEW_MECH = {
   6: ["連続要塞", "要塞と錠前が続けて来る"],
 };
 const START_CHIPS = 6;
+/* v10 meta: SHARD carried across runs, spent in ARCHIVE on starts, relics and ascension */
+const META_KEY = "srun-meta-v1";
+const STARTS = {
+  std:    { name: "標準",   cost: 0,  d: "玉 25 ・ CHIP 6。何も持たずに出る" },
+  branch: { name: "分岐型", cost: 40, d: "分裂 R を持って出る。玉 20", balls: 20, give: [["act", "split", 1]] },
+  sniper: { name: "狙撃型", cost: 40, d: "照準 SR と 急所の報酬 N を持って出る。玉 18", balls: 18, give: [["act", "crit", 2], ["pas", "critballs", 0]] },
+  rich:   { name: "富豪",   cost: 60, d: "CHIP 15 で出る。玉 15", balls: 15, chips: 15 },
+};
+const ASC = ["", "被弾 +2", "ショップ +1", "ボスの制限時間 −4 秒", "初期の玉 −5", "PERFECT で CHIP が入らない"];
+function loadMeta() {
+  const base = { shard: 0, total: 0, starts: ["std"], relics: [], asc: 0, ascSel: 0, start: "std", hist: [] };
+  try { return Object.assign(base, JSON.parse(localStorage.getItem(META_KEY) || "{}")); } catch (e) { return base; }
+}
 
 function loadStats() {
   const base = { best: 0, runs: 0, kills: 0, wave: 0, bestScore: 0, bestCombo: 0 };
@@ -63,7 +76,7 @@ export class Game {
       comboBar: $("#cd-combo-bar"), praise: $("#cd-praise"), od: $("#cd-od"), odBar: $("#cd-od-bar"),
       zone: $("#cd-zone"),
     };
-    this.stats = loadStats();
+    this.stats = loadStats(); this.meta = loadMeta();
     this.renderBest();
 
     /* renderer */
@@ -121,8 +134,9 @@ export class Game {
       this.audio.resume();
       if (this.state === "supply") { this.supplyClick(e); return; }
       if (this.state === "pause" && this.buildClick(e)) return;
+      if (this.el.overlay.querySelector(".cd-sheet.archive") && this.archiveClick(e)) return;
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.act === "start") this.start(); else if (b.dataset.act === "resume") this.togglePause();
+      if (b.dataset.act === "start") this.start(); else if (b.dataset.act === "resume") this.togglePause(); else if (b.dataset.act === "archive") this.showArchive(this.state === "dead" ? "dead" : "title");
     });
     document.addEventListener("mutechange", () => { this.renderMute(); this.audio.padMute(); this.audio.musicMute(); this.audio.humMute(); });
     this.renderMute();
@@ -169,6 +183,7 @@ export class Game {
     this.streak = 0; this.multi = 1; this.time = 0; this.speed = 8; this.invuln = 0; this.deadT = 0;
     this.nextGate = -STAGE_LEN; this.gatePlaced = false; this.throwT = 0;
     this.inv = []; this.slots = new Array(SLOTS).fill(null); this.pslots = new Array(PSLOTS).fill(null); this.pas = {}; this.charges = { shield: 1 }; this.shieldT = 0; this.uidN = 0; this.tab = "act"; this.flashSlot = null;
+    this.relics = []; this.relicChoices = null; this.relicAt = 0; this.edgeUsed = false; this.bossN = 0; this.bossDone = -1; this.bossKills = 0; this.bossDeep = false; this.settled = null; this.asc = 0; this.endBossUI(); this.boss = null;
     this.chips = START_CHIPS; this.pity = 0; this.sel = null; this.prof = []; this.cloneQ = []; this.supplyAt = 0; this.bulletT = 0; this.bulletK = 1;
     this.flags = {};
     this.regenT = 0; this.timeScale = 1; this.pickChoices = null; this.collectN = 0; this.lastDeflect = 0; this.toldFort = false; this.toldLock = false;
@@ -184,7 +199,7 @@ export class Game {
   }
   start() {
     this.glass.clear(); this.shards.clear(); this.balls.clear(); this.fx.clearAll();
-    this.resetRun();
+    this.resetRun(); this.applyStart();
     this.camZ = 0; this.camPos.set(0, CAM_Y, 0); this.camPrev.copy(this.camPos);
     this.path.reseed();
     this.world.reset(this.camZ);
@@ -219,6 +234,7 @@ export class Game {
   }
   die() {
     this.state = "dead"; this.deadT = 0;
+    this.boss = null; this.endBossUI();
     this.stage.classList.remove("playing");
     this.post.hit(1, true); this.shake = reduced ? 0.2 : 1;
     this.crack(3);
@@ -231,6 +247,7 @@ export class Game {
     if (this.dist > this.stats.best) this.stats.best = Math.round(this.dist);
     if (this.stageIdx + 1 > this.stats.wave) this.stats.wave = this.stageIdx + 1;
     this.saveStats();
+    this.settled = this.settleRun();
     this.renderBest();
   }
   renderBest() { this.el.best.textContent = fmt(this.stats.bestScore || 0); if (this.el.bestd) this.el.bestd.textContent = fmt(this.stats.best) + " m"; }
@@ -252,6 +269,74 @@ export class Game {
     this.renderMute(); this.audio.padMute(); this.audio.musicMute(); this.audio.humMute();
   }
   renderMute() { this.el.muteBtn.textContent = (window.Casino && window.Casino.muted) ? "MUTE" : "SND"; }
+  saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(this.meta)); } catch (e) {} }
+  /** loadout + ascension, after resetRun */
+  applyStart() {
+    const M = this.meta, S = STARTS[M.start] && M.starts.includes(M.start) ? STARTS[M.start] : STARTS.std;
+    this.asc = Math.min(M.asc, M.ascSel || 0);
+    if (S.balls) this.balls_ = S.balls; if (S.chips) this.chips = S.chips;
+    if (this.asc >= 4) this.balls_ = Math.max(5, this.balls_ - 5);
+    for (const [kind, id, r] of S.give || []) this.addItem({ kind, id, r });
+    this.prevBalls = this.balls_;
+  }
+  /** run over: SHARD, history, ascension unlock. Returns what was earned for the death screen. */
+  settleRun() {
+    const M = this.meta;
+    const base = this.stageIdx + this.bossKills * 5 + Math.floor((this.perfects || 0) / 3);
+    const got = Math.round(base * (1 + 0.2 * (this.asc || 0)));
+    M.shard += got; M.total += got;
+    let ascUp = false;
+    if (this.bossDeep && (this.asc || 0) >= M.asc && M.asc < 5) { M.asc += 1; ascUp = true; }
+    M.hist.unshift({ s: Math.round(this.score), st: this.stageIdx + 1, a: this.slotMods().map(m => m.id + ":" + m.r), r: this.relics.slice(), asc: this.asc || 0, k: this.bossKills });
+    M.hist = M.hist.slice(0, 10);
+    this.saveMeta();
+    return { got, ascUp };
+  }
+  /** the cheapest thing still locked */
+  nextUnlock() {
+    const M = this.meta, c = [];
+    for (const k in STARTS) if (!M.starts.includes(k)) c.push([STARTS[k].cost, STARTS[k].name]);
+    for (const k in RELICS) if (RELICS[k].lock && !M.relics.includes(k)) c.push([RELICS[k].lock, RELICS[k].name]);
+    c.sort((a, b) => a[0] - b[0]); return c[0] || null;
+  }
+  showArchive(back) {
+    this.archiveBack = back || "title";
+    const M = this.meta;
+    const startHTML = Object.entries(STARTS).map(([k, S]) => {
+      const own = M.starts.includes(k), on = M.start === k && own;
+      return `<button type="button" class="ar-i${on ? " on" : ""}${own ? "" : " lock"}" data-ar="${own ? "start" : "buyStart"}" data-k="${k}"><b>${S.name}</b><small>${S.d}</small><span>${on ? "選択中" : own ? "選ぶ" : `解放 ◇${S.cost}`}</span></button>`;
+    }).join("");
+    const relicHTML = Object.entries(RELICS).map(([k, Rl]) => {
+      const own = !Rl.lock || M.relics.includes(k);
+      return `<button type="button" class="ar-r${own ? "" : " lock"}" ${own ? "disabled" : `data-ar="buyRelic" data-k="${k}"`}><span class="pb rel"><i>${Rl.icon}</i></span><span class="ar-rt"><b>${Rl.name}</b><small>${Rl.d}</small></span><span class="ar-c">${own ? "解放済" : `◇${Rl.lock}`}</span></button>`;
+    }).join("");
+    const ascHTML = M.asc > 0 ? `<div class="ar-asc">${Array.from({ length: M.asc + 1 }, (_, i) => `<button type="button" class="${(M.ascSel || 0) === i ? "on" : ""}" data-ar="asc" data-k="${i}">${i === 0 ? "通常" : "A" + i}</button>`).join("")}</div>
+      <p class="ar-note">${(M.ascSel || 0) ? `A${M.ascSel}: ${ASC.slice(1, (M.ascSel || 0) + 1).join(" ／ ")} ・ SHARD ×${(1 + 0.2 * M.ascSel).toFixed(1)}` : "高難度を選ぶと SHARD が増える"}</p>`
+      : `<p class="ar-note">ステージ 8 のボスを倒すと「昇格」（高難度）が開く</p>`;
+    const hist = M.hist.length ? M.hist.map(h => `<li><b>${fmt(h.s)}</b><span>STAGE ${pad2(h.st)}${h.asc ? ` ・ A${h.asc}` : ""}${h.k ? ` ・ ボス ${h.k}` : ""}</span><span class="ar-hb">${h.a.map(x => { const [id, r] = x.split(":"); return MODS[id] ? badgeHTML({ kind: "act", id, r: +r }) : ""; }).join("")}${h.r.map(id => RELICS[id] ? `<span class="pb rel"><i>${RELICS[id].icon}</i></span>` : "").join("")}</span></li>`).join("") : `<li class="none">まだ記録がありません</li>`;
+    this.el.overlay.hidden = false; this.state = this.state === "dead" ? "dead" : "title";
+    this.el.overlay.innerHTML = `<div class="cd-sheet archive fresh"><div class="sh-hd"><div class="sp-top"><p class="sh-k">// ARCHIVE</p><span class="sp-chip ar-sh"><i>◇</i><b>${M.shard}</b><small>SHARD</small></span></div>
+      <p class="ar-note">ランが終わると、進んだステージ・倒したボスに応じて SHARD が貯まる</p></div>
+      <div class="sh-body"><div class="bd">
+        <div class="bd-sec"><p class="bd-h"><b>初期装備</b><span>次のランをどれで始めるか</span></p><div class="ar-grid">${startHTML}</div></div>
+        <div class="bd-sec"><p class="bd-h"><b>昇格</b></p>${ascHTML}</div>
+        <div class="bd-sec"><p class="bd-h"><b>レリック</b><span>解放するとボスの報酬に出るようになる</span></p><div class="ar-rl">${relicHTML}</div></div>
+        <div class="bd-sec"><p class="bd-h"><b>最近のラン</b></p><ul class="ar-h">${hist}</ul></div>
+      </div></div>
+      <div class="sh-ft"><button class="sh-go" data-ar="back" type="button">${this.archiveBack === "dead" ? "戻る" : "タイトルへ"}</button></div></div>`;
+  }
+  archiveClick(e) {
+    const b = e.target.closest("[data-ar]"); if (!b) return false;
+    const M = this.meta, k = b.dataset.k, act = b.dataset.ar;
+    if (act === "back") { if (this.archiveBack === "dead") this.showDead(); else this.showTitle(); return true; }
+    if (act === "start") M.start = k;
+    else if (act === "buyStart" && M.shard >= STARTS[k].cost) { M.shard -= STARTS[k].cost; M.starts.push(k); M.start = k; this.audio.gachaUp(3); }
+    else if (act === "buyRelic" && M.shard >= RELICS[k].lock) { M.shard -= RELICS[k].lock; M.relics.push(k); this.audio.gachaUp(4); }
+    else if (act === "asc") M.ascSel = +k;
+    else { this.audio.gachaTick(0); return true; }
+    this.saveMeta(); this.audio.gachaTick(2); const y = this.el.overlay.querySelector(".sh-body").scrollTop; this.showArchive(this.archiveBack); this.el.overlay.querySelector(".sh-body").scrollTop = y; this.el.overlay.querySelector(".cd-sheet").classList.remove("fresh");
+    return true;
+  }
   saveStats() {
     try { localStorage.setItem(KEY, JSON.stringify(this.stats)); } catch (e) {}
     document.dispatchEvent(new CustomEvent("scorechange"));
@@ -263,8 +348,10 @@ export class Game {
       <p class="cd-k">// AMUSEMENT UNIT 01</p>
       <h2 class="cd-h glitch" data-text="SHATTER RUN">SHATTER RUN</h2>
       <p class="cd-sub">BREAK THE GLASS. KEEP MOVING.</p>
-      <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると 8 個失う。<br>割り続けると COMBO と OVERDRIVE が貯まる。赤い板は周りごと吹き飛び、金の板は大当たり。<br>玉が 0 のときにぶつかったら、そこまで。<br>弱点（CRITICAL）を撃つと CHIP が貯まり、ステージの合間にガチャでパネルを引ける。<br>アクティブ 3 枚は並べた順に発動し、順番で玉の挙動が変わる。同じパネル 2 枚で合成。</p>
+      <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると玉を失う。<br>割り続けると COMBO と OVERDRIVE が貯まる。赤い板は周りごと吹き飛び、金の板は大当たり。<br>玉が 0 のときにぶつかったら、そこまで。<br>弱点（CRITICAL）を撃つと CHIP が貯まり、ステージの合間にガチャでパネルを引ける。<br>アクティブ 3 枚は並べた順に発動し、順番で玉の挙動が変わる。同じ系統を並べると共鳴。<br>4 ステージごとにボス。倒すとレリック。死んでも SHARD が残り、ARCHIVE で解放に使える。</p>
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO ENTER" : "CLICK TO ENTER"}</button>
+      <button class="cd-btn cd-arch" data-act="archive" type="button">ARCHIVE ◇${this.meta.shard}</button>
+      <p class="cd-fine">始め方: ${STARTS[this.meta.start] ? STARTS[this.meta.start].name : "標準"}${this.meta.ascSel ? ` ・ 昇格 A${this.meta.ascSel}` : ""}</p>
       <p class="cd-hint">${isTouch ? "タップした場所へ投げる ／ 長押しで連投" : "クリックした場所へ投げる ／ 長押しで連投 ／ Space: 正面へ ／ P: 一時停止 ／ M: 音"}</p>
       <p class="cd-fine">BEST ${fmt(this.stats.bestScore || 0)} pts — ${fmt(this.stats.best)} m — MAX COMBO ${this.stats.bestCombo || 0} — 出撃 ${this.stats.runs} 回</p>
     </div>`;
@@ -280,12 +367,24 @@ export class Game {
       <p class="cd-big">${fmt(this.score)}<small> pts</small></p>${nb.score ? `<p class="cd-newbest">NEW BEST SCORE</p>` : ""}
       <div class="cd-res">${cell("DISTANCE", fmt(this.dist) + " m", nb.dist)}${cell("MAX COMBO", this.maxCombo, nb.combo)}${cell("STAGE", pad2(this.stageIdx + 1), false)}${cell("GLASS", this.glassCount, false)}${cell("CRITICAL", this.crits + (this.bestCritChain > 1 ? ` <small>(最大 ${this.bestCritChain} 連続)</small>` : ""), false)}${cell("MISS", this.misses, false)}</div>
       <p class="cd-sub">BEST ${fmt(this.stats.bestScore)} pts — ${fmt(this.stats.best)} m — COMBO ${this.stats.bestCombo}</p>
+      <div class="cd-build">${this.slotMods().map(m => badgeHTML(m)).join("")}${this.relics.map(id => `<span class="pb rel"><i>${RELICS[id].icon}</i></span>`).join("")}${this.syn ? this.syn.list.filter(x => x.lv).map(x => `<span class="sy l${x.lv}"><b>${x.g}共鳴 Lv${x.lv}</b></span>`).join("") : ""}</div>
+      ${this.settled ? `<p class="cd-shard">◇ +${this.settled.got} SHARD <small>（合計 ${this.meta.shard}）</small></p>${this.settled.ascUp ? `<p class="cd-newbest">昇格 A${this.meta.asc} が開いた</p>` : ""}${(() => { const n = this.nextUnlock(); return n ? `<p class="cd-hint">次の解放「${n[1]}」まで あと ◇${Math.max(0, n[0] - this.meta.shard)}</p>` : ""; })()}` : ""}
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO RE-ENTER" : "CLICK TO RE-ENTER"}</button>
+      <button class="cd-btn cd-arch" data-act="archive" type="button">ARCHIVE</button>
       <p class="cd-hint">割った分は、記録に残ります。</p>
     </div>`;
   }
   /* ---------- v8/v9 build: inventory, 3 ordered actives, 5 passive slots, merge, gacha ---------- */
   pv(id) { const r = this.pas[id]; return r == null ? 0 : valAt(TRAITS[id], r); }
+  hasR(id) { return this.relics.includes(id); }
+  /** the list a throw actually runs: relics can repeat slot 1, cut to slot 1, or loop back once */
+  fireMods() {
+    let m = this.slotMods();
+    if (this.hasR("focus1")) m = m.slice(0, 1);
+    if (this.hasR("double") && m.length) m = [m[0]].concat(m);
+    if (this.hasR("rewind") && m.length) m = m.concat([{ kind: "act", id: "loop", r: 0, b: 0, relic: true }]);
+    return m;
+  }
   /** an item's value with its synergy boost */
   val(it) { return valAt(MODS[it.id] || TRAITS[it.id], it.r + (it.b || 0)); }
   rk(id) { const r = this.pas[id]; return r == null ? -1 : r; }
@@ -311,7 +410,7 @@ export class Game {
     const slotI = S.indexOf(a.uid) >= 0 ? S.indexOf(a.uid) : S.indexOf(b.uid);
     this.inv = this.inv.filter(x => x !== a && x !== b);
     for (let i = 0; i < S.length; i++) if (S[i] === a.uid || S[i] === b.uid) S[i] = null;
-    const n = { kind: a.kind, id: a.id, r: a.r + 1, uid: ++this.uidN };
+    const n = { kind: a.kind, id: a.id, r: Math.min(TOP, a.r + (this.hasR("arcana") && Math.random() < 0.2 ? 2 : 1)), uid: ++this.uidN };
     this.inv.push(n);
     if (slotI >= 0) S[slotI] = n.uid; else if (S.includes(null)) S[S.indexOf(null)] = n.uid;
     this.recalc();
@@ -324,14 +423,15 @@ export class Game {
     const eqA = this.slotMods(), eqP = this.pslots.map(u => u && this.item(u)).filter(Boolean);
     const prev = this.syn, syn = this.syn = synergy(eqA, eqP);
     for (const it of this.inv) it.b = 0;
-    for (const it of eqA.concat(eqP)) it.b = syn.boost[(MODS[it.id] || TRAITS[it.id]).g] || 0;
+    for (const it of eqA.concat(eqP)) { const lv = syn.boost[(MODS[it.id] || TRAITS[it.id]).g] || 0; it.b = lv + (lv && this.hasR("tuner") ? 1 : 0); }
+    if (this.hasR("focus1") && eqA[0]) eqA[0].b += 3;
     for (const it of eqP) { const r = it.r + it.b; if (this.pas[it.id] == null || r > this.pas[it.id]) this.pas[it.id] = r; }
     // a synergy that just formed (or levelled up) gets announced
     if (prev) for (const x of syn.list) { const o = prev.list.find(y => y.g === x.g && y.kind === x.kind); if (x.lv > 0 && (!o || o.lv < x.lv)) { this.synNew = x; this.audio.gachaUp(2 + x.lv); } }
     if (prev && syn.mixed && !prev.mixed) this.synNew = { g: "混成", lv: 1, mixed: true };
     this.glass.lockScale = this.pv("lockpick") || 1;
     this.glass.goldGap = 140 / (1 + 0.25 * (this.rk("goldrush") + 1));
-    const mods = this.slotMods();
+    const mods = this.fireMods();
     this.flags = { home: mods.some(m => m.id === "home"), pull: mods.some(m => m.id === "pull"), seek: mods.some(m => m.id === "seek"), vortex: mods.some(m => m.id === "vortex") };
     // flight profile: speed and gravity changes along the timeline, so a tap still lands where you tapped.
     // conditional panels stop the prediction (we cannot know when they will be met)
@@ -398,7 +498,8 @@ export class Game {
     const bench = this.inv.filter(x => x.kind === tab && !this.equipped(x.uid)).sort((a, b) => b.r - a.r || (MODS[a.id] || TRAITS[a.id]).g.localeCompare((MODS[b.id] || TRAITS[b.id]).g) || a.id.localeCompare(b.id));
     const nA = this.inv.filter(x => x.kind === "act" && !this.equipped(x.uid)).length, nP = this.inv.filter(x => x.kind === "pas" && !this.equipped(x.uid)).length;
     const invTgt = s && s.slot != null && s.kind === tab ? " tgt" : "";
-    return `<div class="bd">
+    const rl = this.relics.length ? `<div class="rl-row"><span class="rl-h">RELIC</span>${this.relics.map(id => `<button type="button" class="rl${s && s.relic === id ? " sel" : ""}" data-rl="${id}"><i>${RELICS[id].icon}</i>${RELICS[id].name}</button>`).join("")}</div>` : "";
+    return `<div class="bd">${rl}
       <div class="bd-sec act"><p class="bd-h"><b>アクティブ</b><span>左から順に発動 ・ <em>条件</em> は満たすまで次を待つ</span></p><div class="bd-slots act">${row("act")}</div>${this.synHTML("act")}</div>
       <div class="bd-sec pas"><p class="bd-h"><b>パッシブ</b><span>装着した 5 枚だけが効く</span></p><div class="bd-slots pas">${row("pas")}</div>${this.synHTML("pas")}</div>
       <div class="bd-tabs"><button type="button" data-tab="act" class="${tab === "act" ? "on" : ""}">アクティブ所持 <b>${nA}</b></button><button type="button" data-tab="pas" class="${tab === "pas" ? "on" : ""}">パッシブ所持 <b>${nP}</b></button></div>
@@ -415,6 +516,7 @@ export class Game {
   /** footer: the picked panel in big text + what you can do with it */
   detailHTML() {
     const s = this.sel;
+    if (s && s.relic) { const Rl = RELICS[s.relic]; return `<div class="dt r4"><span class="pb rel big"><i>${Rl.icon}</i></span><div class="dt-t"><p class="dt-n"><b>${Rl.name}</b><span class="dt-r">RELIC</span></p><p class="dt-d">${Rl.d}</p></div></div>`; }
     if (s && s.shop != null) {
       const o = this.shop[s.shop]; if (!o || o.sold) return `<div class="dt hint"><p>売り切れ</p></div>`;
       const T = MODS[o.id] || TRAITS[o.id], ok = this.chips >= o.price;
@@ -458,6 +560,8 @@ export class Game {
     const s = this.sel;
     const tb = e.target.closest("[data-tab]");
     if (tb) { this.tab = tb.dataset.tab; if (s && s.uid != null) this.sel = null; this.audio.gachaTick(0); this.rerender(); return true; }
+    const rlb = e.target.closest("[data-rl]");
+    if (rlb) { const id = rlb.dataset.rl; this.sel = s && s.relic === id ? null : { relic: id }; this.audio.gachaTick(1); this.rerender(); return true; }
     const shp = e.target.closest("[data-shop]");
     if (shp) { const i = +shp.dataset.shop; this.sel = s && s.shop === i ? null : { shop: i }; this.audio.gachaTick(1); this.rerender(); return true; }
     if (e.target.closest("[data-reroll]")) { this.reroll(); return true; }
@@ -514,6 +618,7 @@ export class Game {
   costs() { const k = 1 - this.pv("discount"); return [Math.max(1, Math.round(COST1 * k)), Math.max(1, Math.round(COST5 * k))]; }
   openSupply() {
     this.state = "supply"; this.sel = null; this.tab = "act"; this.sheetFresh = true;
+    if (this.hasR("vault")) { const v = Math.min(5, Math.floor(this.chips / 10)); if (v) { this.chips += v; this.banner(`金庫 // 利息 ◆+${v}`); } }
     this.rerollN = 0; this.stockShop();
     this.audio.padChord(STAGES[this.stageIdx % STAGES.length].chord);
     this.el.overlay.hidden = false;
@@ -533,11 +638,11 @@ export class Game {
     if (keepGx) { const nw = this.el.overlay.querySelector(".sp-gx"); nw.replaceWith(keepGx); }
   }
   /* ---- SHOP: 3 offers to buy outright (no UR), reroll gets dearer, scrap gives CHIP back ---- */
-  shopPrice(r) { return Math.max(1, Math.round(SHOP_PRICE[r] * (1 - this.pv("discount")))); }
+  shopPrice(r) { return Math.max(1, Math.round(SHOP_PRICE[r] * (1 - this.pv("discount")) * (this.hasR("vip") ? 0.7 : 1)) + (this.asc >= 2 ? 1 : 0)); }
   stockShop() {
     const luck = this.pv("luck") || 1, out = [];
     const eq = this.slotMods().concat(this.pslots.map(u => u && this.item(u)).filter(Boolean)).filter(x => x.r < 3);
-    if (eq.length) { const b = eq[Math.random() * eq.length | 0]; out.push({ kind: b.kind, id: b.id, r: b.r }); }   // merge bait
+    for (let k = 0; k < (this.hasR("oracle") ? 2 : 1) && eq.length; k++) { const b = eq.splice(Math.random() * eq.length | 0, 1)[0]; out.push({ kind: b.kind, id: b.id, r: b.r }); }   // merge bait
     while (out.length < 3) { const it = rollItem(Math.min(3, rollRarity(luck, false, false))); if (!out.some(o => o.kind === it.kind && o.id === it.id)) out.push(it); }
     this.shop = out.sort(() => Math.random() - 0.5).map(o => ({ ...o, price: this.shopPrice(o.r), sold: false }));
   }
@@ -603,7 +708,7 @@ export class Game {
     for (let k = 0; k < 30; k++) { const [c1, c5] = this.costs(); if (this.chips >= c5) this.pull(5); else if (this.chips >= c1) this.pull(1); else break; }
     for (let k = 0; k < 40; k++) { const m = this.inv.find(x => this.mergeable(x)); if (!m) break; this.merge(m.uid); }
     const acts = this.inv.filter(x => x.kind === "act").sort((a, b) => b.r - a.r);
-    this.slots = new Array(SLOTS).fill(null).map((_, i) => acts[i] ? acts[i].uid : null);
+    this.slots = this.slots.map((_, i) => acts[i] ? acts[i].uid : null);
     const best = {}; for (const x of this.inv) if (x.kind === "pas" && (!best[x.id] || best[x.id].r < x.r)) best[x.id] = x;
     const pas = Object.values(best).sort((a, b) => b.r - a.r);
     this.pslots = new Array(PSLOTS).fill(null).map((_, i) => pas[i] ? pas[i].uid : null);
@@ -618,12 +723,120 @@ export class Game {
     }
     return false;
   }
+  /** 紙一重 (once per stage), then 保険 */
+  lastStand() {
+    if (this.hasR("edge") && !this.edgeUsed) { this.edgeUsed = true; this.invuln = 1.5; this.banner("紙一重 // 致命の衝突を無効化"); this.audio.stage(); return true; }
+    return this.revive();
+  }
   revive() {
     const u = this.pslots.find(x => x && this.item(x) && this.item(x).id === "revive"); if (!u) return false;
     const n = this.pv("revive");
     this.inv = this.inv.filter(x => x.uid !== u); this.pslots = this.pslots.map(x => x === u ? null : x); this.recalc();
     this.balls_ = n; this.invuln = 2.0; this.banner(`保険発動 // 玉 ${n} で続行（保険パネルは消えた）`); this.audio.stage(); this.renderHUD();
     return true;
+  }
+  /* ---- BOSS: every 4th stage the run stops in front of an armoured structure. Hit its weak spots (they move
+     after every hit) before the clock runs out. Beating it pays CHIP and a relic; running out of time rams you. ---- */
+  startBoss() {
+    const kind = this.bossN % 3, first = this.bossN === 0; this.bossN++;
+    this.bossDone = this.stageIdx;
+    for (const o of this.glass.items) if (o.alive && o.g.position.z < this.camZ - 1) this.glass.kill(o);
+    const z = this.camZ - 16, need = 2 + Math.floor(this.stageIdx / 4), tok = ++this.bossTok || (this.bossTok = 1);
+    const parts = [], extra = [];
+    const plate = (x, y, o) => {
+      const p = this.glass.pane(x, y, z, o.w || 2.3, o.h || 2.1, Object.assign({ fort: true, crit: true, motion: "slide", amp: 0.8, freq: 0.6 }, o));
+      if (!p) return; p.edges.material = this.glass.edgeBoss; p.follow = true; p.boss = true; p.bossTok = tok; p.bhp = need; p.bmax = need; this.glass.moveCrit(p);
+      if (p.keys) for (const k of p.keys) { k.follow = true; extra.push(k); }
+      parts.push(p);
+    };
+    const turret = (x, y) => { const t = this.glass.turret(x, y, z - 0.5, { rate: 2.8 }); if (t) { t.follow = true; extra.push(t); } };
+    let name;
+    if (kind === 0) { name = "要塞の壁"; plate(-3.3, CAM_Y + 0.8, { ph: 0 }); plate(0, CAM_Y + 2.2, { ph: 2.1 }); plate(3.3, CAM_Y + 0.8, { ph: 4.2 }); }
+    else if (kind === 1) { name = "錠前の門"; plate(-2.9, CAM_Y + 0.6, { lock: 2, motion: "bobp", amp: 0.45, freq: 0.9, w: 1.9, h: 1.8 }); plate(2.9, CAM_Y + 0.6, { lock: 2, motion: "bobp", amp: 0.45, freq: 0.9, ph: 3, w: 1.9, h: 1.8 }); plate(0, CAM_Y + 3.0, { lock: 2, w: 1.9, h: 1.8, amp: 1.2, freq: 0.5 }); turret(-4.4, 5.6); }
+    else { name = "砲台群"; plate(-2.0, CAM_Y + 0.9, { amp: 1.4, freq: 0.5 }); plate(2.0, CAM_Y + 2.6, { amp: 1.4, freq: 0.5, ph: 3.1 }); turret(-4.4, 1.2); turret(4.4, 1.2); turret(-4.4, 5.4); turret(4.4, 5.4); }
+    const limit = (first ? 24 : 20) - (this.asc >= 3 ? 4 : 0);
+    this.boss = { kind, name, tok, parts, extra, t: limit, max: limit, phase: 1, need };
+    this.praise(`BOSS // ${name}`, `光る弱点だけが効く。当てるたびに弱点が動く — ${limit} 秒`, "#ff4b6e", 5);
+    this.audio.boom(); this.shake = Math.max(this.shake, reduced ? 0.1 : 0.5);
+    this.bossUI();
+  }
+  bossAlive(p) { return p.alive && p.bossTok === this.boss.tok; }
+  /** a weak-spot hit on a boss plate. Returns true while the plate still stands. */
+  bossHit(it, hit) {
+    it.bhp--;
+    const p = it.g.position, x = p.x + (hit ? hit.lx : 0), y = p.y + (hit ? hit.ly : 0);
+    this.fx.flash(x, y, p.z, 0xffffff, 3, 0.12); this.fx.ring(x, y, p.z, 0xff4b6e, 0.2, 3, 0.35, 2);
+    this.audio.clang(); this.audio.glass(0.6); this.post.hit(0.35); this.stopFor(0.05);
+    this.addBreak(300, x, y, p.z, { pop: it.bhp > 0 ? `BREAK ${it.bmax - it.bhp}/${it.bmax}` : "", cls: "crit", od: 0.05, quiet: it.bhp <= 0 });
+    if (it.bhp > 0) { this.glass.moveCrit(it); this.bossUI(); return true; }
+    return false;
+  }
+  updateBoss(dt) {
+    const B = this.boss;
+    B.t -= dt;
+    const alive = B.parts.filter(p => this.bossAlive(p));
+    if (!alive.length) return this.endBoss(true);
+    if (alive.length === 1 && B.phase === 1 && B.parts.length > 1) {   // last plate: faster, and two more turrets
+      B.phase = 2; const p = alive[0]; p.freq *= 1.6; p.amp *= 1.35;
+      for (const x of [-4.4, 4.4]) { const t = this.glass.turret(x, 3.2, p.z - 0.5, { rate: 3.2 }); if (t) { t.follow = true; B.extra.push(t); } }
+      this.banner("PHASE 2 // 最後の 1 枚が暴れ出す"); this.audio.stage();
+    }
+    if (B.t <= 0) return this.endBoss(false);
+    if ((this.bossUiT = (this.bossUiT || 0) - dt) <= 0) { this.bossUiT = 0.1; this.bossUI(); }
+  }
+  endBoss(win) {
+    const B = this.boss; this.boss = null;
+    for (const o of B.parts.concat(B.extra)) if (o.alive && (o.bossTok === B.tok || o.follow)) this.glass.kill(o);
+    for (const o of this.glass.items) if (o.alive && o.kind === "orb") this.glass.kill(o);
+    this.endBossUI();
+    if (win) {
+      const pts = 5000 * (this.stageIdx + 1); this.score += pts; this.chips += 10; this.bossKills++;
+      if (this.stageIdx >= 7) this.bossDeep = true;
+      this.praise("BOSS BREAK", `+${fmt(pts)} ◆+10 — レリックを 1 つ`, "#ffe08a", 5);
+      this.audio.jackpot(); this.post.hit(0.9); this.shake = Math.max(this.shake, reduced ? 0.15 : 0.6);
+      this.relicAt = this.time + 1.4;
+    } else {
+      this.post.hit(1, true); this.shake = reduced ? 0.25 : 1; this.crack(2); this.audio.hit();
+      if (this.god) return;
+      if (this.guard()) return;
+      const dmg = this.hitDmg(2); this.balls_ = Math.max(0, this.balls_ - dmg); this.endCombo(true);
+      this.banner(`時間切れ // ボスの体当たり −${dmg}`);
+      if (this.balls_ <= 0 && !this.lastStand()) { this.die(); return; }
+      this.renderHUD();
+    }
+  }
+  bossUI() {
+    const B = this.boss; if (!B) return;
+    if (!this.bossEl) { this.bossEl = document.createElement("div"); this.bossEl.className = "cd-boss"; this.stage.querySelector(".cd-hud").appendChild(this.bossEl); }
+    const pips = B.parts.map(p => { const on = this.bossAlive(p); return `<i class="${on ? "" : "x"}">${on ? Array.from({ length: p.bmax }, (_, k) => `<b class="${k < p.bhp ? "on" : ""}"></b>`).join("") : "✕"}</i>`; }).join("");
+    const k = Math.max(0, B.t / B.max);
+    this.bossEl.className = "cd-boss" + (B.t < 5 ? " hurry" : "") + (B.phase === 2 ? " p2" : "");
+    this.bossEl.innerHTML = `<p class="cb-n">BOSS // ${B.name}<span>${Math.ceil(Math.max(0, B.t))}</span></p><div class="cb-t"><i style="width:${(k * 100).toFixed(1)}%"></i></div><div class="cb-p">${pips}</div>`;
+  }
+  endBossUI() { if (this.bossEl) { this.bossEl.remove(); this.bossEl = null; } }
+  /* ---- RELIC pick after a boss ---- */
+  relicOpen(id) { return !RELICS[id].lock || (this.meta && this.meta.relics && this.meta.relics.includes(id)); }
+  offerRelics() {
+    const pool = Object.keys(RELICS).filter(id => !this.hasR(id) && this.relicOpen(id));
+    if (!pool.length) { this.chips += 10; this.banner("レリックは揃っている // ◆+10"); return; }
+    const picks = []; while (picks.length < 3 && pool.length) picks.push(pool.splice(Math.random() * pool.length | 0, 1)[0]);
+    this.relicChoices = picks; this.state = "pick";
+    this.el.overlay.hidden = false;
+    this.el.overlay.innerHTML = `<div class="cd-sheet pick relic fresh"><div class="sh-hd"><p class="sh-k">// BOSS BREAK — RELIC</p><p class="sh-t">レリックを 1 つ選ぶ</p></div>
+      <div class="sh-body"><div class="pk-list">${picks.map((id, i) => `<button class="pk r4" type="button" data-relic="${i}"><span class="pk-n">${i + 1}</span>${relicCard(id)}</button>`).join("")}</div>
+      <p class="pk-h">レリックは 1 ランに 1 種類ずつ。ずっと効く</p></div></div>`;
+    this.el.overlay.querySelectorAll("[data-relic]").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); this.pickRelic(+b.dataset.relic); }));
+    this.audio.gachaReveal(3);
+    if (this.autoPick) this.pickRelic(0);
+  }
+  pickRelic(i) {
+    const id = this.relicChoices && this.relicChoices[i]; if (!id) return;
+    this.relics.push(id); this.relicChoices = null;
+    if (id === "fourth") this.slots.push(null);
+    this.recalc();
+    this.state = "play"; this.el.overlay.hidden = true; this.last = performance.now();
+    this.banner(`RELIC // ${RELICS[id].name} — ${RELICS[id].d}`); this.audio.gachaUp(4);
+    this.renderHUD();
   }
   /* ---- CORE: pick one of three panels (rarity R or better) ---- */
   offerPerks() {
@@ -640,6 +853,7 @@ export class Game {
     if (this.autoPick) this.pick(Math.floor(Math.random() * picks.length));
   }
   pick(i) {
+    if (this.relicChoices) return this.pickRelic(i);
     if (this.state !== "pick" || !this.pickChoices) return;
     const p = this.pickChoices[i]; if (!p) return;
     this.addItem(p);
@@ -730,7 +944,7 @@ export class Game {
     this.aimAt(nx, ny, sp);   // → this._d: the ball lands where you tapped (parallax + gravity + run speed solved)
     let n = this.multi;
     if (od) n = Math.max(n, 2) + 1;
-    const mods = this.slotMods(), pdt = this.pv("quick") || 1;
+    const mods = this.fireMods(), pdt = this.pv("quick") || 1;
     // one throw = one group: if none of its balls breaks anything, it's a MISS
     const grp = { left: 0, hit: false, od, cue: 0 };
     const add = (b) => { if (b) { if (!grp.left) this.leadBall = b; b.grp = grp; grp.left++; b.mods = mods.length ? mods : null; b.pdt = pdt; b.aimD = [this._d.x, this._d.y, this._d.z]; } };
@@ -796,7 +1010,7 @@ export class Game {
     let best = null, bz = -1e9;
     for (const it of this.glass.items) {
       if (!it.alive || it.age < 0.3) continue;
-      const ok = (it.kind === "pane" && (it.must || it.special) && !(it.locks > 0)) || it.kind === "crystal" || it.kind === "core";
+      const ok = (it.kind === "pane" && (it.must || it.special) && !(it.locks > 0)) || (it.boss && !(it.locks > 0)) || it.kind === "crystal" || it.kind === "core";
       const dz = this.camZ - it.g.position.z;
       if (ok && dz > 6 && dz < 28 && it.g.position.z > bz) { bz = it.g.position.z; best = it; }
     }
@@ -918,7 +1132,7 @@ export class Game {
     for (const o of this.glass.items) {
       if (!o.alive || o === it || !(o.kind === "pane" || o.kind === "crystal" || o.kind === "cube" || o.kind === "orb")) continue;
       const dx = o.g.position.x - px, dy = o.g.position.y - py, dz = o.g.position.z - pz;
-      if (dx * dx + dy * dy + dz * dz < 30) caught.push(o);
+      if (dx * dx + dy * dy + dz * dz < (this.hasR("chain") ? 77 : 30)) caught.push(o);
     }
     let n = 0;
     for (const o of caught) {
@@ -1048,12 +1262,14 @@ export class Game {
     this.audio.hit(); this.post.hit(0.7, true); this.shake = reduced ? 0.15 : 0.5; this.crack(0.8);
     if (this.god) return;
     if (this.guard()) return;
-    if (this.balls_ <= 0) { if (this.revive()) return; this.die(); return; }
-    const od = Math.max(1, 5 + Math.min(8, this.stageIdx) - Math.floor(this.pv("cushion") / 2));
+    if (this.balls_ <= 0) { if (this.lastStand()) return; this.die(); return; }
+    const od = Math.max(1, Math.round((5 + Math.min(8, this.stageIdx) - Math.floor(this.pv("cushion") / 2)) * (this.hasR("glassh") ? 0.5 : 1)));
     this.balls_ = Math.max(0, this.balls_ - od); this.streak = 0; this.multi = 1; this.endCombo(true);
     this.banner(`被弾 −${od} // 残り ${this.balls_}`);
     this.renderHUD();
   }
+  /** balls lost when an unbroken pane reaches you: grows with the stage */
+  hitDmg(mul) { return Math.max(1, Math.round((Math.round(8 + Math.min(12, this.stageIdx * 1.5) + (this.asc >= 1 ? 2 : 0)) * (mul || 1) - this.pv("cushion")) * (this.hasR("glassh") ? 0.5 : 1))); }
   hitCamera(it, hit) {
     // passing through unbroken glass
     const bomb = it.special === "bomb", gold = it.special === "gold";
@@ -1070,8 +1286,8 @@ export class Game {
     this.crack(1 + Math.random());
     if (this.god) { this.renderHUD(); return; }
     if (this.guard()) return;
-    if (this.balls_ <= 0) { if (this.revive()) return; this.die(); return; }
-    const dmg = Math.max(1, Math.round(8 + Math.min(12, this.stageIdx * 1.5)) - this.pv("cushion"));   // later stages hit harder
+    if (this.balls_ <= 0) { if (this.lastStand()) return; this.die(); return; }
+    const dmg = this.hitDmg();
     this.balls_ = Math.max(0, this.balls_ - dmg);
     this.streak = 0; this.multi = 1; this.endCombo(true);
     if (bomb) this.detonate(it);
@@ -1082,8 +1298,16 @@ export class Game {
     const pal = this.world.pal;
     if (it.kind === "pane") {
       const crit = this.glass.isCrit(it, hit, (b ? b.critMul : 1) * (this.pv("critsize") || 1));
+      // BOSS plate: keys first, then weak-spot hits (drill and OVERDRIVE count too)
+      if (it.boss) {
+        if (it.locks > 0) { this.deflect(it, hit, b); return; }
+        const dmg = crit || this.odT > 0 || (b && b.drill > 0 && b.drill-- > 0);
+        if (!dmg) { this.deflect(it, hit, b); return; }
+        if (b && b.grp) b.grp.hit = true;
+        if (this.bossHit(it, hit)) { if (b) { this.onBallBreak(b, it, it.g.position.x, it.g.position.y, it.g.position.z); b.v.z = -b.v.z * 0.3; b.p.copy(b.pp); } return; }
+      }
       // FORTRESS (weak spot only) and LOCK (keys first): anything else bounces off and counts for nothing
-      if ((it.fort && !crit) || it.locks > 0) {
+      else if ((it.fort && !crit) || it.locks > 0) {
         const drill = b && b.drill > 0;
         if (this.odT > 0) {}
         else if (drill) b.drill--;
@@ -1390,9 +1614,13 @@ export class Game {
     if (this.invuln > 0) this.invuln -= dt;
     // speed ramps with stage, eases within the stage
     const mod = 1 + 0.1 * Math.sin(this.dist * 0.021 + 1.2) + 0.04 * Math.sin(this.dist * 0.061);
-    const target = Math.min(30, 9.5 + this.stageIdx * 1.8) * mod * this.zoneSpeed * (this.odT > 0 ? 1.25 : 1);
+    const target = this.boss ? 0.5 : Math.min(30, 9.5 + this.stageIdx * 1.8) * mod * this.zoneSpeed * (this.odT > 0 ? 1.25 : 1);
     this.glass.critR = Math.max(0.3, 0.44 - this.stageIdx * 0.012);
     if (this.supplyAt && this.time >= this.supplyAt) { this.supplyAt = 0; this.openSupply(); return; }
+    if (this.relicAt && this.time >= this.relicAt) { this.relicAt = 0; this.offerRelics(); return; }
+    if (this.boss) this.updateBoss(dt);
+    else if (this.stageIdx % 4 === 3 && this.bossDone !== this.stageIdx && this.camZ < this.nextGate + 150) this.startBoss();
+    if (this.state !== "play") return;
     this.speed += (target - this.speed) * Math.min(1, dt * 0.6);
     this.path.gain = 1 + Math.min(0.6, this.stageIdx * 0.1);
     // combo window + overdrive clock
@@ -1415,7 +1643,7 @@ export class Game {
     if (this.camZ <= this.nextGate) {
       // PERFECT: a whole stage without a single MISS
       if (this.stageMiss === 0 && this.stageThrows >= 8) {
-        const pb = 8 + this.pv("perfect"), pc = 3 + (this.rk("perfect") + 1);
+        const pb = 8 + this.pv("perfect"), pc = this.asc >= 5 ? 0 : 3 + (this.rk("perfect") + 1);
         const bonus = 3000 * (this.stageIdx + 1); this.score += bonus; this.balls_ += pb; this.perfects = (this.perfects || 0) + 1; this.chips += pc;
         this.praise("PERFECT", `ノーミス通過 +${fmt(bonus)} — 玉 +${pb} ◆+${pc}`, "#ffe08a", 5);
       }
@@ -1431,9 +1659,11 @@ export class Game {
       this.fx.ring(0, HALL_H / 2, this.camZ - 2, S.primary, 1, 14, 0.9, 2);
       if (this.stageIdx + 1 > this.stats.wave) { this.stats.wave = this.stageIdx + 1; this.saveStats(); }
       if (this.pv("interest")) this.balls_ += Math.min(20, Math.round(this.balls_ * (this.pv("interest") - 1)));
-      this.chips += 4 + this.pv("chipper") + (this.syn && this.syn.mixed ? 1 : 0);
+      this.chips += Math.max(0, 4 + this.pv("chipper") + (this.syn && this.syn.mixed ? 1 : 0) - (this.hasR("glassh") ? 2 : 0));
+      this.edgeUsed = false;
       this.supplyAt = this.time + 1.1;   // the stage banner first, then the supply screen
     }
+    if (this.boss) return;   // the arena: nothing else spawns
     this.glass.populate(this.camZ, this.stageIdx, CAM_Y, 200);
     // BONUS RUSH: once per stage from stage 2, injected at the spawn front around mid-stage
     if (this.stageIdx >= 1 && this.rushDone !== this.stageIdx && this.camZ < this.nextGate + STAGE_LEN * 0.5 + 200) {

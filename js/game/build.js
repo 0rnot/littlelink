@@ -138,6 +138,23 @@ export const typeOf = (it) => it.kind !== "act" ? "パッシブ" : MODS[it.id].c
 const fmtV = (v) => typeof v === "number" ? (v >= 99 ? "∞" : (Math.round(v * 100) / 100).toString()) : v;
 export const valsOf = (it) => defOf(it).v.map(fmtV);
 
+/* ---- RELICS: one of each, from bosses. The first six are open from the start, the rest are unlocked in ARCHIVE. ---- */
+export const RELICS = {
+  double:  { name: "二重詠唱", icon: "Ⅱ", d: "アクティブ 1 枠目が 2 回続けて発動する" },
+  rewind:  { name: "回帰",     icon: "⟲", d: "最後の枠まで発動したら、1 回だけ 1 枠目からやり直す" },
+  fourth:  { name: "第四の枠", icon: "④", d: "アクティブ枠が 4 つになる" },
+  tuner:   { name: "共鳴器",   icon: "♫", d: "成立しているシナジーがさらに 1 段上がる" },
+  vault:   { name: "金庫",     icon: "▣", d: "補給に入るとき、残っている CHIP 10 ごとに +1（最大 +5）" },
+  edge:    { name: "紙一重",   icon: "☍", d: "ステージごとに 1 回、玉 0 で受けた致命の衝突を無効にする" },
+  arcana:  { name: "秘術",     icon: "✶", d: "合成の 20% でレアリティが 2 段上がる", lock: 15 },
+  chain:   { name: "起爆",     icon: "✹", d: "爆弾板の爆発範囲が 1.6 倍", lock: 15 },
+  vip:     { name: "顔パス",   icon: "♔", d: "ショップの値段 −30%", lock: 15 },
+  oracle:  { name: "千里眼",   icon: "◉", d: "ショップの 2 枠が、装着中のパネルと同じ物になる", lock: 15 },
+  focus1:  { name: "一点集中", icon: "①", d: "アクティブは 1 枠目しか発動しないが、その値が 3 段上がる", lock: 15 },
+  glassh:  { name: "硝子の心臓", icon: "♡", d: "衝突で失う玉が半分。ただしステージクリアの CHIP −2", lock: 15 },
+};
+export const relicCard = (id, note) => { const R = RELICS[id]; return `<div class="ic r4 rl"><span class="pb rel"><i>${R.icon}</i></span><div class="ic-t"><p class="ic-n"><span class="ic-r">RELIC</span><b>${R.name}</b></p><p class="ic-d">${R.d}</p>${note ? `<em>${note}</em>` : ""}</div></div>`; };
+
 /* ---- gacha ---- */
 export const COST1 = 5, COST5 = 20, PITY = 40;
 const BASE_RATE = [0.5, 0.3, 0.14, 0.045, 0.015];

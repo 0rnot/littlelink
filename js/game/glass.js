@@ -1,7 +1,7 @@
 /* 創造的破壊 // glass.js — the things you break: panes, crystals (pyramids), cubes.
    Pools + per-stage spawner + motion + swept collision helpers + break dispatch. */
 import * as THREE from "three";
-import { HALL_W, HALL_H } from "./world.js?v=33";
+import { HALL_W, HALL_H } from "./world.js?v=34";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -38,6 +38,7 @@ export class Glass {
     const std1 = (o) => Object.assign(new THREE.MeshStandardMaterial(o), { forceSinglePass: true });
     this.fortMat = std1({ color: 0x6a7690, metalness: 0.75, roughness: 0.3, transparent: true, opacity: 0.86, envMapIntensity: 0.8, side: THREE.DoubleSide, depthWrite: false });
     this.edgeFort = new THREE.LineBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.8), transparent: true, opacity: 1 });
+    this.edgeBoss = new THREE.LineBasicMaterial({ color: new THREE.Color(0xff3a5a).multiplyScalar(2.2), transparent: true, opacity: 1 });
     this.lockMat = std1({ color: 0x5a2a8a, metalness: 0.4, roughness: 0.3, transparent: true, opacity: 0.6, emissive: 0x2a0a55, emissiveIntensity: 0.6, side: THREE.DoubleSide, depthWrite: false });
     this.edgeLock = new THREE.LineBasicMaterial({ color: new THREE.Color(0xc78bff).multiplyScalar(2.0), transparent: true, opacity: 1 });
     this.keyMat = std1({ color: 0xff7ae6, metalness: 0.2, roughness: 0.2, transparent: true, opacity: 0.85, emissive: 0xff2bd6, emissiveIntensity: 1.2, side: THREE.DoubleSide, depthWrite: false });
@@ -222,7 +223,15 @@ export class Glass {
     it.g.position.set(x, y, z); it.g.visible = true;
     return it;
   }
-  kill(it) { it.alive = false; it.g.visible = false; it.z = 1e9; if (it.keys) { for (const k of it.keys) if (k.alive && k.lockOf === it) this.kill(k); it.keys = null; } }
+  /** boss plates: put the weak spot somewhere new after each hit (always well off centre) */
+  moveCrit(it) {
+    const mu = Math.max(0, it.w / 2 - 0.35), mv = Math.max(0, it.h / 2 - 0.35);
+    let u, v;
+    if (Math.random() < 0.5) { u = (Math.random() < 0.5 ? -1 : 1) * rnd(Math.min(0.6, mu), mu); v = (Math.random() * 2 - 1) * mv; }
+    else { v = (Math.random() < 0.5 ? -1 : 1) * rnd(Math.min(0.6, mv), mv); u = (Math.random() * 2 - 1) * mu; }
+    it.cu = u; it.cv = v; it.crit.position.set(u, v + it.mesh.position.y, it.t / 2 + 0.012); it.crit.visible = true; it.hasCrit = true;
+  }
+  kill(it) { it.alive = false; it.g.visible = false; it.z = 1e9; it.follow = false; it.fd = null; it.boss = false; if (it.keys) { for (const k of it.keys) if (k.alive && k.lockOf === it) this.kill(k); it.keys = null; } }
 
   /** a pane that is guaranteed to cover the camera point (0, camY), but with random size + offset.
       Small ones with the camera near a corner are the hard shots. */
@@ -424,6 +433,8 @@ export class Glass {
         case "bob":   g.position.y = it.y + Math.sin(T * it.freq + it.ph) * it.amp; g.rotation.y += dt * it.spin; break;
         case "tumble": g.rotation.x += dt * it.spin * 0.7; g.rotation.y += dt * it.spin; g.position.y = it.y + Math.sin(T * it.freq + it.ph) * it.amp; break;
       }
+      // boss parts keep their distance from the camera
+      if (it.follow) { if (it.fd == null) it.fd = camZ - it.z; it.z = camZ - it.fd; g.position.z = it.z; }
       // materialise
       const sc = Math.min(1, it.age * 4);
       if (sc < 1) g.scale.setScalar(sc); else if (g.scale.x !== 1) g.scale.setScalar(1);

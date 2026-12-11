@@ -1,6 +1,6 @@
 /* 創造的破壊 // fx.js — shards, shock rings, flashes, glints, score popups */
 import * as THREE from "three";
-import { C } from "./palette.js?v=33";
+import { C } from "./palette.js?v=34";
 
 export class FX {
   constructor(scene, hudEl) {
