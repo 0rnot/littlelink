@@ -6,7 +6,7 @@ const MAX = 48;
 /* per-ball state the ACTIVE panels write (game.js fires them); children inherit all of it */
 const FXD = { gm: 1, rest: 0.45, home: 0, mag: 0, pull: 0, pierce: 0, blast: 0, shock: 0, zap: 0, drill: 0, freeze: 0, ric: 0, smul: 1,
   recov: 0, alch: 0, mito: 0, fork: 0, heavy: 0, grow: 0, phaseT: 0, critMul: 1, loopLeft: -1, shardN: 0, well: 0, helix: 0, helixT0: 0,
-  hoverT: 0, vortex: 0, life: 0, comboAdd: 0, rushN: 0, pdt: 1, aimD: null, mods: null, si: 0, nt: 0, last: null, grp: null, waitF: null, hold: 0 };
+  hoverT: 0, vortex: 0, life: 0, comboAdd: 0, rushN: 0, pdt: 1, aimD: null, mods: null, si: 0, nt: 0, last: null, grp: null, waitF: null, hold: 0, twinned: false, cloned: false };
 const FXK = Object.keys(FXD);
 
 export class Balls {
@@ -46,6 +46,8 @@ export class Balls {
     return b;
   }
   /** a child of b heading along dir (unit), same speed; inherits everything fired so far */
+  /** free slots in the pool */
+  free() { let n = 0; for (const x of this.items) if (!x.alive) n++; return n; }
   spawnFrom(b, dir) {
     const c = this.items.find(x => !x.alive); if (!c) return null;
     const sp = b.v.length();

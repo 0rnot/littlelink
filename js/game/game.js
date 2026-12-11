@@ -1,15 +1,15 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=37";
-import { Post } from "./post.js?v=37";
-import { World, HALL_H } from "./world.js?v=37";
-import { Glass } from "./glass.js?v=37";
-import { ShardClouds } from "./shatter.js?v=37";
-import { Balls, BALL_R } from "./balls.js?v=37";
-import { FX } from "./fx.js?v=37";
-import { Audio } from "./audio.js?v=37";
+import { STAGES } from "./palette.js?v=38";
+import { Post } from "./post.js?v=38";
+import { World, HALL_H, HALL_W } from "./world.js?v=38";
+import { Glass } from "./glass.js?v=38";
+import { ShardClouds } from "./shatter.js?v=38";
+import { Balls, BALL_R } from "./balls.js?v=38";
+import { FX } from "./fx.js?v=38";
+import { Audio } from "./audio.js?v=38";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=37";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=38";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
@@ -1014,6 +1014,7 @@ export class Game {
     // integrate the panel timeline: K = ∫speed scale, Y = drop from gravity (both change when panels fire)
     const integ = (TT) => {
       let k = 1, gm = 1, u = 0, K = 0, Y = 0, tt = 0, pi = 0, hov = 0; const h = 0.01;
+      TT = Math.min(TT, 6);   // never integrate past a ball's life (a hover/antigravity profile can push the estimate to infinity → frozen tab)
       while (tt < TT) {
         while (pi < P.length && P[pi].t <= tt) { const e = P[pi++]; if (e.k) { k *= e.k; u *= e.k; } if (e.gm != null) gm = e.gm; if (e.hover) hov = e.hover; }
         if (hov > 0) { hov -= h; if (hov <= 0) { k *= 1.3; u *= 1.3; } } else { u -= g * gm * h; Y += u * h; K += k * h; }
@@ -1026,10 +1027,12 @@ export class Game {
     for (let k = 0; k < 5; k++) {
       const [K, Y] = integ(t);
       v.copy(T).sub(this._o); v.y -= Y; v.x -= 0.5 * w * t * t; v.divideScalar(K); v.sub(this._camV);
-      t = Math.max(0.05, t * v.length() / sp);
+      t = Math.min(5, Math.max(0.05, t * v.length() / sp));
+      if (!isFinite(t)) t = D / (sp + this.speed);
     }
     { const [K, Y] = integ(t); v.copy(T).sub(this._o); v.y -= Y; v.x -= 0.5 * w * t * t; v.divideScalar(K); v.sub(this._camV); }
     this._d.copy(v).normalize();
+    if (!isFinite(this._d.x + this._d.y + this._d.z)) this._d.copy(this._ray.ray.direction);
   }
   /** test bot (?auto=aim): throw at the nearest worthwhile thing 6–28 m ahead */
   aimBot() {
@@ -1478,13 +1481,16 @@ export class Game {
   /** split b into n directions; offsets(i) → [dx, dy] added to the unit direction. b itself becomes the first. */
   fanOut(b, n, offsets, scMul) {
     const sp = b.v.length(); if (sp < 0.01) return;
+    // pool full: leave the ball alone (otherwise looping chains keep resizing / turning the same balls)
+    const room = this.balls.free(); if (room <= 0) return;
+    n = Math.min(n, room + 1);
     const base = this._fanB || (this._fanB = new THREE.Vector3()); base.copy(b.v).divideScalar(sp);
     const d = this._fanD || (this._fanD = new THREE.Vector3());
     for (let i = n - 1; i >= 0; i--) {
       const [ox, oy] = offsets(i);
       d.set(base.x + ox, base.y + oy, base.z).normalize();
-      if (i === 0) { b.v.copy(d).multiplyScalar(sp); if (scMul) b.sc *= scMul; }
-      else { const c = this.balls.spawnFrom(b, d); if (c && scMul) c.sc *= scMul; }
+      if (i === 0) { b.v.copy(d).multiplyScalar(sp); if (scMul) b.sc = Math.max(0.3, Math.min(3.5, b.sc * scMul)); }
+      else { const c = this.balls.spawnFrom(b, d); if (c && scMul) c.sc = Math.max(0.3, Math.min(3.5, c.sc * scMul)); }
     }
   }
   firePanel(b, m) {
@@ -1493,9 +1499,9 @@ export class Game {
     const lin = (n, ax, ay) => (i) => { const k = i - (n - 1) / 2; return [k * ax, k * ay]; };
     const rnd = (ax, ay) => () => [(Math.random() - 0.5) * 2 * ax, (Math.random() - 0.5) * 2 * ay];
     switch (m.id) {
-      case "accel": b.v.multiplyScalar(v); break;
+      case "accel": b.v.multiplyScalar(v); if (b.v.lengthSq() > 140 * 140) b.v.setLength(140); break;   // 輪廻/回帰 would compound it
       case "big": b.sc = Math.min(3.5, b.sc * v); break;
-      case "shrink": b.sc *= 0.65; b.v.multiplyScalar(v); b.smul *= v; break;
+      case "shrink": b.sc = Math.max(0.3, b.sc * 0.65); b.v.multiplyScalar(v); if (b.v.lengthSq() > 140 * 140) b.v.setLength(140); b.smul = Math.min(6, b.smul * v); break;
       case "home": b.home = Math.max(b.home, v); break;
       case "rebound": b.bmax += v; b.rest = Math.max(b.rest, 0.72); break;
       case "crit": b.critMul = Math.max(b.critMul, v); break;
@@ -1510,7 +1516,14 @@ export class Game {
       case "swarm": this.fanOut(b, v, rnd(0.06, 0.04), 0.55); break;
       case "scatter": this.fanOut(b, v, rnd(0.12, 0.08)); break;
       case "cross": this.fanOut(b, 4, (i) => [[0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]][i], v); break;
-      case "twin": { const c = this.balls.spawnFrom(b, this._fanD.copy(b.v).normalize()); b.p.x -= v / 2; b.pp.x -= v / 2; if (c) { c.p.x += v / 2; c.pp.x += v / 2; } break; }
+      case "twin": {   // once per ball line, and kept inside the hall
+        if (b.twinned || this.balls.free() <= 0) break;
+        b.twinned = true;
+        const c = this.balls.spawnFrom(b, this._fanD.copy(b.v).normalize()); if (!c) break;
+        const cx = this.path.x(b.p.z), lim = HALL_W / 2 - 0.4, h = Math.min(v, 1.8) / 2;
+        const put = (o, dx) => { const nx = Math.max(cx - lim, Math.min(cx + lim, o.p.x + dx)); o.pp.x += nx - o.p.x; o.p.x = nx; };
+        put(b, -h); put(c, h); break;
+      }
       case "fork": b.fork = Math.max(b.fork, v); break;
       case "mito": b.mito = Math.max(b.mito, v); break;
       case "pierce": b.pierce += v; b.hold = 1; break;
@@ -1534,7 +1547,8 @@ export class Game {
       case "vortex": b.vortex = Math.max(b.vortex, v); break;
       case "echo": if (b.last) for (let k = 0; k < v; k++) this.firePanel(b, b.last); break;
       case "loop": if (b.loopLeft < 0) b.loopLeft = v; if (b.loopLeft > 0) { b.loopLeft--; b.si = 0; } break;
-      case "clone": for (let k = 1; k <= v; k++) this.cloneQ.push({ at: this.time + 0.09 * k, d: b.aimD, mods: b.mods, si: b.si, grp: b.grp, pdt: b.pdt }); break;
+      case "clone": if (b.cloned) break;   // a clone that loops back must not clone again (that grew without end)
+        for (let k = 1; k <= v && this.cloneQ.length < 24; k++) this.cloneQ.push({ at: this.time + 0.09 * k, d: b.aimD, mods: b.mods, si: b.si, grp: b.grp, pdt: b.pdt }); break;
       case "rush": b.rushN += v; break;
       case "tempo": b.pdt *= v; break;
       case "stopw": this.near(b.p.x, b.p.y, b.p.z - 10, 20, (o) => { o.frozenT = Math.max(o.frozenT || 0, v); }, ["pane", "metal"]); this.fx.ring(b.p.x, b.p.y, b.p.z, 0x9fe8ff, 0.3, 8, 0.5, 2); break;
@@ -1563,7 +1577,7 @@ export class Game {
     }
     if (b.freeze) this.near(x, y, z, 6, (o) => { o.frozenT = Math.max(o.frozenT || 0, b.freeze); }, ["pane", "metal"]);
     if (b.well) { const R = b.well; b.well = 0; this.fx.ring(x, y, z, 0xb48bff, R * 2, 0.3, 0.5, 2); this.near(x, y, z, R, (o) => this.sweep(o), ["crystal", "cube"]); }
-    if (b.shardN) for (let k = 0; k < b.shardN; k++) { const d = this._fanD || (this._fanD = new THREE.Vector3()); d.copy(b.v).normalize(); d.x += (Math.random() - 0.5) * 0.08; d.y += (Math.random() - 0.5) * 0.06; d.normalize(); const c = this.balls.spawnFrom(b, d); if (c) { c.sc *= 0.5; c.shardN = 0; c.mito = 0; c.fork = 0; c.mods = null; } }
+    if (b.shardN) for (let k = 0; k < b.shardN; k++) { const d = this._fanD || (this._fanD = new THREE.Vector3()); d.copy(b.v).normalize(); d.x += (Math.random() - 0.5) * 0.08; d.y += (Math.random() - 0.5) * 0.06; d.normalize(); const c = this.balls.spawnFrom(b, d); if (c) { c.sc = Math.max(0.3, c.sc * 0.5); c.shardN = 0; c.mito = 0; c.fork = 0; c.mods = null; } }
     if (b.mito && b.gen < b.mito) { const d = this._fanD || (this._fanD = new THREE.Vector3()); d.copy(b.v).normalize(); d.x += (Math.random() - 0.5) * 0.12; d.y += (Math.random() - 0.5) * 0.06; d.normalize(); this.balls.spawnFrom(b, d); }
     if (b.fork) { const n = b.fork; b.fork = 0; this.fanOut(b, n, (i) => [(i - (n - 1) / 2) * 0.09, 0]); }
     if (b.ric > 0) {
@@ -1584,7 +1598,7 @@ export class Game {
       this._camV.copy(this._fwd).multiplyScalar(this.speed);
       const c = this.balls.throw(this._o, this._v.set(q.d[0], q.d[1], q.d[2]), 27, this._camV);
       if (!c) continue;
-      c.mods = q.mods; c.si = q.si; c.pdt = q.pdt; c.aimD = q.d; c.grp = q.grp; if (q.grp) q.grp.left++;
+      c.mods = q.mods; c.si = q.si; c.pdt = q.pdt; c.aimD = q.d; c.grp = q.grp; c.cloned = true; if (q.grp) q.grp.left++;
     }
   }
   collide() {

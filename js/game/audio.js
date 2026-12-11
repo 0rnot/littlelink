@@ -26,6 +26,7 @@ export class Audio {
 
   tone(freq, dur, vol, type, slideTo, when, send) {
     if (this.muted || !this.ensure()) return;
+    if (!isFinite(freq) || !isFinite(dur) || !isFinite(vol) || (slideTo && !isFinite(slideTo))) return;   // a bad number must never throw out of the game loop
     const ac = this.ac, t = ac.currentTime + (when || 0);
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
@@ -36,6 +37,7 @@ export class Audio {
     o.start(t); o.stop(t + dur + 0.02);
   }
   noise(dur, vol, type, f0, f1, q, when, send) {
+    if (![dur, vol, f0, f1].every(isFinite)) return;
     if (this.muted || !this.ensure()) return;
     const ac = this.ac, t = ac.currentTime + (when || 0);
     const s = ac.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
@@ -85,7 +87,7 @@ export class Audio {
   }
   praise(level) {
     const roots = [523.3, 587.3, 659.3, 784, 880, 1046.5];
-    const r = roots[Math.min(roots.length - 1, level)];
+    const r = roots[Math.max(0, Math.min(roots.length - 1, Math.floor(level || 0)))];
     [1, 1.26, 1.5, 2, 2.52].forEach((m, i) => this.tone(r * m, 0.45, 0.075, i % 2 ? "square" : "triangle", 0, i * 0.055, true));
     this.noise(0.6, 0.22, "highpass", 5000, 9000, 0.6, 0.05, true);
     this.tone(r / 4, 0.5, 0.2, "sawtooth", r / 8, 0, false);
