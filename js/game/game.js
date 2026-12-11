@@ -1,15 +1,15 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=36";
-import { Post } from "./post.js?v=36";
-import { World, HALL_H } from "./world.js?v=36";
-import { Glass } from "./glass.js?v=36";
-import { ShardClouds } from "./shatter.js?v=36";
-import { Balls, BALL_R } from "./balls.js?v=36";
-import { FX } from "./fx.js?v=36";
-import { Audio } from "./audio.js?v=36";
+import { STAGES } from "./palette.js?v=37";
+import { Post } from "./post.js?v=37";
+import { World, HALL_H } from "./world.js?v=37";
+import { Glass } from "./glass.js?v=37";
+import { ShardClouds } from "./shatter.js?v=37";
+import { Balls, BALL_R } from "./balls.js?v=37";
+import { FX } from "./fx.js?v=37";
+import { Audio } from "./audio.js?v=37";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=36";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=37";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
@@ -780,7 +780,7 @@ export class Game {
     else { name = "砲台群"; plate(-2.0, CAM_Y + 0.9, { amp: 1.4, freq: 0.5 }); plate(2.0, CAM_Y + 2.6, { amp: 1.4, freq: 0.5, ph: 3.1 }); turret(-4.4, 1.2); turret(4.4, 1.2); turret(-4.4, 5.4); turret(4.4, 5.4); }
     const limit = (first ? 24 : 20) - (this.asc >= 3 ? 4 : 0);
     this.boss = { kind, name, tok, parts, extra, t: limit, max: limit, phase: 1, need };
-    setTimeout(() => { if (this.boss) this.praise("弱点だけが効く", `当てるたびに弱点が動く — 残り ${Math.ceil(this.boss.t)} 秒`, "#ff4b6e", 3); }, 1700);
+    setTimeout(() => { if (this.boss) this.praise("弱点だけが効く", `当てると玉 +1・弱点が動く — 残り ${Math.ceil(this.boss.t)} 秒`, "#ff4b6e", 3); }, 1700);
     this.audio.boom(); this.shake = Math.max(this.shake, reduced ? 0.1 : 0.5);
     { const w = document.createElement("div"); w.className = "cd-warn"; w.innerHTML = `<i></i><b>WARNING</b><span>BOSS // ${name}</span><i></i>`; this.stage.querySelector(".cd-hud").appendChild(w); setTimeout(() => w.remove(), 2000); }
     this.bossUI();
@@ -790,6 +790,7 @@ export class Game {
   bossHit(it, hit) {
     it.bhp--;
     const p = it.g.position, x = p.x + (hit ? hit.lx : 0), y = p.y + (hit ? hit.ly : 0);
+    this.balls_ += 1; this.fx.pop(x, y + 0.9, p.z, "+1", "big");   // accurate shots pay for themselves; spraying does not
     this.fx.flash(x, y, p.z, 0xffffff, 3, 0.12); this.fx.ring(x, y, p.z, 0xff4b6e, 0.2, 3, 0.35, 2);
     this.audio.clang(); this.audio.glass(0.6); this.post.hit(0.35); this.stopFor(0.05);
     this.addBreak(300, x, y, p.z, { pop: it.bhp > 0 ? `BREAK ${it.bmax - it.bhp}/${it.bmax}` : "", cls: "crit", od: 0.05, quiet: it.bhp <= 0 });
