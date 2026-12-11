@@ -1,7 +1,7 @@
 /* 創造的破壊 // glass.js — the things you break: panes, crystals (pyramids), cubes.
    Pools + per-stage spawner + motion + swept collision helpers + break dispatch. */
 import * as THREE from "three";
-import { HALL_W, HALL_H } from "./world.js?v=29";
+import { HALL_W, HALL_H } from "./world.js?v=30";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -34,6 +34,16 @@ export class Glass {
       emissive: 0xff2b1a, emissiveIntensity: 0.8, side: THREE.DoubleSide, depthWrite: false });
     this.edgeGold = new THREE.LineBasicMaterial({ color: new THREE.Color(0xffe08a).multiplyScalar(2.4), transparent: true, opacity: 1 });
     this.edgeBomb = new THREE.LineBasicMaterial({ color: new THREE.Color(0xff4a2a).multiplyScalar(2.2), transparent: true, opacity: 1 });
+    /* v8: FORTRESS (only the weak spot breaks it) and LOCK (a key on the corner opens it) */
+    const std1 = (o) => Object.assign(new THREE.MeshStandardMaterial(o), { forceSinglePass: true });
+    this.fortMat = std1({ color: 0x6a7690, metalness: 0.75, roughness: 0.3, transparent: true, opacity: 0.86, envMapIntensity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+    this.edgeFort = new THREE.LineBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.8), transparent: true, opacity: 1 });
+    this.lockMat = std1({ color: 0x5a2a8a, metalness: 0.4, roughness: 0.3, transparent: true, opacity: 0.6, emissive: 0x2a0a55, emissiveIntensity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+    this.edgeLock = new THREE.LineBasicMaterial({ color: new THREE.Color(0xc78bff).multiplyScalar(2.0), transparent: true, opacity: 1 });
+    this.keyMat = std1({ color: 0xff7ae6, metalness: 0.2, roughness: 0.2, transparent: true, opacity: 0.85, emissive: 0xff2bd6, emissiveIntensity: 1.2, side: THREE.DoubleSide, depthWrite: false });
+    this.edgeKey = new THREE.LineBasicMaterial({ color: new THREE.Color(0xffc8f5).multiplyScalar(2.4), transparent: true, opacity: 1 });
+    this.keyC = new THREE.Color(0xff9aea); this.keyRim = new THREE.Color(0xff2bd6); this.fortC = new THREE.Color(0x8a96b8);
+    this.lockScale = 1;
     this.goldC = new THREE.Color(0xffd36a); this.goldRim = new THREE.Color(0xffb84a);
     this.bombC = new THREE.Color(0xff8a6a); this.bombRim = new THREE.Color(0xff2b1a);
     this.bombChance = 0; this.goldGap = 140; this.lastGoldZ = 0;
@@ -108,35 +118,52 @@ export class Glass {
     x += this.path.x(z); if (o.cx != null) o.cx += this.path.x(z);
     Object.assign(it, { alive: true, x, y, z, w, h, t: 0.09, must: !!o.must, motion: o.motion || "static",
       amp: o.amp || 0, freq: o.freq || 1, ph: o.ph != null ? o.ph : Math.random() * 6.28, pivot: o.pivot || 0, age: 0, missed: false,
-      hp: o.armor ? 2 : 1, armor: !!o.armor, trig: false, trigT: 0, x2: o.x2 || 0, y2: o.y2 || 0, r2: o.r2 || 0, cx: o.cx || 0, cy: o.cy || 0 });
+      hp: o.armor ? 2 : 1, armor: !!o.armor, fort: !!o.fort, fh: 0, locks: 0, keys: null, lockOf: null, frozenT: 0, lt: 0, trig: false, trigT: 0, x2: o.x2 || 0, y2: o.y2 || 0, r2: o.r2 || 0, cx: o.cx || 0, cy: o.cy || 0 });
     // specials: explicit, or a random bomb (never armored; must panes half as often)
     let sp = o.special || null;
-    if (!sp && !o.armor && this.bombChance && Math.random() < this.bombChance * (o.must ? 0.5 : 1)) sp = "bomb";
+    if (!sp && !o.armor && !o.fort && !o.lock && this.bombChance && Math.random() < this.bombChance * (o.must ? 0.5 : 1)) sp = "bomb";
     it.special = sp;
-    it.mesh.material = sp === "gold" ? this.goldMat : sp === "bomb" ? this.bombMat : this.glassMat;
-    it.edges.material = sp === "gold" ? this.edgeGold : sp === "bomb" ? this.edgeBomb : this.edgeMat;
+    it.mesh.material = sp === "gold" ? this.goldMat : sp === "bomb" ? this.bombMat : sp === "key" ? this.keyMat : o.fort ? this.fortMat : o.lock ? this.lockMat : this.glassMat;
+    it.edges.material = sp === "gold" ? this.edgeGold : sp === "bomb" ? this.edgeBomb : sp === "key" ? this.edgeKey : o.fort ? this.edgeFort : o.lock ? this.edgeLock : this.edgeMat;
     it.mesh.scale.set(w, h, it.t); it.edges.scale.set(w, h, it.t);
     // pivot=1: hang from top edge (swing); mesh hangs below the group origin
     it.mesh.position.set(0, it.pivot ? -h / 2 : 0, 0); it.edges.position.copy(it.mesh.position);
     // armored: inner rectangle marks the second layer
-    it.inner.visible = !!o.armor; it.inner.scale.set(w * 0.82, h * 0.82, it.t); it.inner.position.copy(it.mesh.position);
+    it.inner.visible = !!o.armor || !!o.fort; it.inner.scale.set(w * 0.82, h * 0.82, it.t); it.inner.position.copy(it.mesh.position);
     it.g.position.set(x, y, z); it.g.rotation.set(0, Math.atan2(-this.path.dx(z), 1), 0); it.g.visible = true;
     it.yaw = it.g.rotation.y;
     // weak spot: most must panes and armour, some others; kept off the dead centre so it has to be aimed
-    const want = o.crit != null ? o.crit : (sp ? false : o.armor ? true : Math.random() < (o.must ? this.critChance : this.critChance * 0.55));
+    const want = o.crit != null ? o.crit : (sp || o.lock ? false : (o.armor || o.fort) ? true : Math.random() < (o.must ? this.critChance : this.critChance * 0.55));
     it.hasCrit = want && w > 0.9 && h > 0.9;
     if (it.hasCrit) {
       const mu = Math.max(0, w / 2 - 0.35), mv = Math.max(0, h / 2 - 0.35);
       let u = (Math.random() * 2 - 1) * mu, v = (Math.random() * 2 - 1) * mv;
-      if (Math.abs(u) < 0.45 && Math.abs(v) < 0.45 && (mu > 0.5 || mv > 0.5)) { if (mu >= mv) u = Math.sign(u || 1) * Math.min(mu, rnd(0.55, 0.9)); else v = Math.sign(v || 1) * Math.min(mv, rnd(0.55, 0.9)); }
+      if (o.fort) {   // fortress: the mark sits well away from the centre, so a centre tap never lands on it
+        if (mu >= 0.75 && (mv < 0.75 || Math.random() < 0.5)) { u = (Math.random() < 0.5 ? -1 : 1) * rnd(0.75, mu); v = (Math.random() * 2 - 1) * Math.min(mv, 0.5); }
+        else { v = (Math.random() < 0.5 ? -1 : 1) * rnd(Math.min(0.75, mv), mv); u = (Math.random() * 2 - 1) * Math.min(mu, 0.5); }
+      } else if (Math.abs(u) < 0.45 && Math.abs(v) < 0.45 && (mu > 0.5 || mv > 0.5)) { if (mu >= mv) u = Math.sign(u || 1) * Math.min(mu, rnd(0.55, 0.9)); else v = Math.sign(v || 1) * Math.min(mv, rnd(0.55, 0.9)); }
       it.cu = u; it.cv = v;
       it.crit.position.set(u, v + it.mesh.position.y, it.t / 2 + 0.012);
       it.crit.visible = true;
     } else it.crit.visible = false;
+    // lock: n keys hang on the corners, outside the pane, sharing its motion
+    if (o.lock) {
+      it.locks = 0; it.keys = [];
+      const corners = [[1, 1], [-1, -1], [-1, 1], [1, -1]], c0 = Math.random() * 4 | 0, ks = 0.62 * this.lockScale;
+      for (let k = 0; k < o.lock; k++) {
+        const [cx, cy] = corners[(c0 + k * 1) % 4];
+        const kx = x - this.path.x(z) + cx * (w / 2 + ks * 0.35), ky = y + (it.pivot ? -h / 2 : 0) + cy * (h / 2 - ks * 0.2);
+        const key = this.pane(kx, Math.max(0.5, ky), z + 0.25, ks, ks, { special: "key", crit: false, motion: o.motion, amp: o.amp, freq: o.freq, ph: it.ph });
+        if (!key) continue;
+        key.lockOf = it; it.keys.push(key); it.locks++;
+        key.g.rotation.z = Math.PI / 4;
+      }
+      if (!it.locks) { it.mesh.material = this.glassMat; it.edges.material = this.edgeMat; }
+    }
     return it;
   }
   /** did this hit land on the weak spot? */
-  isCrit(it, hit) { if (!it.hasCrit || !hit) return false; const dx = hit.lx - it.cu, dy = hit.ly - it.cv; return dx * dx + dy * dy < this.critR * this.critR; }
+  isCrit(it, hit, mul) { if (!it.hasCrit || !hit) return false; const dx = hit.lx - it.cu, dy = hit.ly - it.cv, R = this.critR * (mul || 1); return dx * dx + dy * dy < R * R; }
   crystal(x, y, z, opts) {
     const it = this.free("crystal"); if (!it) return null;
     x += this.path.x(z);
@@ -195,7 +222,7 @@ export class Glass {
     it.g.position.set(x, y, z); it.g.visible = true;
     return it;
   }
-  kill(it) { it.alive = false; it.g.visible = false; it.z = 1e9; }
+  kill(it) { it.alive = false; it.g.visible = false; it.z = 1e9; if (it.keys) { for (const k of it.keys) if (k.alive && k.lockOf === it) this.kill(k); it.keys = null; } }
 
   /** a pane that is guaranteed to cover the camera point (0, camY), but with random size + offset.
       Small ones with the camera near a corner are the hard shots. */
@@ -208,79 +235,60 @@ export class Glass {
     return this.pane(ox, camY + oy, z, w, h, Object.assign({ must: true, armor }, opts));
   }
   /** lay out one obstacle set at z; returns gap to next set */
+  /** lay out one obstacle set at z; returns gap to next set.
+      v8: a short curated list per stage — each stage adds ONE new idea (the banner names it), and
+      spacing is in seconds of travel, so faster stages are not also denser. Centre taps stop working
+      from stage 3 (fortress: weak spot only) and 4 (lock: shoot the key on the corner). */
   spawnSet(z, stage, camY) {
     const s = stage;
-    const list = ["wall", "wall", "wallSmall", "crystalArc", "wallPair", "pillars"];
-    if (s >= 2 && Math.random() < 0.5) list.push("sidePanes"); if (Math.random() < 0.6) list.push("cubes");
-    if (s >= 1) list.push("hanging", "grid", "wallSmall", "flip", "door", "cage", "bars", "bombCluster");
-    if (s >= 2) list.push("spinner", "hanging", "orbitPair", "drop", "zigzag", "rotor", "pillars", "shutter");
-    if (s >= 3) list.push("slider", "bigWall", "grid", "windmill", "rise", "doubleWall", "advance", "door", "turret", "bars");
-    if (s >= 4) list.push("spinner", "slider", "doubleWall", "drop", "curtain", "rotor", "cage", "shutter", "turret");
-    if (s >= 5) list.push("bigWall", "gauntlet", "windmill", "zigzag", "curtain", "wallSmall", "advance", "keyhole", "shutterPair");
-    if (s >= 7) list.push("gauntlet", "gauntlet", "windmill", "curtain", "orbitPair", "flip", "rotor", "advance", "turret", "shutterPair");
-    if (s <= 2) list.push("crystalLine");
-    if (this.crystalBias) list.push("crystalArc", "crystalLine");
-    const kind = pick(list);
-    let gap = rnd(11, 17) - Math.min(9.5, s * 1.4);
-    const fq = 1 + Math.min(1.2, s * 0.13);      // motion speed multiplier
-    const am = 1 + Math.min(0.8, s * 0.1);        // motion amplitude multiplier
+    const W = [];
+    const add = (k, w) => W.push([k, w]);
+    add("wall", Math.max(0.8, 3 - s * 0.3)); add("wallSmall", 1.2); add("wallPair", 1.2); add("crystalArc", 1.1); add("cubes", 0.5);
+    if (s <= 2) add("crystalLine", 0.9);
+    if (s >= 1) { add("hanging", 0.9); add("slider", 0.9); add("door", 0.8); add("bombCluster", 0.6); add("pillars", 0.5); add("keyhole", 0.4); }
+    if (s >= 2) { add("fort", 2.2 + s * 0.25); add("spinner", 0.6); }
+    if (s >= 3) { add("lock", 1.6 + s * 0.2); add("drop", 0.7); add("shutter", 0.8); }
+    if (s >= 4) { add("fortMove", 1.2 + s * 0.2); add("advance", 0.6); add("zigzag", 0.6); }
+    if (s >= 5) { add("lock2", 1.0 + s * 0.15); add("bars", 0.7); add("turret", 0.35); }
+    if (s >= 6) { add("fortPair", 1.0 + s * 0.1); add("lockMove", 1.0 + s * 0.12); }
+    if (this.crystalBias) add("crystalArc", 1.5);
+    let tot = 0; for (const [, w] of W) tot += w;
+    let r = Math.random() * tot, kind = W[0][0];
+    for (const [k, w] of W) { r -= w; if (r <= 0) { kind = k; break; } }
+    if (this.forceKind) kind = this.forceKind;
+    const spd = Math.min(30, 9.5 + s * 1.8);
+    let gap = spd * (Math.max(0.95, 1.7 - s * 0.08) + rnd(-0.1, 0.25));
+    const fq = 1 + Math.min(1.0, s * 0.1);       // motion speed multiplier
+    const am = 1 + Math.min(0.6, s * 0.08);       // motion amplitude multiplier
     const side = () => (Math.random() < 0.5 ? -1 : 1);
+    const fortPane = (zz, mo) => { const w = rnd(2.3, 3.2), h = rnd(2.1, 2.8); const ox = rnd(-0.3, 0.3), oy = rnd(-0.2, 0.3); return this.pane(ox, camY + oy, zz, w, h, Object.assign({ must: true, fort: true }, mo || {})); };
+    const lockPane = (zz, n, mo) => { const w = rnd(2.4, 3.2), h = rnd(2.2, 2.8); return this.pane(rnd(-0.3, 0.3), camY + rnd(-0.1, 0.3), zz, w, h, Object.assign({ must: true, lock: n }, mo || {})); };
     switch (kind) {
+      case "fort": fortPane(z); break;
+      case "fortMove": fortPane(z, { motion: "slide", amp: rnd(0.4, 0.8) * am, freq: rnd(0.7, 1.1) * fq }); break;
+      case "fortPair": fortPane(z); fortPane(z - rnd(7, 10), Math.random() < 0.5 ? { motion: "slide", amp: rnd(0.4, 0.7) * am, freq: rnd(0.7, 1.0) * fq } : null); gap += 6; break;
+      case "lock": lockPane(z, 1); break;
+      case "lock2": lockPane(z, 2); gap += 2; break;
+      case "lockMove": lockPane(z, 1 + (Math.random() < 0.4 ? 1 : 0), { motion: "bobp", amp: rnd(0.25, 0.45), freq: rnd(0.8, 1.2) * fq }); gap += 2; break;
       case "wall": this.mustPane(z, camY, s); break;
       case "wallSmall": { const w = rnd(1.1, 1.7), h = rnd(1.0, 1.6); this.pane((Math.random() - 0.5) * (w - 0.7), camY + (Math.random() - 0.5) * (h - 0.7), z, w, h, { must: true, motion: Math.random() < 0.4 ? "slide" : "static", amp: 0.5 * am, freq: 1.4 * fq }); break; }
       case "wallPair": { const w = rnd(2.4, 3.6); this.mustPane(z, camY, s); this.pane(side() * (w + rnd(0.2, 1.4)), camY + rnd(-0.5, 1.2), z, w, rnd(1.6, 3.2), { motion: Math.random() < 0.5 ? "bobp" : "static", amp: 0.4, freq: 1.1 * fq }); break; }
-      case "doubleWall": this.mustPane(z, camY, s); this.mustPane(z - rnd(4, 7), camY, s, { motion: "slide", amp: rnd(0.4, 1.0) * am, freq: rnd(0.9, 1.4) * fq }); gap += 4; break;
-      case "grid": { // lattice with random cell sizes; the cell on the path is must
-        const cw = rnd(2.2, 3.4), ch = rnd(1.8, 2.8);
-        const cols = Math.random() < 0.5 ? 3 : 2, rows = 2;
-        const x0 = cols === 3 ? -(cw + 0.25) : -(cw + 0.25) / 2;
-        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-          const cx = x0 + i * (cw + 0.25), cy = 0.4 + ch / 2 + j * (ch + 0.25);
-          const must = Math.abs(cx) < cw / 2 - 0.3 && Math.abs(cy - camY) < ch / 2 - 0.3;
-          if (!must && Math.random() < 0.35) continue;
-          this.pane(cx, cy, z, cw, ch, { must, armor: must && s >= 3 && Math.random() < 0.3 });
-        }
-        if (cols === 2) this.mustPane(z, camY, s);   // 2-col grids never straddle the centre reliably
-        break;
-      }
-      case "bigWall": { const cw = rnd(2.0, 2.8), ch = rnd(1.8, 2.4); for (let i = -2; i <= 2; i++) for (let j = 0; j < 3; j++) { const cx = i * (cw + 0.2), cy = 0.3 + ch / 2 + j * (ch + 0.2); const must = Math.abs(cx) < cw / 2 - 0.3 && Math.abs(cy - camY) < ch / 2 - 0.3; if (Math.random() < 0.15 && !must) continue; this.pane(cx, cy, z, cw, ch, { must, armor: must && Math.random() < 0.4 }); } gap += 4; break; }
       case "hanging": { const h = rnd(2.0, 3.4), w = rnd(2.0, 3.6); this.pane(rnd(-0.5, 0.5), HALL_H - 0.2, z, w, h, { must: true, motion: "swing", amp: rnd(0.25, 0.7) * am, freq: rnd(0.9, 1.6) * fq, pivot: 1, armor: s >= 4 && Math.random() < 0.3 }); break; }
       case "spinner": this.pane(rnd(-0.4, 0.4), camY + rnd(0, 0.5), z, rnd(2.6, 4.2), rnd(2.0, 3.2), { must: true, motion: "rotY", freq: rnd(0.6, 1.3) * fq * side() }); break;
-      case "flip": this.pane(rnd(-0.3, 0.3), camY + rnd(0, 0.4), z, rnd(2.6, 3.8), rnd(2.0, 3.0), { must: true, motion: "rotX", freq: rnd(0.7, 1.4) * fq * side() }); break;
       case "slider": this.pane(0, camY + rnd(0, 0.5), z, rnd(2.2, 3.4), rnd(1.8, 3.0), { must: true, motion: "slide", amp: rnd(1.4, 2.8) * am, freq: rnd(0.8, 1.6) * fq }); break;
       case "zigzag": this.pane(0, camY, z, rnd(1.6, 2.6), rnd(1.6, 2.4), { must: true, motion: "zigzag", amp: rnd(1.4, 2.4) * am, freq: rnd(0.9, 1.5) * fq, r2: rnd(0.6, 1.4) }); break;
-      case "orbitPair": { const r = rnd(1.4, 2.2); for (let k = 0; k < 2; k++) this.pane(0, camY + 0.4, z, rnd(1.6, 2.4), rnd(1.4, 2.2), { must: true, motion: "orbit", amp: r * am, freq: rnd(0.9, 1.5) * fq, ph: k * Math.PI, cx: 0, cy: camY + 0.4 }); break; }
-      case "windmill": { const r = rnd(1.8, 2.4); for (let k = 0; k < 4; k++) this.pane(0, camY + 0.5, z, rnd(1.4, 2.0), rnd(1.4, 2.0), { must: k === 0, motion: "orbit", amp: r, freq: rnd(0.8, 1.3) * fq * side(), ph: k * Math.PI / 2, cx: 0, cy: camY + 0.5 }); this.crystal(0, camY + 0.5, z, {}); gap += 2; break; }
       case "drop": this.pane(rnd(-0.4, 0.4), HALL_H + 2.5, z, rnd(2.2, 3.6), rnd(2.0, 3.0), { must: true, motion: "drop", y2: camY + rnd(-0.2, 0.4), amp: 0.5 * am, r2: 26 - Math.min(10, s * 1.5) }); break;
-      case "rise": this.pane(rnd(-0.4, 0.4), -2.5, z, rnd(2.2, 3.6), rnd(2.0, 3.0), { must: true, motion: "rise", y2: camY + rnd(-0.2, 0.4), r2: 26 - Math.min(10, s * 1.5) }); break;
-      case "curtain": { // wall of narrow strips sliding in alternate directions; the one crossing the path is must
-        const n = 5, sw = rnd(1.0, 1.4), h = rnd(2.4, 3.2);
-        for (let i = 0; i < n; i++) { const cx = (i - (n - 1) / 2) * (sw + 0.15); this.pane(cx, camY + rnd(-0.2, 0.3), z, sw, h, { must: Math.abs(cx) < sw / 2 + 0.2, motion: "slide", amp: (sw + 0.15) * 0.5, freq: 1.2 * fq, ph: i % 2 ? 0 : Math.PI }); }
-        gap += 3; break;
-      }
       case "pillars": { // row of tall narrow columns across the hall; the one on the path is must
         const n = 5 + (Math.random() * 3 | 0), pw = rnd(0.45, 0.8), ph = rnd(3.5, HALL_H - 0.5);
         const pitch = HALL_W / n;
         for (let i = 0; i < n; i++) { const cx = (i - (n - 1) / 2) * pitch + rnd(-0.2, 0.2); this.pane(cx, ph / 2 + 0.05, z - rnd(0, 1.5), pw, ph, { must: Math.abs(cx) < pw / 2 - 0.05, armor: s >= 4 && Math.random() < 0.3 }); }
         gap += 2; break;
       }
-      case "rotor": { // two long blades spinning around the hall axis; either blade blocks the path in turn
-        const L = rnd(4.5, 6.5), fr = rnd(0.9, 1.6) * fq * side();
-        for (let k = 0; k < 2; k++) this.pane(0, camY + 0.6, z, L, rnd(0.8, 1.3), { must: k === 0, motion: "orbit", amp: 0.001, freq: fr, ph: k * Math.PI, cx: 0, cy: camY + 0.6 });
-        break;
-      }
       case "door": { // two leaves parting and closing; break one leaf on the path or time the gap
         const w = rnd(1.8, 2.6), h = rnd(2.4, 3.2), open = rnd(1.4, 2.4) * am, fr = rnd(0.7, 1.2) * fq, ph = Math.random() * 6.28;
         this.pane(-w / 2 + 0.05, camY + rnd(-0.2, 0.3), z, w, h, { must: true, motion: "door", amp: open, freq: fr, ph, r2: -1 });
         this.pane(w / 2 - 0.05, camY + rnd(-0.2, 0.3), z, w, h, { must: true, motion: "door", amp: open, freq: fr, ph, r2: 1 });
         break;
-      }
-      case "cage": { // crystal boxed by glass: worth it only if you spend a second ball
-        const cx = rnd(-2.5, 2.5), cy = rnd(1.6, 3.6);
-        this.crystal(cx, cy, z, {});
-        this.pane(cx, cy, z + 1.0, 1.6, 1.6, {}); this.pane(cx, cy, z - 1.0, 1.6, 1.6, {});
-        { const a = this.pane(cx - 0.8, cy, z, 1.6, 1.6, {}); if (a) { a.g.rotation.y += Math.PI / 2; a.yaw = a.g.rotation.y; } const b = this.pane(cx + 0.8, cy, z, 1.6, 1.6, {}); if (b) { b.g.rotation.y += Math.PI / 2; b.yaw = b.g.rotation.y; } }
-        gap -= 3; break;
       }
       case "advance": { const w = rnd(1.8, 3.0), h = rnd(1.8, 2.8); this.pane(rnd(-0.3, 0.3), camY + rnd(-0.2, 0.4), z - 12, w, h, { must: true, motion: "advance", amp: 6 + s * 0.6 }); break; }
       case "keyhole": { // full lattice with the one cell on the path missing — a free pass that looks like a wall
@@ -292,10 +300,6 @@ export class Glass {
         const it = this.mustPane(z, camY, s); if (!it) break;
         this.metal(it.x - this.path.x(z), it.y, z + 0.9, it.w + 0.6, it.h + 0.4, { motion: "shutter", amp: it.w + 0.9, freq: rnd(0.9, 1.4) * fq, r2: side() });
         break;
-      }
-      case "shutterPair": { // two must panes, each shuttered, close together
-        for (let k = 0; k < 2; k++) { const zz = z - k * 7; const it = this.mustPane(zz, camY, s); if (!it) continue; this.metal(it.x - this.path.x(zz), it.y, zz + 0.9, it.w + 0.6, it.h + 0.4, { motion: "shutter", amp: it.w + 0.9, freq: rnd(1.0, 1.6) * fq, r2: k ? -1 : 1 }); }
-        gap += 5; break;
       }
       case "bars": { // steel grille in front of a pane; throw between the bars (the camera passes between them too)
         const it = this.mustPane(z, camY, s); if (!it) break;
@@ -309,8 +313,6 @@ export class Glass {
         if (s >= 5 && Math.random() < 0.5) this.turret(-sd * (HW - 0.9), rnd(2.2, 4.5), z - 6, { rate: 2.1 - Math.min(0.9, s * 0.1) });
         gap += 6; break;
       }
-      case "sidePanes": { for (let i = 0; i < 3; i++) { this.pane(side() * rnd(2.4, 4.0), rnd(1.4, 4.8), z - i * rnd(2.5, 5), rnd(1.0, 2.6), rnd(1.2, 3.2), { motion: pick(["static", "bobp", "rotY", "swing"]), amp: 0.3, freq: rnd(0.6, 1.4), pivot: 1 }); } break; }
-      case "gauntlet": { const n = 3 + Math.min(3, (s / 3) | 0); for (let i = 0; i < n; i++) this.mustPane(z - i * rnd(4.5, 6.5), camY, s, { motion: pick(["static", "slide", "bobp", "rotY"]), amp: 1.1 * am, freq: 1.2 * fq }); gap += 3 * n; break; }
       case "crystalArc": { const n = 3 + (Math.random() * 3 | 0); const cy = rnd(1.5, 3.5); const spread = rnd(2.5, 4.5); for (let i = 0; i < n; i++) { const t = n === 1 ? 0 : i / (n - 1) - 0.5; this.crystal(t * spread * 2, cy + Math.cos(t * Math.PI) * 1.2, z - Math.abs(t) * 3, s >= 3 && Math.random() < 0.5 ? { motion: "orbitc", amp: 0.8, freq: 1.5 } : {}); } gap -= 3; break; }
       case "crystalLine": { const x = rnd(-3, 3), y = rnd(1.4, 4); for (let i = 0; i < 5; i++) this.crystal(x + Math.sin(i * 0.9) * 0.6, y, z - i * 3.2, {}); gap += 6; break; }
       case "bombCluster": { // a red pane ringed by glass and crystals: one good throw clears the lot
@@ -323,7 +325,7 @@ export class Glass {
       }
       case "cubes": { const n = 3 + (Math.random() * 4 | 0); const cx = rnd(-2.5, 2.5), cy = rnd(1.5, 4); for (let i = 0; i < n; i++) this.cube(cx + rnd(-1.6, 1.6), cy + rnd(-1.2, 1.2), z - rnd(0, 4), { r: rnd(0.4, 0.7) }); break; }
     }
-    return Math.max(6, gap);
+    return Math.max(8, gap);
   }
 
   /** BONUS RUSH: a 48 m stretch of loot (crystals in rings, gold panes, cubes) injected at the spawn front.
@@ -366,13 +368,15 @@ export class Glass {
   }
 
   /* ---------- per frame ---------- */
-  update(dt, time, camZ, pal) {
+  update(dt, time, camZ, pal, mul) {
+    mul = mul == null ? 1 : mul;
     // palette tint
     this.glassMat.color.copy(pal.glass);
     this.crystalMat.color.copy(pal.glass); this.crystalMat.emissive.copy(pal.primary);
     this.edgeMat.color.copy(pal.primary).multiplyScalar(1.5);
     this.edgeMatC.color.copy(pal.primary).multiplyScalar(2.0);
     this.edgeMatM.color.copy(pal.primary).multiplyScalar(0.55);
+    this.keyMat.emissiveIntensity = 0.9 + 0.5 * Math.sin(time * 7);
     this.bombMat.emissiveIntensity = 0.55 + 0.45 * Math.sin(time * 9);
     this.goldMat.emissiveIntensity = 0.8 + 0.3 * Math.sin(time * 5);
     const cp = 0.75 + 0.25 * Math.sin(time * 8); this.critDotMat.opacity = cp; this.critRingMat.opacity = 0.65 + 0.35 * cp;
@@ -381,16 +385,19 @@ export class Glass {
       if (!it.alive) continue;
       it.age += dt;
       const g = it.g;
+      // local motion clock: 凍結 / 時止め stop it, 見切り slows it
+      if (it.frozenT > 0) it.frozenT -= dt; else it.lt += dt * mul;
+      const T = it.lt;
       switch (it.motion) {
-        case "swing": g.rotation.x = Math.sin(time * it.freq + it.ph) * it.amp; break;
-        case "rotY":  g.rotation.y = it.yaw + time * it.freq + it.ph; break;
-        case "rotX":  g.rotation.x = time * it.freq + it.ph; break;
-        case "slide": g.position.x = it.x + Math.sin(time * it.freq + it.ph) * it.amp; break;
-        case "door":  g.position.x = it.x + it.r2 * (0.5 + 0.5 * Math.sin(time * it.freq + it.ph)) * it.amp; break;   // r2 = ±1 side
+        case "swing": g.rotation.x = Math.sin(T * it.freq + it.ph) * it.amp; break;
+        case "rotY":  g.rotation.y = it.yaw + T * it.freq + it.ph; break;
+        case "rotX":  g.rotation.x = T * it.freq + it.ph; break;
+        case "slide": g.position.x = it.x + Math.sin(T * it.freq + it.ph) * it.amp; break;
+        case "door":  g.position.x = it.x + it.r2 * (0.5 + 0.5 * Math.sin(T * it.freq + it.ph)) * it.amp; break;   // r2 = ±1 side
         case "shutter": {   // sweep while far; ease to the open side once the camera is within 7 m
           const openX = it.x + it.r2 * it.amp;
           if (it.z > camZ - 7) { it.trigT = Math.min(1, it.trigT + dt * 3); g.position.x += (openX - g.position.x) * Math.min(1, dt * 8); }
-          else g.position.x = it.x + Math.sin(time * it.freq + it.ph) * it.amp * 0.5 + it.r2 * it.amp * 0.5;
+          else g.position.x = it.x + Math.sin(T * it.freq + it.ph) * it.amp * 0.5 + it.r2 * it.amp * 0.5;
           break;
         }
         case "turret": {
@@ -398,24 +405,24 @@ export class Glass {
           if (it.z > camZ - 48 && it.z < camZ + 2) { it.fireT -= dt; if (it.fireT <= 0) { it.fireT = it.freq; if (this.onFire) this.onFire(it); } }
           break;
         }
-        case "core": { const a = time * it.freq + it.ph; g.position.x = it.x + Math.cos(a) * it.amp; g.position.y = Math.max(0.7, it.y + Math.sin(a * 1.7) * it.amp * 0.6); g.rotation.y += dt * it.spin; g.rotation.x += dt * it.spin * 0.6; break; }
+        case "core": { const a = T * it.freq + it.ph; g.position.x = it.x + Math.cos(a) * it.amp; g.position.y = Math.max(0.7, it.y + Math.sin(a * 1.7) * it.amp * 0.6); g.rotation.y += dt * it.spin; g.rotation.x += dt * it.spin * 0.6; break; }
         case "orb": { g.position.x += it.vx * dt; g.position.y += it.vy * dt; g.position.z += it.vz * dt; g.rotation.x += dt * 4; g.rotation.y += dt * 3; if (it.age > 5) { this.kill(it); continue; } break; }
         case "advance": {   // slides toward the camera once you're within range
           if (!it.trig && it.z > camZ - 40) it.trig = true;
           if (it.trig) { it.trigT += dt; g.position.z = it.z + it.trigT * it.amp; }
           break;
         }
-        case "bobp":  g.position.y = it.y + Math.sin(time * it.freq + it.ph) * it.amp; break;
-        case "zigzag": { const ph = time * it.freq + it.ph; const tri = 2 * Math.abs(2 * (ph / 6.283 - Math.floor(ph / 6.283 + 0.5))) - 1; g.position.x = it.x + tri * it.amp; g.position.y = it.y + Math.sin(ph * 2) * it.r2 * 0.5; break; }
-        case "orbit": { const a = time * it.freq + it.ph; g.position.x = it.cx + Math.cos(a) * it.amp; g.position.y = Math.max(0.8, it.cy + Math.sin(a) * it.amp); g.rotation.z = a + Math.PI / 2; break; }
-        case "orbitc": { const a = time * it.freq + it.ph; g.position.x = it.x + Math.cos(a) * it.amp; g.position.y = it.y + Math.sin(a) * it.amp * 0.6; g.rotation.y += dt * it.spin; break; }
+        case "bobp":  g.position.y = it.y + Math.sin(T * it.freq + it.ph) * it.amp; break;
+        case "zigzag": { const ph = T * it.freq + it.ph; const tri = 2 * Math.abs(2 * (ph / 6.283 - Math.floor(ph / 6.283 + 0.5))) - 1; g.position.x = it.x + tri * it.amp; g.position.y = it.y + Math.sin(ph * 2) * it.r2 * 0.5; break; }
+        case "orbit": { const a = T * it.freq + it.ph; g.position.x = it.cx + Math.cos(a) * it.amp; g.position.y = Math.max(0.8, it.cy + Math.sin(a) * it.amp); g.rotation.z = a + Math.PI / 2; break; }
+        case "orbitc": { const a = T * it.freq + it.ph; g.position.x = it.x + Math.cos(a) * it.amp; g.position.y = it.y + Math.sin(a) * it.amp * 0.6; g.rotation.y += dt * it.spin; break; }
         case "drop": case "rise": {   // triggered when the camera closes in; eases to the path height, then sways
           if (!it.trig && it.z > camZ - (it.r2 || 26)) it.trig = true;
-          if (it.trig) { it.trigT = Math.min(1, it.trigT + dt * 1.6); const k = 1 - Math.pow(1 - it.trigT, 3); g.position.y = it.y + (it.y2 - it.y) * k + (it.trigT >= 1 ? Math.sin(time * 2) * (it.amp || 0) : 0); }
+          if (it.trig) { it.trigT = Math.min(1, it.trigT + dt * 1.6); const k = 1 - Math.pow(1 - it.trigT, 3); g.position.y = it.y + (it.y2 - it.y) * k + (it.trigT >= 1 ? Math.sin(T * 2) * (it.amp || 0) : 0); }
           break;
         }
-        case "bob":   g.position.y = it.y + Math.sin(time * it.freq + it.ph) * it.amp; g.rotation.y += dt * it.spin; break;
-        case "tumble": g.rotation.x += dt * it.spin * 0.7; g.rotation.y += dt * it.spin; g.position.y = it.y + Math.sin(time * it.freq + it.ph) * it.amp; break;
+        case "bob":   g.position.y = it.y + Math.sin(T * it.freq + it.ph) * it.amp; g.rotation.y += dt * it.spin; break;
+        case "tumble": g.rotation.x += dt * it.spin * 0.7; g.rotation.y += dt * it.spin; g.position.y = it.y + Math.sin(T * it.freq + it.ph) * it.amp; break;
       }
       // materialise
       const sc = Math.min(1, it.age * 4);
@@ -499,8 +506,8 @@ export class Glass {
       const impact = hit || { lx: 0, ly: 0, dir: [0, 0, -1] };
       // centre frame of the pane without its w/h/t scale (shards are built in metres)
       this._mat.compose(it.mesh.position, this._qI, this._one).premultiply(it.g.matrixWorld);
-      const sc = it.special === "gold" ? this.goldC : it.special === "bomb" ? this.bombC : pal.glass;
-      const sr = it.special === "gold" ? this.goldRim : it.special === "bomb" ? this.bombRim : pal.primary;
+      const sc = it.special === "gold" ? this.goldC : it.special === "bomb" ? this.bombC : it.special === "key" ? this.keyC : it.fort ? this.fortC : pal.glass;
+      const sr = it.special === "gold" ? this.goldRim : it.special === "bomb" ? this.bombRim : it.special === "key" ? this.keyRim : pal.primary;
       this.shards.spawn(this._mat, it.w, it.h, it.t, impact.lx, impact.ly, impact.dir, sc, sr, Math.min(42, n));
       // impact sparkle in world space
       const wp = this._v.set(impact.lx / it.w, impact.ly / it.h, 0).applyMatrix4(it.mesh.matrixWorld);
