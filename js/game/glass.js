@@ -1,7 +1,7 @@
 /* 創造的破壊 // glass.js — the things you break: panes, crystals (pyramids), cubes.
    Pools + per-stage spawner + motion + swept collision helpers + break dispatch. */
 import * as THREE from "three";
-import { HALL_W, HALL_H } from "./world.js?v=32";
+import { HALL_W, HALL_H } from "./world.js?v=33";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];

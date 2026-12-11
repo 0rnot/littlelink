@@ -1,21 +1,23 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=32";
-import { Post } from "./post.js?v=32";
-import { World, HALL_H } from "./world.js?v=32";
-import { Glass } from "./glass.js?v=32";
-import { ShardClouds } from "./shatter.js?v=32";
-import { Balls, BALL_R } from "./balls.js?v=32";
-import { FX } from "./fx.js?v=32";
-import { Audio } from "./audio.js?v=32";
+import { STAGES } from "./palette.js?v=33";
+import { Post } from "./post.js?v=33";
+import { World, HALL_H } from "./world.js?v=33";
+import { Glass } from "./glass.js?v=33";
+import { ShardClouds } from "./shatter.js?v=33";
+import { Balls, BALL_R } from "./balls.js?v=33";
+import { FX } from "./fx.js?v=33";
+import { Audio } from "./audio.js?v=33";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, playGacha } from "./build.js?v=32";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, playGacha } from "./build.js?v=33";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
 const STAGE_LEN = 360;           // metres per stage
 const CAM_Y = 1.7;
 const START_BALLS = 25;
+const SHOP_PRICE = [3, 5, 9, 15, 24];
+const SCRAP = [1, 2, 4, 7, 12];
 /* v5 (2026-12-10): combo milestones — label, sub line, bonus balls, colour */
 const MILESTONES = [
   [10, "NICE", 2, "#19f0ff"], [25, "GREAT", 3, "#3dff9a"], [50, "AMAZING", 5, "#ffb84a"],
@@ -412,7 +414,18 @@ export class Game {
   }
   /** footer: the picked panel in big text + what you can do with it */
   detailHTML() {
-    const s = this.sel, it = s && (s.uid != null ? this.item(s.uid) : s.slot != null ? this.item(this.slotsOf(s.kind)[s.slot]) : null);
+    const s = this.sel;
+    if (s && s.shop != null) {
+      const o = this.shop[s.shop]; if (!o || o.sold) return `<div class="dt hint"><p>売り切れ</p></div>`;
+      const T = MODS[o.id] || TRAITS[o.id], ok = this.chips >= o.price;
+      const pair = this.inv.some(x => x.kind === o.kind && x.id === o.id && x.r === o.r && o.r < TOP);
+      return `<div class="dt r${o.r}">${badgeHTML(o, "big")}<div class="dt-t">
+        <p class="dt-n"><b>${T.name}</b><span class="dt-r">${RAR[o.r]}</span><span class="dt-g">${o.kind === "act" ? "アクティブ" : "パッシブ"} · ${T.g}${o.kind === "act" ? " · " + typeOf(o) : ""}</span></p>
+        <p class="dt-d">${T.d(T.v[o.r], o.r)}</p>${pair ? `<p class="dt-s">買うと手持ちと合成できる</p>` : ""}
+        <p class="dt-v">${valsOf(o).map((v, i) => `<span class="${i === o.r ? "on" : ""}">${RAR[i]} ${v}</span>`).join("")}</p>
+      </div><div class="dt-bs"><button type="button" class="dt-b buy" data-do="buy" ${ok ? "" : "disabled"}>購入 ◆${o.price}</button></div></div>`;
+    }
+    const it = s && (s.uid != null ? this.item(s.uid) : s.slot != null ? this.item(this.slotsOf(s.kind)[s.slot]) : null);
     if (!s) return `<div class="dt hint"><p>パネルをタップすると効果が大きく出ます。光っている枠をタップで装着・入れ替え</p></div>`;
     if (!it) return `<div class="dt hint"><p>${s.kind === "act" ? "アクティブ" : "パッシブ"}枠 ${s.slot + 1} は空きです。下の所持から選んでください</p></div>`;
     const T = MODS[it.id] || TRAITS[it.id], vals = valsOf(it), on = this.equipped(it.uid);
@@ -421,6 +434,7 @@ export class Game {
     if (!on) btns.push(`<button type="button" class="dt-b go" data-do="equip">装着</button>`);
     else btns.push(`<button type="button" class="dt-b" data-do="off">外す</button>`);
     if (this.mergeable(it)) btns.push(`<button type="button" class="dt-b mg" data-do="merge">合成 → ${RAR[it.r + 1]}</button>`);
+    if (!on) btns.push(`<button type="button" class="dt-b sc" data-do="scrap">分解 +◆${SCRAP[it.r]}</button>`);
     return `<div class="dt r${it.r}">${badgeHTML(it, "big")}<div class="dt-t">
       <p class="dt-n"><b>${T.name}</b><span class="dt-r">${RAR[it.r]}</span><span class="dt-g">${T.g} · ${ty}</span></p>
       <p class="dt-d">${T.d(this.val(it), it.r)}</p>
@@ -444,13 +458,18 @@ export class Game {
     const s = this.sel;
     const tb = e.target.closest("[data-tab]");
     if (tb) { this.tab = tb.dataset.tab; if (s && s.uid != null) this.sel = null; this.audio.gachaTick(0); this.rerender(); return true; }
+    const shp = e.target.closest("[data-shop]");
+    if (shp) { const i = +shp.dataset.shop; this.sel = s && s.shop === i ? null : { shop: i }; this.audio.gachaTick(1); this.rerender(); return true; }
+    if (e.target.closest("[data-reroll]")) { this.reroll(); return true; }
     const dob = e.target.closest("[data-do]");
+    if (dob && s && s.shop != null) { if (dob.dataset.do === "buy") this.buy(s.shop); return true; }
     if (dob && s) {
       const it = s.uid != null ? this.item(s.uid) : this.item(this.slotsOf(s.kind)[s.slot]);
       if (!it) return true;
       const S = this.slotsOf(it.kind), act = dob.dataset.do;
       if (act === "equip") { let i = S.indexOf(null); if (it.kind === "pas") { const dup = S.findIndex(u => u && this.item(u) && this.item(u).id === it.id); if (dup >= 0) i = dup; } if (i < 0) { this.sel = { uid: it.uid, kind: it.kind }; this.banner("枠がいっぱい // 入れ替える枠をタップ"); this.rerender(); return true; } this.place(it.uid, i); this.sel = null; }
       else if (act === "off") { const j = S.indexOf(it.uid); if (j >= 0) S[j] = null; this.sel = null; this.tab = it.kind; this.audio.gachaTick(0); }
+      else if (act === "scrap") { if (!this.equipped(it.uid)) { this.inv = this.inv.filter(x => x !== it); this.chips += SCRAP[it.r]; this.sel = null; this.audio.gachaTick(3); this.banner(`分解 // ${(MODS[it.id] || TRAITS[it.id]).name} → ◆+${SCRAP[it.r]}`); } }
       else if (act === "merge") { const n = this.merge(it.uid); this.sel = n ? { uid: n.uid, kind: n.kind } : null; if (n) { this.mergeFx = true; this.banner(`合成 // ${(MODS[n.id] || TRAITS[n.id]).name} → ${RAR[n.r]}`); } }
       this.recalc(); this.rerender(); return true;
     }
@@ -495,6 +514,7 @@ export class Game {
   costs() { const k = 1 - this.pv("discount"); return [Math.max(1, Math.round(COST1 * k)), Math.max(1, Math.round(COST5 * k))]; }
   openSupply() {
     this.state = "supply"; this.sel = null; this.tab = "act"; this.sheetFresh = true;
+    this.rerollN = 0; this.stockShop();
     this.audio.padChord(STAGES[this.stageIdx % STAGES.length].chord);
     this.el.overlay.hidden = false;
     this.renderSupply();
@@ -508,9 +528,39 @@ export class Game {
       `<div class="sp-top"><p class="sh-k">// SUPPLY — STAGE ${pad2(this.stageIdx)} CLEAR</p><span class="sp-chip"><i>◆</i><b>${this.chips}</b><small>CHIP</small></span></div>
        <div class="sp-gacha"><button type="button" class="sp-g" data-g="1" ${this.chips < c1 ? "disabled" : ""}><i class="sp-cap"></i><span>単発<b>◆${c1}</b></span></button><button type="button" class="sp-g x5" data-g="5" ${this.chips < c5 ? "disabled" : ""}><i class="sp-cap"></i><i class="sp-cap"></i><i class="sp-cap"></i><span>5 連<b>◆${c5}</b><small>SR 以上 1 枚確定</small></span></button></div>
        <p class="sp-pity">SSR 以上確定まで あと <b>${PITY - this.pity}</b> 回</p>`,
-      this.buildHTML(),
+      this.shopHTML() + this.buildHTML(),
       `<button class="sh-go" data-sp="go" type="button">出発 ▶ STAGE ${pad2(this.stageIdx + 1)}</button>`) + `<div class="sp-gx" hidden></div>`;
     if (keepGx) { const nw = this.el.overlay.querySelector(".sp-gx"); nw.replaceWith(keepGx); }
+  }
+  /* ---- SHOP: 3 offers to buy outright (no UR), reroll gets dearer, scrap gives CHIP back ---- */
+  shopPrice(r) { return Math.max(1, Math.round(SHOP_PRICE[r] * (1 - this.pv("discount")))); }
+  stockShop() {
+    const luck = this.pv("luck") || 1, out = [];
+    const eq = this.slotMods().concat(this.pslots.map(u => u && this.item(u)).filter(Boolean)).filter(x => x.r < 3);
+    if (eq.length) { const b = eq[Math.random() * eq.length | 0]; out.push({ kind: b.kind, id: b.id, r: b.r }); }   // merge bait
+    while (out.length < 3) { const it = rollItem(Math.min(3, rollRarity(luck, false, false))); if (!out.some(o => o.kind === it.kind && o.id === it.id)) out.push(it); }
+    this.shop = out.sort(() => Math.random() - 0.5).map(o => ({ ...o, price: this.shopPrice(o.r), sold: false }));
+  }
+  rerollCost() { return 2 + this.rerollN; }
+  reroll() {
+    const c = this.rerollCost(); if (this.chips < c) return;
+    this.chips -= c; this.rerollN++; this.sel = null; this.stockShop(); this.audio.gachaRise(); this.shopFx = true; this.rerender();
+  }
+  buy(i) {
+    const o = this.shop[i]; if (!o || o.sold || this.chips < o.price) return;
+    this.chips -= o.price; o.sold = true;
+    const it = this.addItem({ kind: o.kind, id: o.id, r: o.r });
+    this.audio.gachaReveal(o.r);
+    this.sel = { uid: it.uid, kind: it.kind }; this.tab = it.kind;
+    this.banner(`購入 // ${RAR[o.r]} ${(MODS[o.id] || TRAITS[o.id]).name}${this.equipped(it.uid) ? " を装着" : " を所持に追加"}`);
+    this.rerender();
+  }
+  shopHTML() {
+    if (!this.shop) return "";
+    const fx = this.shopFx ? " fx" : ""; this.shopFx = false;
+    return `<div class="bd-sec shop${fx}"><p class="bd-h"><b>ショップ</b><span>タップで詳細 → 購入</span><button type="button" class="sh-rr" data-reroll ${this.chips < this.rerollCost() ? "disabled" : ""}>↻ 入れ替え ◆${this.rerollCost()}</button></p>
+      <div class="shop-row">${this.shop.map((o, i) => o.sold ? `<div class="so sold"><span class="so-x">SOLD</span></div>`
+        : `<button type="button" class="so r${o.r}${this.sel && this.sel.shop === i ? " sel" : ""}" data-shop="${i}">${badgeHTML(o)}<span class="so-t"><b>${(MODS[o.id] || TRAITS[o.id]).name}</b><small>${o.kind === "act" ? "アクティブ" : "パッシブ"} · ${(MODS[o.id] || TRAITS[o.id]).g}</small></span><span class="so-p${this.chips < o.price ? " no" : ""}">◆${o.price}</span>${this.inv.some(x => x.kind === o.kind && x.id === o.id && x.r === o.r && o.r < TOP) ? `<span class="pt-m">合成</span>` : ""}</button>`).join("")}</div></div>`;
   }
   pull(n) {
     const [c1, c5] = this.costs(), cost = n === 1 ? c1 : c5;
