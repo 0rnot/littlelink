@@ -1,15 +1,15 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=31";
-import { Post } from "./post.js?v=31";
-import { World, HALL_H } from "./world.js?v=31";
-import { Glass } from "./glass.js?v=31";
-import { ShardClouds } from "./shatter.js?v=31";
-import { Balls, BALL_R } from "./balls.js?v=31";
-import { FX } from "./fx.js?v=31";
-import { Audio } from "./audio.js?v=31";
+import { STAGES } from "./palette.js?v=32";
+import { Post } from "./post.js?v=32";
+import { World, HALL_H } from "./world.js?v=32";
+import { Glass } from "./glass.js?v=32";
+import { ShardClouds } from "./shatter.js?v=32";
+import { Balls, BALL_R } from "./balls.js?v=32";
+import { FX } from "./fx.js?v=32";
+import { Audio } from "./audio.js?v=32";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, playGacha } from "./build.js?v=31";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, playGacha } from "./build.js?v=32";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
