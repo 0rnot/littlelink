@@ -1,15 +1,15 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=34";
-import { Post } from "./post.js?v=34";
-import { World, HALL_H } from "./world.js?v=34";
-import { Glass } from "./glass.js?v=34";
-import { ShardClouds } from "./shatter.js?v=34";
-import { Balls, BALL_R } from "./balls.js?v=34";
-import { FX } from "./fx.js?v=34";
-import { Audio } from "./audio.js?v=34";
+import { STAGES } from "./palette.js?v=35";
+import { Post } from "./post.js?v=35";
+import { World, HALL_H } from "./world.js?v=35";
+import { Glass } from "./glass.js?v=35";
+import { ShardClouds } from "./shatter.js?v=35";
+import { Balls, BALL_R } from "./balls.js?v=35";
+import { FX } from "./fx.js?v=35";
+import { Audio } from "./audio.js?v=35";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=34";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=35";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
@@ -224,6 +224,7 @@ export class Game {
     const gq = /[?&]give=([\w:,]+)/.exec(location.search);
     if (gq) for (const t of gq[1].split(",")) { const [id, r] = t.split(":"); if (MODS[id]) this.addItem({ kind: "act", id, r: +r || 0 }); else if (TRAITS[id]) this.addItem({ kind: "pas", id, r: +r || 0 }); }
     const cq = /[?&]chips=(\d+)/.exec(location.search); if (cq) this.chips = +cq[1];
+    this.synNew = null;   // synergies you start with are not news
     const kq = /[?&]kind=(\w+)/.exec(location.search); this.glass.forceKind = kq ? kq[1] : null;
     this.renderBuildHUD();
     this.stats.runs += 1; this.saveStats();
@@ -344,15 +345,21 @@ export class Game {
 
   showTitle() {
     this.el.overlay.hidden = false;
-    this.el.overlay.innerHTML = `<div class="cd-card">
+    const st = STARTS[this.meta.start] && this.meta.starts.includes(this.meta.start) ? STARTS[this.meta.start].name : "標準";
+    this.el.overlay.innerHTML = `<div class="cd-card cd-title">
       <p class="cd-k">// AMUSEMENT UNIT 01</p>
       <h2 class="cd-h glitch" data-text="SHATTER RUN">SHATTER RUN</h2>
       <p class="cd-sub">BREAK THE GLASS. KEEP MOVING.</p>
-      <p class="cd-body">止まらない廊下を進む。ガラスは玉で割る。<br>結晶を割ると玉が増え、割り損ねた板にぶつかると玉を失う。<br>割り続けると COMBO と OVERDRIVE が貯まる。赤い板は周りごと吹き飛び、金の板は大当たり。<br>玉が 0 のときにぶつかったら、そこまで。<br>弱点（CRITICAL）を撃つと CHIP が貯まり、ステージの合間にガチャでパネルを引ける。<br>アクティブ 3 枚は並べた順に発動し、順番で玉の挙動が変わる。同じ系統を並べると共鳴。<br>4 ステージごとにボス。倒すとレリック。死んでも SHARD が残り、ARCHIVE で解放に使える。</p>
+      <ul class="tt-rules">
+        <li><i>●</i><b>${isTouch ? "タップ" : "クリック"}した所へ玉を投げる</b><span>ガラスを割って進む。長押しで連投</span></li>
+        <li><i>◇</i><b>玉は残機</b><span>結晶で増え、割り損ねた板に当たると減る。0 で終わり</span></li>
+        <li><i>✛</i><b>光る弱点を狙う</b><span>CRITICAL で CHIP。ステージの合間にパネルを入手</span></li>
+        <li><i>⋔</i><b>パネルは左から順に発動</b><span>並べ方で玉の動きが変わる。同じ系統で共鳴</span></li>
+        <li class="boss"><i>☠</i><b>4 ステージごとにボス</b><span>倒すとレリック。SHARD は次のランに残る</span></li>
+      </ul>
       <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO ENTER" : "CLICK TO ENTER"}</button>
-      <button class="cd-btn cd-arch" data-act="archive" type="button">ARCHIVE ◇${this.meta.shard}</button>
-      <p class="cd-fine">始め方: ${STARTS[this.meta.start] ? STARTS[this.meta.start].name : "標準"}${this.meta.ascSel ? ` ・ 昇格 A${this.meta.ascSel}` : ""}</p>
-      <p class="cd-hint">${isTouch ? "タップした場所へ投げる ／ 長押しで連投" : "クリックした場所へ投げる ／ 長押しで連投 ／ Space: 正面へ ／ P: 一時停止 ／ M: 音"}</p>
+      <button class="cd-btn cd-arch" data-act="archive" type="button">ARCHIVE <span>◇${this.meta.shard}</span></button>
+      <p class="cd-fine">始め方: ${st}${this.meta.ascSel ? ` ・ 昇格 A${this.meta.ascSel}` : ""}${isTouch ? "" : " ／ Space: 正面へ ・ P: 一時停止 ・ M: 音"}</p>
       <p class="cd-fine">BEST ${fmt(this.stats.bestScore || 0)} pts — ${fmt(this.stats.best)} m — MAX COMBO ${this.stats.bestCombo || 0} — 出撃 ${this.stats.runs} 回</p>
     </div>`;
   }
@@ -361,18 +368,18 @@ export class Game {
     const nb = this.newBest || {};
     const isBest = nb.score || nb.dist || nb.combo;
     const cell = (k, v, isNew) => `<div class="${isNew ? "new" : ""}"><span>${k}</span><b>${v}</b></div>`;
-    this.el.overlay.innerHTML = `<div class="cd-card">
-      <p class="cd-k">// SIGNAL LOST</p>
-      <h2 class="cd-h">${isBest ? "記録更新" : "衝突"}</h2>
-      <p class="cd-big">${fmt(this.score)}<small> pts</small></p>${nb.score ? `<p class="cd-newbest">NEW BEST SCORE</p>` : ""}
-      <div class="cd-res">${cell("DISTANCE", fmt(this.dist) + " m", nb.dist)}${cell("MAX COMBO", this.maxCombo, nb.combo)}${cell("STAGE", pad2(this.stageIdx + 1), false)}${cell("GLASS", this.glassCount, false)}${cell("CRITICAL", this.crits + (this.bestCritChain > 1 ? ` <small>(最大 ${this.bestCritChain} 連続)</small>` : ""), false)}${cell("MISS", this.misses, false)}</div>
-      <p class="cd-sub">BEST ${fmt(this.stats.bestScore)} pts — ${fmt(this.stats.best)} m — COMBO ${this.stats.bestCombo}</p>
-      <div class="cd-build">${this.slotMods().map(m => badgeHTML(m)).join("")}${this.relics.map(id => `<span class="pb rel"><i>${RELICS[id].icon}</i></span>`).join("")}${this.syn ? this.syn.list.filter(x => x.lv).map(x => `<span class="sy l${x.lv}"><b>${x.g}共鳴 Lv${x.lv}</b></span>`).join("") : ""}</div>
-      ${this.settled ? `<p class="cd-shard">◇ +${this.settled.got} SHARD <small>（合計 ${this.meta.shard}）</small></p>${this.settled.ascUp ? `<p class="cd-newbest">昇格 A${this.meta.asc} が開いた</p>` : ""}${(() => { const n = this.nextUnlock(); return n ? `<p class="cd-hint">次の解放「${n[1]}」まで あと ◇${Math.max(0, n[0] - this.meta.shard)}</p>` : ""; })()}` : ""}
-      <button class="cd-btn cd-start" data-act="start" type="button">${isTouch ? "TAP TO RE-ENTER" : "CLICK TO RE-ENTER"}</button>
-      <button class="cd-btn cd-arch" data-act="archive" type="button">ARCHIVE</button>
-      <p class="cd-hint">割った分は、記録に残ります。</p>
-    </div>`;
+    const cellS = (k, v, isNew) => `<div class="${isNew ? "new" : ""}"><span>${k}</span><b>${v}</b></div>`;
+    const syn = this.syn ? this.syn.list.filter(x => x.lv).map(x => `<span class="sy l${x.lv}"><b>${x.g}共鳴 Lv${x.lv}</b></span>`).join("") : "";
+    const nu = this.nextUnlock();
+    this.el.overlay.innerHTML = `<div class="cd-sheet dead fresh"><div class="sh-hd"><p class="sh-k">SIGNAL LOST <span>STAGE ${pad2(this.stageIdx + 1)}</span></p><p class="sh-t">${isBest ? "記録更新" : "衝突"}</p></div>
+      <div class="sh-body">
+        <p class="dd-score">${fmt(this.score)}<small> pts</small></p>${nb.score ? `<p class="dd-new">NEW BEST SCORE</p>` : ""}
+        <div class="dd-res">${cellS("DISTANCE", fmt(this.dist) + " m", nb.dist)}${cellS("MAX COMBO", this.maxCombo, nb.combo)}${cellS("GLASS", this.glassCount, false)}${cellS("CRITICAL", this.crits + (this.bestCritChain > 1 ? ` <small>最大 ${this.bestCritChain} 連続</small>` : ""), false)}${cellS("MISS", this.misses, false)}${cellS("BOSS", this.bossKills || 0, false)}</div>
+        <div class="dd-build"><p class="dd-h">最後の編成</p><div class="dd-row">${this.slotMods().map(m => badgeHTML(m)).join(`<i class="sp-pk-a">▶</i>`) || `<span class="dd-none">アクティブなし</span>`}${this.relics.map(id => `<span class="pb rel" title="${RELICS[id].name}"><i>${RELICS[id].icon}</i></span>`).join("")}</div>${syn ? `<div class="syn">${syn}</div>` : ""}</div>
+        ${this.settled ? `<div class="dd-shard"><b>◇ +${this.settled.got}</b><span>SHARD を獲得 ・ 合計 ${this.meta.shard}</span>${this.settled.ascUp ? `<em>昇格 A${this.meta.asc} が開いた</em>` : ""}${nu ? `<small>次の解放「${nu[1]}」まで あと ◇${Math.max(0, nu[0] - this.meta.shard)}${nu[0] <= this.meta.shard ? " ・ ARCHIVE で解放できる" : ""}</small>` : ""}</div>` : ""}
+        <p class="dd-best">BEST ${fmt(this.stats.bestScore)} pts — ${fmt(this.stats.best)} m — COMBO ${this.stats.bestCombo}</p>
+      </div>
+      <div class="sh-ft"><div class="dd-btns"><button class="sh-go" data-act="start" type="button">もう一度 ▶</button><button class="dd-arch" data-act="archive" type="button">ARCHIVE${nu && nu[0] <= this.meta.shard ? `<i class="sp-dot"></i>` : ""}</button></div></div></div>`;
   }
   /* ---------- v8/v9 build: inventory, 3 ordered actives, 5 passive slots, merge, gacha ---------- */
   pv(id) { const r = this.pas[id]; return r == null ? 0 : valAt(TRAITS[id], r); }
@@ -528,7 +535,7 @@ export class Game {
       </div><div class="dt-bs"><button type="button" class="dt-b buy" data-do="buy" ${ok ? "" : "disabled"}>購入 ◆${o.price}</button></div></div>`;
     }
     const it = s && (s.uid != null ? this.item(s.uid) : s.slot != null ? this.item(this.slotsOf(s.kind)[s.slot]) : null);
-    if (!s) return `<div class="dt hint"><p>パネルをタップすると効果が大きく出ます。光っている枠をタップで装着・入れ替え</p></div>`;
+    if (!s) return `<div class="dt hint"><p>${this.state === "supply" && this.spTab !== "build" ? "ショップのパネルをタップ → 効果を見て購入。手に入れたパネルは「編成」で並べる" : "パネルをタップすると効果が大きく出ます。光っている枠をタップで装着・入れ替え"}</p></div>`;
     if (!it) return `<div class="dt hint"><p>${s.kind === "act" ? "アクティブ" : "パッシブ"}枠 ${s.slot + 1} は空きです。下の所持から選んでください</p></div>`;
     const T = MODS[it.id] || TRAITS[it.id], vals = valsOf(it), on = this.equipped(it.uid);
     const ty = typeOf(it);
@@ -620,6 +627,7 @@ export class Game {
     this.state = "supply"; this.sel = null; this.tab = "act"; this.sheetFresh = true;
     if (this.hasR("vault")) { const v = Math.min(5, Math.floor(this.chips / 10)); if (v) { this.chips += v; this.banner(`金庫 // 利息 ◆+${v}`); } }
     this.rerollN = 0; this.stockShop();
+    this.spTab = this.chips >= Math.min(this.costs()[0], ...this.shop.map(o => o.price)) ? "get" : "build";
     this.audio.padChord(STAGES[this.stageIdx % STAGES.length].chord);
     this.el.overlay.hidden = false;
     this.renderSupply();
@@ -629,11 +637,16 @@ export class Game {
     const [c1, c5] = this.costs();
     const gxOld = this.el.overlay.querySelector(".sp-gx");
     const keepGx = gxOld && !gxOld.hidden ? gxOld : null;
+    const get = this.spTab !== "build";
+    // 編成 tab gets a dot when something there wants attention: a merge, an empty slot with a spare panel
+    const spare = (k) => this.inv.some(x => x.kind === k && !this.equipped(x.uid));
+    const todo = this.inv.some(x => this.mergeable(x)) || (this.slots.includes(null) && spare("act")) || (this.pslots.includes(null) && spare("pas"));
+    const gacha = `<div class="sp-gacha"><button type="button" class="sp-g" data-g="1" ${this.chips < c1 ? "disabled" : ""}><i class="sp-cap"></i><span>単発<b>◆${c1}</b></span></button><button type="button" class="sp-g x5" data-g="5" ${this.chips < c5 ? "disabled" : ""}><i class="sp-cap"></i><i class="sp-cap"></i><i class="sp-cap"></i><span>5 連<b>◆${c5}</b><small>SR 以上 1 枚確定</small></span></button></div>
+       <p class="sp-pity">SSR 以上確定まで あと <b>${PITY - this.pity}</b> 回</p>`;
     this.el.overlay.innerHTML = this.sheetHTML("supply",
-      `<div class="sp-top"><p class="sh-k">// SUPPLY — STAGE ${pad2(this.stageIdx)} CLEAR</p><span class="sp-chip"><i>◆</i><b>${this.chips}</b><small>CHIP</small></span></div>
-       <div class="sp-gacha"><button type="button" class="sp-g" data-g="1" ${this.chips < c1 ? "disabled" : ""}><i class="sp-cap"></i><span>単発<b>◆${c1}</b></span></button><button type="button" class="sp-g x5" data-g="5" ${this.chips < c5 ? "disabled" : ""}><i class="sp-cap"></i><i class="sp-cap"></i><i class="sp-cap"></i><span>5 連<b>◆${c5}</b><small>SR 以上 1 枚確定</small></span></button></div>
-       <p class="sp-pity">SSR 以上確定まで あと <b>${PITY - this.pity}</b> 回</p>`,
-      this.shopHTML() + this.buildHTML(),
+      `<div class="sp-top"><p class="sh-k">SUPPLY <span>STAGE ${pad2(this.stageIdx)} CLEAR</span></p><span class="sp-chip"><i>◆</i><b>${this.chips}</b><small>CHIP</small></span></div>
+       <div class="sp-seg"><button type="button" data-sp-tab="get" class="${get ? "on" : ""}">入手<small>ガチャ・ショップ</small></button><button type="button" data-sp-tab="build" class="${get ? "" : "on"}">編成${todo ? `<i class="sp-dot"></i>` : ""}<small>装着・並べ替え・合成</small></button></div>`,
+      get ? `<div class="sp-get"><div class="bd-sec gacha"><p class="bd-h"><b>ガチャ</b><span>ランダムに 1 枚 / 5 枚</span></p>${gacha}</div>${this.shopHTML()}${this.buildPeek()}</div>` : this.buildHTML(),
       `<button class="sh-go" data-sp="go" type="button">出発 ▶ STAGE ${pad2(this.stageIdx + 1)}</button>`) + `<div class="sp-gx" hidden></div>`;
     if (keepGx) { const nw = this.el.overlay.querySelector(".sp-gx"); nw.replaceWith(keepGx); }
   }
@@ -659,6 +672,11 @@ export class Game {
     this.sel = { uid: it.uid, kind: it.kind }; this.tab = it.kind;
     this.banner(`購入 // ${RAR[o.r]} ${(MODS[o.id] || TRAITS[o.id]).name}${this.equipped(it.uid) ? " を装着" : " を所持に追加"}`);
     this.rerender();
+  }
+  /** 入手 tab: a one-line look at the current build, tap to go to 編成 */
+  buildPeek() {
+    const a = this.slots.map(u => u && this.item(u)), p = this.pslots.map(u => u && this.item(u));
+    return `<button type="button" class="sp-peek" data-peek><span class="sp-pk-h">いまの編成</span><span class="sp-pk-b">${a.map(it => badgeHTML(it)).join(`<i class="sp-pk-a">▶</i>`)}<i class="sp-pk-s"></i>${p.map(it => badgeHTML(it)).join("")}</span><span class="sp-pk-go">編成へ ›</span></button>`;
   }
   shopHTML() {
     if (!this.shop) return "";
@@ -689,13 +707,16 @@ export class Game {
   }
   supplyClick(e) {
     if (this.pulling) return;
+    const tb = e.target.closest("[data-sp-tab]");
+    if (tb) { this.spTab = tb.dataset.spTab; this.sel = null; this.audio.gachaTick(0); this.renderSupply(); const b = this.el.overlay.querySelector(".sh-body"); if (b) b.scrollTop = 0; return; }
+    if (e.target.closest("[data-peek]")) { this.spTab = "build"; this.sel = null; this.audio.gachaTick(0); this.renderSupply(); return; }
     const g = e.target.closest("[data-g]"); if (g) { this.pull(+g.dataset.g); return; }
     if (e.target.closest("[data-sp=go]")) { this.depart(); return; }
     this.buildClick(e);
   }
   depart() {
     if (this.state !== "supply") return;
-    this.state = "play"; this.sel = null;
+    this.state = "play"; this.sel = null; this.synNew = null;
     this.charges.shield = 1; this.shieldT = 0;
     this.el.overlay.hidden = true; this.last = performance.now();
     const S = STAGES[this.stageIdx % STAGES.length], nm = NEW_MECH[this.stageIdx];
@@ -740,12 +761,15 @@ export class Game {
   startBoss() {
     const kind = this.bossN % 3, first = this.bossN === 0; this.bossN++;
     this.bossDone = this.stageIdx;
+    // the arena is neutral ground: end any zone and keep the next one until after the gate
+    if (this.zone || this.zonePlan) { this.zone = null; this.zonePlan = null; this.world.fogTarget = 210; this.gMul = 1; this.balls.g = 10.5; this.balls.wind = 0; this.zoneSpeed = 1; this.world.setMotes(null); this.world.setZoneMark(null); if (this.el.zone) this.el.zone.className = "cd-zone"; }
+    this.nextZoneZ = Math.min(this.nextZoneZ, this.nextGate - 80);
     for (const o of this.glass.items) if (o.alive && o.g.position.z < this.camZ - 1) this.glass.kill(o);
     const z = this.camZ - 16, need = 2 + Math.floor(this.stageIdx / 4), tok = ++this.bossTok || (this.bossTok = 1);
     const parts = [], extra = [];
     const plate = (x, y, o) => {
       const p = this.glass.pane(x, y, z, o.w || 2.3, o.h || 2.1, Object.assign({ fort: true, crit: true, motion: "slide", amp: 0.8, freq: 0.6 }, o));
-      if (!p) return; p.edges.material = this.glass.edgeBoss; p.follow = true; p.boss = true; p.bossTok = tok; p.bhp = need; p.bmax = need; this.glass.moveCrit(p);
+      if (!p) return; p.mesh.material = this.glass.bossMat; p.edges.material = this.glass.edgeBoss; p.follow = true; p.boss = true; p.bossTok = tok; p.bhp = need; p.bmax = need; this.glass.moveCrit(p);
       if (p.keys) for (const k of p.keys) { k.follow = true; extra.push(k); }
       parts.push(p);
     };
@@ -756,8 +780,9 @@ export class Game {
     else { name = "砲台群"; plate(-2.0, CAM_Y + 0.9, { amp: 1.4, freq: 0.5 }); plate(2.0, CAM_Y + 2.6, { amp: 1.4, freq: 0.5, ph: 3.1 }); turret(-4.4, 1.2); turret(4.4, 1.2); turret(-4.4, 5.4); turret(4.4, 5.4); }
     const limit = (first ? 24 : 20) - (this.asc >= 3 ? 4 : 0);
     this.boss = { kind, name, tok, parts, extra, t: limit, max: limit, phase: 1, need };
-    this.praise(`BOSS // ${name}`, `光る弱点だけが効く。当てるたびに弱点が動く — ${limit} 秒`, "#ff4b6e", 5);
+    setTimeout(() => { if (this.boss) this.praise("弱点だけが効く", `当てるたびに弱点が動く — 残り ${Math.ceil(this.boss.t)} 秒`, "#ff4b6e", 3); }, 1700);
     this.audio.boom(); this.shake = Math.max(this.shake, reduced ? 0.1 : 0.5);
+    { const w = document.createElement("div"); w.className = "cd-warn"; w.innerHTML = `<i></i><b>WARNING</b><span>BOSS // ${name}</span><i></i>`; this.stage.querySelector(".cd-hud").appendChild(w); setTimeout(() => w.remove(), 2000); }
     this.bossUI();
   }
   bossAlive(p) { return p.alive && p.bossTok === this.boss.tok; }

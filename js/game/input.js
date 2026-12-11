@@ -10,7 +10,7 @@ export class Input {
     this.pointerType = "mouse";
 
     el.addEventListener("pointerdown", (e) => {
-      if (e.target.closest && e.target.closest("button, a")) return;
+      if (e.target.closest && e.target.closest("button, a, .cd-sheet")) return;
       this.pointerType = e.pointerType;
       if (this.anyCb) this.anyCb();
       const r = el.getBoundingClientRect();

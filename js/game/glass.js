@@ -1,7 +1,7 @@
 /* 創造的破壊 // glass.js — the things you break: panes, crystals (pyramids), cubes.
    Pools + per-stage spawner + motion + swept collision helpers + break dispatch. */
 import * as THREE from "three";
-import { HALL_W, HALL_H } from "./world.js?v=34";
+import { HALL_W, HALL_H } from "./world.js?v=35";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -37,6 +37,7 @@ export class Glass {
     /* v8: FORTRESS (only the weak spot breaks it) and LOCK (a key on the corner opens it) */
     const std1 = (o) => Object.assign(new THREE.MeshStandardMaterial(o), { forceSinglePass: true });
     this.fortMat = std1({ color: 0x6a7690, metalness: 0.75, roughness: 0.3, transparent: true, opacity: 0.86, envMapIntensity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+    this.bossMat = std1({ color: 0x4a1424, metalness: 0.8, roughness: 0.32, transparent: true, opacity: 0.94, emissive: 0x3a0010, emissiveIntensity: 0.6, envMapIntensity: 0.9, side: THREE.DoubleSide, depthWrite: false });
     this.edgeFort = new THREE.LineBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.8), transparent: true, opacity: 1 });
     this.edgeBoss = new THREE.LineBasicMaterial({ color: new THREE.Color(0xff3a5a).multiplyScalar(2.2), transparent: true, opacity: 1 });
     this.lockMat = std1({ color: 0x5a2a8a, metalness: 0.4, roughness: 0.3, transparent: true, opacity: 0.6, emissive: 0x2a0a55, emissiveIntensity: 0.6, side: THREE.DoubleSide, depthWrite: false });

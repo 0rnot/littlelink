@@ -3,7 +3,7 @@
    v6 (2026-12-10): six themes (see palette.js). Floor / sky / ceiling crossfade by theme weights;
    architecture carries its theme per instance so rooms past the next gate already wear the next look. */
 import * as THREE from "three";
-import { STAGES, THEMES, themeIndex } from "./palette.js?v=34";
+import { STAGES, THEMES, themeIndex } from "./palette.js?v=35";
 
 export const HALL_W = 11;       // x ∈ [-5.5, 5.5]
 export const HALL_H = 7;
