@@ -1,15 +1,15 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=30";
-import { Post } from "./post.js?v=30";
-import { World, HALL_H } from "./world.js?v=30";
-import { Glass } from "./glass.js?v=30";
-import { ShardClouds } from "./shatter.js?v=30";
-import { Balls, BALL_R } from "./balls.js?v=30";
-import { FX } from "./fx.js?v=30";
-import { Audio } from "./audio.js?v=30";
+import { STAGES } from "./palette.js?v=31";
+import { Post } from "./post.js?v=31";
+import { World, HALL_H } from "./world.js?v=31";
+import { Glass } from "./glass.js?v=31";
+import { ShardClouds } from "./shatter.js?v=31";
+import { Balls, BALL_R } from "./balls.js?v=31";
+import { FX } from "./fx.js?v=31";
+import { Audio } from "./audio.js?v=31";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, playGacha } from "./build.js?v=30";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, playGacha } from "./build.js?v=31";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
@@ -166,7 +166,7 @@ export class Game {
     this.dist = 0; this.balls_ = START_BALLS; this.stageIdx = 0; this.glassCount = 0; this.crystals = 0;
     this.streak = 0; this.multi = 1; this.time = 0; this.speed = 8; this.invuln = 0; this.deadT = 0;
     this.nextGate = -STAGE_LEN; this.gatePlaced = false; this.throwT = 0;
-    this.inv = []; this.slots = new Array(SLOTS).fill(null); this.pas = {}; this.charges = { shield: 0, revive: 0 }; this.uidN = 0;
+    this.inv = []; this.slots = new Array(SLOTS).fill(null); this.pslots = new Array(PSLOTS).fill(null); this.pas = {}; this.charges = { shield: 1 }; this.shieldT = 0; this.uidN = 0; this.tab = "act"; this.flashSlot = null;
     this.chips = START_CHIPS; this.pity = 0; this.sel = null; this.prof = []; this.cloneQ = []; this.supplyAt = 0; this.bulletT = 0; this.bulletK = 1;
     this.flags = {};
     this.regenT = 0; this.timeScale = 1; this.pickChoices = null; this.collectN = 0; this.lastDeflect = 0; this.toldFort = false; this.toldLock = false;
@@ -237,11 +237,7 @@ export class Game {
       this.state = "pause";
       this.audio.padOff(); this.audio.musicOff(); this.audio.hum(false);
       this.el.overlay.hidden = false;
-      this.el.overlay.innerHTML = `<div class="cd-card"><p class="cd-k">// PAUSED</p><h2 class="cd-h">一時停止</h2>
-        <p class="cd-sub">${fmt(this.dist)} m — STAGE ${pad2(this.stageIdx + 1)} — 玉 ${this.balls_}</p>
-        ${this.buildHTML()}
-        <button class="cd-btn cd-start" data-act="resume" type="button">RESUME</button>
-        <p class="cd-hint">${isTouch ? "RESUME で再開" : "Space / P / RESUME で再開"}</p></div>`;
+      this.sel = null; this.tab = "act"; this.sheetFresh = true; this.renderPause();
     } else if (this.state === "pause" && !force) {
       this.state = "play";
       this.el.overlay.hidden = true;
@@ -286,42 +282,48 @@ export class Game {
       <p class="cd-hint">割った分は、記録に残ります。</p>
     </div>`;
   }
-  /* ---------- v8 build: inventory, 3 ordered actives, passives, merge, gacha ---------- */
+  /* ---------- v8/v9 build: inventory, 3 ordered actives, 5 passive slots, merge, gacha ---------- */
   pv(id) { const r = this.pas[id]; return r == null ? 0 : TRAITS[id].v[r]; }
   rk(id) { const r = this.pas[id]; return r == null ? -1 : r; }
   item(uid) { return this.inv.find(x => x.uid === uid) || null; }
   slotMods() { const out = []; for (const u of this.slots) { const it = u && this.item(u); if (it) out.push(it); } return out; }
+  slotsOf(kind) { return kind === "act" ? this.slots : this.pslots; }
+  equipped(uid) { return this.slots.includes(uid) || this.pslots.includes(uid); }
   addItem(it) {
     it.uid = ++this.uidN; this.inv.push(it);
-    if (it.kind === "pas" && TRAITS[it.id].stack) { if (it.id === "shield") this.charges.shield += TRAITS.shield.v[it.r]; else this.charges.revive += 1; }
-    if (it.kind === "act" && this.slots.includes(null)) this.slots[this.slots.indexOf(null)] = it.uid;
+    const S = this.slotsOf(it.kind);
+    // a passive that is already equipped at a lower rarity gets replaced by the better copy
+    if (it.kind === "pas") { const j = S.findIndex(u => { const o = u && this.item(u); return o && o.id === it.id; }); if (j >= 0) { if (this.item(S[j]).r < it.r) S[j] = it.uid; this.recalc(); return it; } }
+    if (S.includes(null)) S[S.indexOf(null)] = it.uid;
     this.recalc();
     return it;
   }
   mergeable(it) { return it.r < TOP && this.inv.some(x => x !== it && x.kind === it.kind && x.id === it.id && x.r === it.r); }
   merge(uid) {
     const a = this.item(uid); if (!a || !this.mergeable(a)) return null;
+    const S = this.slotsOf(a.kind);
     const others = this.inv.filter(x => x !== a && x.kind === a.kind && x.id === a.id && x.r === a.r);
-    const b = others.find(x => !this.slots.includes(x.uid)) || others[0];
-    const slotI = this.slots.indexOf(a.uid) >= 0 ? this.slots.indexOf(a.uid) : this.slots.indexOf(b.uid);
+    const b = others.find(x => !this.equipped(x.uid)) || others[0];
+    const slotI = S.indexOf(a.uid) >= 0 ? S.indexOf(a.uid) : S.indexOf(b.uid);
     this.inv = this.inv.filter(x => x !== a && x !== b);
-    this.slots = this.slots.map(u => (u === a.uid || u === b.uid) ? null : u);
+    for (let i = 0; i < S.length; i++) if (S[i] === a.uid || S[i] === b.uid) S[i] = null;
     const n = { kind: a.kind, id: a.id, r: a.r + 1, uid: ++this.uidN };
     this.inv.push(n);
-    if (n.kind === "act") { if (slotI >= 0) this.slots[slotI] = n.uid; else if (this.slots.includes(null)) this.slots[this.slots.indexOf(null)] = n.uid; }
+    if (slotI >= 0) S[slotI] = n.uid; else if (S.includes(null)) S[S.indexOf(null)] = n.uid;
     this.recalc();
-    this.audio.gachaReveal(n.r);
+    this.audio.gachaUp(n.r);
     return n;
   }
-  /** passives: the best copy of each counts. Also caches the actives' flight profile for aiming. */
+  /** only the equipped passives count. Also caches the actives' flight profile for aiming. */
   recalc() {
     this.pas = {};
-    for (const it of this.inv) if (it.kind === "pas" && (this.pas[it.id] == null || it.r > this.pas[it.id])) this.pas[it.id] = it.r;
+    for (const u of this.pslots) { const it = u && this.item(u); if (it && (this.pas[it.id] == null || it.r > this.pas[it.id])) this.pas[it.id] = it.r; }
     this.glass.lockScale = this.pv("lockpick") || 1;
     this.glass.goldGap = 140 / (1 + 0.25 * (this.rk("goldrush") + 1));
     const mods = this.slotMods();
     this.flags = { home: mods.some(m => m.id === "home"), pull: mods.some(m => m.id === "pull"), seek: mods.some(m => m.id === "seek"), vortex: mods.some(m => m.id === "vortex") };
-    // flight profile: speed and gravity changes along the timeline, so a tap still lands where you tapped
+    // flight profile: speed and gravity changes along the timeline, so a tap still lands where you tapped.
+    // conditional panels stop the prediction (we cannot know when they will be met)
     const P = []; let t = 0, dt = PANEL_DT * (this.pv("quick") || 1), last = null, rush = 0;
     const eff = (m) => { const v = MODS[m.id].v[m.r];
       if (m.id === "accel" || m.id === "shrink") P.push({ t, k: v }); else if (m.id === "lowg" || m.id === "dive") P.push({ t, gm: v }); else if (m.id === "antig") P.push({ t, gm: -v }); else if (m.id === "hover") P.push({ t, hover: v });
@@ -330,6 +332,8 @@ export class Game {
       if (m.id === "loop") break;
       if (m.id === "echo") { if (last) for (let k = 0; k < MODS.echo.v[m.r]; k++) eff(last); }
       else { eff(m); last = m; }
+      if (m.id === "hover") { t += MODS.hover.v[m.r]; continue; }
+      if (MODS[m.id].c) break;
       if (m.id === "rush") continue;
       if (rush > 0) rush--; else t += dt;
     }
@@ -345,52 +349,132 @@ export class Game {
   renderBuildHUD() {
     const el = this.el.perks; if (!el) return;
     const mods = this.slots.map(u => u && this.item(u));
-    el.innerHTML = mods.map(m => m ? `<i class="bh r${m.r}" title="${MODS[m.id].name}">${MODS[m.id].icon}</i>` : `<i class="bh e">·</i>`).join("<b>›</b>") + `<i class="bh chip">◆${this.chips}</i>`;
+    el.innerHTML = mods.map((m, i) => m ? `<i class="bh r${m.r}${MODS[m.id].c ? " c" : ""}" data-i="${i}" title="${MODS[m.id].name}">${MODS[m.id].icon}</i>` : `<i class="bh e" data-i="${i}">·</i>`).join("<b>›</b>")
+      + (this.pv("shield") ? `<i class="bh sh${this.charges.shield > 0 ? " on" : ""}" title="シールド">⛉</i>` : "") + `<i class="bh chip">◆${this.chips}</i>`;
+    this.hudIcons = el.querySelectorAll("i.bh[data-i]"); this.hudSi = -2;
   }
-  tileHTML(it, attr) {
-    if (!it) return `<button class="bp empty" type="button" ${attr}><span class="bp-i">＋</span><small>空き</small></button>`;
-    const T = it.kind === "act" ? MODS[it.id] : TRAITS[it.id];
+  /** HUD: which panel the newest throw is on (lit = fired, blinking = waiting for its condition) */
+  hudProgress(b) {
+    if (!this.hudIcons) return;
+    const key = b ? b.si * 2 + (b.waitF ? 1 : 0) + (b.loopLeft + 1) * 64 : -1;
+    if (key === this.hudSi) return; this.hudSi = key;
+    const order = [], seen = new Set();   // the HUD shows slots; map the ball's position in its mod list back to slot index
+    for (let i = 0; i < this.slots.length; i++) if (this.slots[i] && this.item(this.slots[i])) order.push(i);
+    this.hudIcons.forEach((ic) => { ic.classList.remove("on", "wait"); });
+    if (!b) return;
+    for (let k = 0; k < Math.min(b.si, order.length); k++) { const ic = this.hudIcons[order[k]]; if (ic) { ic.classList.add(b.waitF && k === b.si - 1 ? "wait" : "on"); seen.add(k); } }
+  }
+  /* ---- the editor (supply + pause). Tiles are badges; details and buttons live in the footer. ---- */
+  tileHTML(it, attr, cls) {
+    if (!it) return `<button class="pt e ${cls || ""}" type="button" ${attr}>${badgeHTML(null)}<span class="pt-n">空き</span></button>`;
+    const T = MODS[it.id] || TRAITS[it.id];
     const sel = this.sel && this.sel.uid === it.uid ? " sel" : "";
-    return `<button class="bp r${it.r}${sel}" type="button" ${attr}><span class="bp-r">${RAR[it.r]}</span>${it.kind === "act" ? `<span class="bp-i">${T.icon}</span>` : `<span class="bp-g">${T.g}</span>`}<b>${T.name}</b><small>${T.d(T.v[it.r], it.r)}</small>${this.mergeable(it) ? `<span class="bp-m" data-merge="${it.uid}">合成</span>` : ""}</button>`;
+    return `<button class="pt ${it.kind} r${it.r}${sel} ${cls || ""}" type="button" ${attr}>${badgeHTML(it)}<span class="pt-n">${T.name}</span>${it.kind === "act" && MODS[it.id].c ? `<span class="pt-c">条件</span>` : ""}${this.mergeable(it) ? `<span class="pt-m">合成</span>` : ""}</button>`;
   }
   buildHTML() {
-    const slotSel = (i) => this.sel && this.sel.slot === i ? " sel" : "";
-    const slots = this.slots.map((u, i) => { const it = u && this.item(u); return `<div class="bd-slot${slotSel(i)}"><span class="bd-n">${i + 1}</span>${this.tileHTML(it, `data-slot="${i}"`)}</div>`; }).join(`<span class="bd-arr">›</span>`);
-    const benchA = this.inv.filter(x => x.kind === "act" && !this.slots.includes(x.uid)).sort((a, b) => b.r - a.r || a.id.localeCompare(b.id));
-    const pas = this.inv.filter(x => x.kind === "pas").sort((a, b) => TRAITS[a.id].g.localeCompare(TRAITS[b.id].g) || b.r - a.r);
+    const s = this.sel, sk = s ? s.kind : null;
+    // what blinks: with a panel picked, the slots of its kind; with a slot picked, the other slots of that row + matching inventory
+    const tgtSlot = (kind, i) => s && sk === kind && !(s.slot === i && s.kind === kind) ? " tgt" : "";
+    const flash = (kind, i) => this.flashSlot && this.flashSlot.kind === kind && this.flashSlot.i === i ? " put" : "";
+    const slotSel = (kind, i) => s && s.slot === i && s.kind === kind ? " sel" : "";
+    const row = (kind) => this.slotsOf(kind).map((u, i) => {
+      const it = u && this.item(u);
+      return `<div class="bd-slot${slotSel(kind, i)}${tgtSlot(kind, i)}${flash(kind, i)}">${kind === "act" ? `<span class="bd-n">${i + 1}</span>` : ""}${this.tileHTML(it, `data-slot="${i}" data-k="${kind}"`, slotSel(kind, i) ? "sel" : "")}</div>`;
+    }).join(kind === "act" ? `<span class="bd-arr">▶</span>` : "");
+    this.flashSlot = null;
+    const tab = this.tab || "act";
+    const bench = this.inv.filter(x => x.kind === tab && !this.equipped(x.uid)).sort((a, b) => b.r - a.r || (MODS[a.id] || TRAITS[a.id]).g.localeCompare((MODS[b.id] || TRAITS[b.id]).g) || a.id.localeCompare(b.id));
+    const nA = this.inv.filter(x => x.kind === "act" && !this.equipped(x.uid)).length, nP = this.inv.filter(x => x.kind === "pas" && !this.equipped(x.uid)).length;
+    const invTgt = s && s.slot != null && s.kind === tab ? " tgt" : "";
     return `<div class="bd">
-      <p class="bd-h">アクティブ <small>左から順に発動。何か割ると次がすぐ発動</small></p>
-      <div class="bd-slots">${slots}</div>
-      <p class="bd-h">所持 <small>${benchA.length ? "パネル → スロットの順にタップで装備。スロット同士で並べ替え" : "ガチャやCOREで増える"}</small></p>
-      <div class="bd-inv">${benchA.map(it => this.tileHTML(it, `data-uid="${it.uid}"`)).join("")}</div>
-      ${pas.length ? `<p class="bd-h">パッシブ <small>同じ種類は一番上のレアリティが効く${this.charges.shield ? ` ／ シールド残り ${this.charges.shield}` : ""}${this.charges.revive ? ` ／ 保険 ${this.charges.revive}` : ""}</small></p><div class="bd-inv pas">${pas.map(it => this.tileHTML(it, `data-uid="${it.uid}"`)).join("")}</div>` : ""}
+      <div class="bd-sec act"><p class="bd-h"><b>アクティブ</b><span>左から順に発動 ・ <em>条件</em> は満たすまで次を待つ</span></p><div class="bd-slots act">${row("act")}</div></div>
+      <div class="bd-sec pas"><p class="bd-h"><b>パッシブ</b><span>装着した 5 枚だけが効く</span></p><div class="bd-slots pas">${row("pas")}</div></div>
+      <div class="bd-tabs"><button type="button" data-tab="act" class="${tab === "act" ? "on" : ""}">アクティブ所持 <b>${nA}</b></button><button type="button" data-tab="pas" class="${tab === "pas" ? "on" : ""}">パッシブ所持 <b>${nP}</b></button></div>
+      <div class="bd-inv${invTgt}">${bench.length ? bench.map(it => this.tileHTML(it, `data-uid="${it.uid}"`)).join("") : `<p class="bd-none">${tab === "act" ? "装着していないアクティブはありません" : "装着していないパッシブはありません"}</p>`}</div>
     </div>`;
+  }
+  /** footer: the picked panel in big text + what you can do with it */
+  detailHTML() {
+    const s = this.sel, it = s && (s.uid != null ? this.item(s.uid) : s.slot != null ? this.item(this.slotsOf(s.kind)[s.slot]) : null);
+    if (!s) return `<div class="dt hint"><p>パネルをタップすると効果が大きく出ます。光っている枠をタップで装着・入れ替え</p></div>`;
+    if (!it) return `<div class="dt hint"><p>${s.kind === "act" ? "アクティブ" : "パッシブ"}枠 ${s.slot + 1} は空きです。下の所持から選んでください</p></div>`;
+    const T = MODS[it.id] || TRAITS[it.id], vals = valsOf(it), on = this.equipped(it.uid);
+    const ty = typeOf(it);
+    const btns = [];
+    if (!on) btns.push(`<button type="button" class="dt-b go" data-do="equip">装着</button>`);
+    else btns.push(`<button type="button" class="dt-b" data-do="off">外す</button>`);
+    if (this.mergeable(it)) btns.push(`<button type="button" class="dt-b mg" data-do="merge">合成 → ${RAR[it.r + 1]}</button>`);
+    return `<div class="dt r${it.r}">${badgeHTML(it, "big")}<div class="dt-t">
+      <p class="dt-n"><b>${T.name}</b><span class="dt-r">${RAR[it.r]}</span><span class="dt-g">${T.g} · ${ty}</span></p>
+      <p class="dt-d">${T.d(T.v[it.r], it.r)}</p>
+      ${ty === "条件" ? `<p class="dt-c">条件を満たすまで、右のパネルは発動しません</p>` : ""}
+      <p class="dt-v">${vals.map((v, i) => `<span class="${i === it.r ? "on" : ""}">${RAR[i]} ${v}</span>`).join("")}</p>
+      ${!on && s.uid != null ? `<p class="dt-c">光っている枠をタップでも装着できます</p>` : ""}
+    </div><div class="dt-bs">${btns.join("")}</div></div>`;
+  }
+  /** put inventory panel uid into slot i of its row (the panel there goes back to the inventory) */
+  place(uid, i) {
+    const it = this.item(uid); if (!it) return;
+    const S = this.slotsOf(it.kind);
+    if (it.kind === "pas") { const dup = S.findIndex((u, j) => j !== i && u && this.item(u) && this.item(u).id === it.id); if (dup >= 0) S[dup] = null; }
+    const j = S.indexOf(uid); if (j >= 0) S[j] = S[i]; S[i] = uid;
+    this.flashSlot = { kind: it.kind, i };
+    this.audio.gachaTick(2);
   }
   /** taps inside the build editor (supply + pause) */
   buildClick(e) {
-    const mg = e.target.closest("[data-merge]");
-    if (mg) { const n = this.merge(+mg.dataset.merge); this.sel = null; this.rerender(); if (n) { const t = this.el.overlay.querySelector(".bd"); if (t) { t.classList.remove("merged"); void t.offsetWidth; t.classList.add("merged"); } this.banner(`合成 // ${MODS[n.id] ? MODS[n.id].name : TRAITS[n.id].name} → ${RAR[n.r]}`); } return true; }
+    const s = this.sel;
+    const tb = e.target.closest("[data-tab]");
+    if (tb) { this.tab = tb.dataset.tab; if (s && s.uid != null) this.sel = null; this.audio.gachaTick(0); this.rerender(); return true; }
+    const dob = e.target.closest("[data-do]");
+    if (dob && s) {
+      const it = s.uid != null ? this.item(s.uid) : this.item(this.slotsOf(s.kind)[s.slot]);
+      if (!it) return true;
+      const S = this.slotsOf(it.kind), act = dob.dataset.do;
+      if (act === "equip") { let i = S.indexOf(null); if (it.kind === "pas") { const dup = S.findIndex(u => u && this.item(u) && this.item(u).id === it.id); if (dup >= 0) i = dup; } if (i < 0) { this.sel = { uid: it.uid, kind: it.kind }; this.banner("枠がいっぱい // 入れ替える枠をタップ"); this.rerender(); return true; } this.place(it.uid, i); this.sel = null; }
+      else if (act === "off") { const j = S.indexOf(it.uid); if (j >= 0) S[j] = null; this.sel = null; this.tab = it.kind; this.audio.gachaTick(0); }
+      else if (act === "merge") { const n = this.merge(it.uid); this.sel = n ? { uid: n.uid, kind: n.kind } : null; if (n) { this.mergeFx = true; this.banner(`合成 // ${(MODS[n.id] || TRAITS[n.id]).name} → ${RAR[n.r]}`); } }
+      this.recalc(); this.rerender(); return true;
+    }
     const sl = e.target.closest("[data-slot]");
     if (sl) {
-      const i = +sl.dataset.slot;
-      if (this.sel && this.sel.uid != null) { const it = this.item(this.sel.uid); if (it && it.kind === "act") { const j = this.slots.indexOf(it.uid); if (j >= 0) this.slots[j] = this.slots[i]; this.slots[i] = it.uid; } this.sel = null; }
-      else if (this.sel && this.sel.slot != null) { if (this.sel.slot === i) this.slots[i] = null; else { const t = this.slots[i]; this.slots[i] = this.slots[this.sel.slot]; this.slots[this.sel.slot] = t; } this.sel = null; }
-      else this.sel = { slot: i, uid: null };
-      this.audio.gachaTick(0); this.recalc(); this.rerender(); return true;
+      const i = +sl.dataset.slot, kind = sl.dataset.k, S = this.slotsOf(kind);
+      if (s && s.uid != null && s.kind === kind) { this.place(s.uid, i); this.sel = null; }
+      else if (s && s.slot != null && s.kind === kind && s.slot !== i) { const t = S[i]; S[i] = S[s.slot]; S[s.slot] = t; this.flashSlot = { kind, i }; this.sel = null; this.audio.gachaTick(2); }
+      else if (s && s.slot === i && s.kind === kind) this.sel = null;
+      else { this.sel = { slot: i, kind }; this.tab = kind; this.audio.gachaTick(1); }
+      this.recalc(); this.rerender(); return true;
     }
     const u = e.target.closest("[data-uid]");
-    if (u) { const uid = +u.dataset.uid; const it = this.item(uid); this.sel = (this.sel && this.sel.uid === uid) || !it || it.kind !== "act" ? null : { uid, slot: null }; this.audio.gachaTick(1); this.rerender(); return true; }
+    if (u) {
+      const uid = +u.dataset.uid, it = this.item(uid);
+      if (s && s.slot != null && it && it.kind === s.kind) { this.place(uid, s.slot); this.sel = null; this.recalc(); }
+      else { this.sel = s && s.uid === uid ? null : it ? { uid, kind: it.kind } : null; this.audio.gachaTick(1); }
+      this.rerender(); return true;
+    }
     return false;
   }
   rerender() {
-    const sc = this.el.overlay.querySelector(".cd-card"); const y = sc ? sc.scrollTop : 0;
-    if (this.state === "supply") this.renderSupply(); else if (this.state === "pause") { const bd = this.el.overlay.querySelector(".bd"); if (bd) bd.outerHTML = this.buildHTML(); }
-    const sc2 = this.el.overlay.querySelector(".cd-card"); if (sc2) sc2.scrollTop = y;
+    const sc = this.el.overlay.querySelector(".sh-body"); const y = sc ? sc.scrollTop : 0;
+    if (this.state === "supply") this.renderSupply(); else if (this.state === "pause") this.renderPause();
+    const sc2 = this.el.overlay.querySelector(".sh-body"); if (sc2) sc2.scrollTop = y;
+    if (this.mergeFx) { this.mergeFx = false; const d = this.el.overlay.querySelector(".dt"); if (d) d.classList.add("merged"); }
+  }
+  /** the sheet shared by supply and pause: header, scrolling body, fixed footer (details + the main button) */
+  sheetHTML(kind, head, body, btn) {
+    const fresh = this.sheetFresh ? " fresh" : ""; this.sheetFresh = false;
+    return `<div class="cd-sheet ${kind}${fresh}"><div class="sh-hd">${head}</div><div class="sh-body">${body}</div><div class="sh-ft">${this.detailHTML()}${btn}</div></div>`;
+  }
+  renderPause() {
+    this.el.overlay.innerHTML = this.sheetHTML("pause",
+      `<p class="sh-k">// PAUSED</p><p class="sh-t">一時停止 <small>${fmt(this.dist)} m — STAGE ${pad2(this.stageIdx + 1)} — 玉 ${this.balls_}</small></p>`,
+      this.buildHTML(),
+      `<button class="sh-go" data-act="resume" type="button">RESUME</button>`);
   }
   /* ---- SUPPLY: between stages. Gacha, merge, arrange. ---- */
   costs() { const k = 1 - this.pv("discount"); return [Math.max(1, Math.round(COST1 * k)), Math.max(1, Math.round(COST5 * k))]; }
   openSupply() {
-    this.state = "supply"; this.sel = null;
+    this.state = "supply"; this.sel = null; this.tab = "act"; this.sheetFresh = true;
     this.audio.padChord(STAGES[this.stageIdx % STAGES.length].chord);
     this.el.overlay.hidden = false;
     this.renderSupply();
@@ -398,18 +482,20 @@ export class Game {
   }
   renderSupply() {
     const [c1, c5] = this.costs();
-    this.el.overlay.innerHTML = `<div class="cd-card cd-supply">
-      <p class="cd-k">// SUPPLY — STAGE ${pad2(this.stageIdx)} CLEAR</p>
-      <div class="sp-top"><span class="sp-chip">◆ <b>${this.chips}</b> CHIP</span><span class="sp-pity">SSR 以上確定まで あと ${PITY - this.pity} 回</span></div>
-      <div class="sp-gacha"><button type="button" class="sp-g" data-g="1" ${this.chips < c1 ? "disabled" : ""}>単発<b>◆${c1}</b></button><button type="button" class="sp-g x5" data-g="5" ${this.chips < c5 ? "disabled" : ""}>5 連<b>◆${c5}</b><small>SR 以上 1 枚確定</small></button></div>
-      ${this.buildHTML()}
-      <button class="cd-btn cd-start" data-sp="go" type="button">出発 — STAGE ${pad2(this.stageIdx + 1)}</button>
-    </div><div class="sp-gx" hidden></div>`;
+    const gxOld = this.el.overlay.querySelector(".sp-gx");
+    const keepGx = gxOld && !gxOld.hidden ? gxOld : null;
+    this.el.overlay.innerHTML = this.sheetHTML("supply",
+      `<div class="sp-top"><p class="sh-k">// SUPPLY — STAGE ${pad2(this.stageIdx)} CLEAR</p><span class="sp-chip"><i>◆</i><b>${this.chips}</b><small>CHIP</small></span></div>
+       <div class="sp-gacha"><button type="button" class="sp-g" data-g="1" ${this.chips < c1 ? "disabled" : ""}><i class="sp-cap"></i><span>単発<b>◆${c1}</b></span></button><button type="button" class="sp-g x5" data-g="5" ${this.chips < c5 ? "disabled" : ""}><i class="sp-cap"></i><i class="sp-cap"></i><i class="sp-cap"></i><span>5 連<b>◆${c5}</b><small>SR 以上 1 枚確定</small></span></button></div>
+       <p class="sp-pity">SSR 以上確定まで あと <b>${PITY - this.pity}</b> 回</p>`,
+      this.buildHTML(),
+      `<button class="sh-go" data-sp="go" type="button">出発 ▶ STAGE ${pad2(this.stageIdx + 1)}</button>`) + `<div class="sp-gx" hidden></div>`;
+    if (keepGx) { const nw = this.el.overlay.querySelector(".sp-gx"); nw.replaceWith(keepGx); }
   }
   pull(n) {
     const [c1, c5] = this.costs(), cost = n === 1 ? c1 : c5;
     if (this.chips < cost || this.state !== "supply" || this.pulling) return;
-    this.chips -= cost; this.pulling = true;
+    this.chips -= cost; this.pulling = true; this.sel = null;
     const luck = this.pv("luck") || 1, res = [];
     for (let i = 0; i < n; i++) {
       this.pity++;
@@ -422,11 +508,12 @@ export class Game {
       res.push(it); this.addItem(it);
     }
     const gx = this.el.overlay.querySelector(".sp-gx"); gx.hidden = false;
-    const done = () => { this.pulling = false; this.renderSupply(); };
+    const done = () => { this.pulling = false; gx.hidden = true; gx.innerHTML = ""; this.renderSupply(); };
     if (this.autoPick) { done(); return; }
     playGacha(gx, res, this.audio).then(done);
   }
   supplyClick(e) {
+    if (this.pulling) return;
     const g = e.target.closest("[data-g]"); if (g) { this.pull(+g.dataset.g); return; }
     if (e.target.closest("[data-sp=go]")) { this.depart(); return; }
     this.buildClick(e);
@@ -434,19 +521,39 @@ export class Game {
   depart() {
     if (this.state !== "supply") return;
     this.state = "play"; this.sel = null;
+    this.charges.shield = 1; this.shieldT = 0;
     this.el.overlay.hidden = true; this.last = performance.now();
     const S = STAGES[this.stageIdx % STAGES.length], nm = NEW_MECH[this.stageIdx];
     if (nm) this.praise(`NEW // ${nm[0]}`, nm[1], "#ff2bd6", 3);
     else this.banner(`STAGE ${pad2(this.stageIdx + 1)} // ${S.jp} — ${THEME_NAME[S.theme] || S.id}`);
     this.renderBuildHUD(); this.renderHUD();
   }
-  /** ?autopick: spend everything, merge everything, keep the rarest actives, go */
+  /** ?autopick: spend everything, merge everything, keep the rarest panels, go */
   autoSupply() {
     for (let k = 0; k < 30; k++) { const [c1, c5] = this.costs(); if (this.chips >= c5) this.pull(5); else if (this.chips >= c1) this.pull(1); else break; }
     for (let k = 0; k < 40; k++) { const m = this.inv.find(x => this.mergeable(x)); if (!m) break; this.merge(m.uid); }
     const acts = this.inv.filter(x => x.kind === "act").sort((a, b) => b.r - a.r);
-    this.slots = new Array(SLOTS).fill(null).map((_, i) => acts[i] ? acts[i].uid : null); this.recalc();
+    this.slots = new Array(SLOTS).fill(null).map((_, i) => acts[i] ? acts[i].uid : null);
+    const best = {}; for (const x of this.inv) if (x.kind === "pas" && (!best[x.id] || best[x.id].r < x.r)) best[x.id] = x;
+    const pas = Object.values(best).sort((a, b) => b.r - a.r);
+    this.pslots = new Array(PSLOTS).fill(null).map((_, i) => pas[i] ? pas[i].uid : null);
+    this.recalc();
     this.depart();
+  }
+  /** シールド / 保険: true if the hit was absorbed */
+  guard() {
+    if (this.pv("shield") && this.charges.shield > 0) {
+      this.charges.shield = 0; this.shieldT = 0;
+      this.banner(`シールドが防御 // ${Math.round(this.pv("shield"))} 秒で再充電`); this.renderBuildHUD(); this.renderHUD(); return true;
+    }
+    return false;
+  }
+  revive() {
+    const u = this.pslots.find(x => x && this.item(x) && this.item(x).id === "revive"); if (!u) return false;
+    const n = this.pv("revive");
+    this.inv = this.inv.filter(x => x.uid !== u); this.pslots = this.pslots.map(x => x === u ? null : x); this.recalc();
+    this.balls_ = n; this.invuln = 2.0; this.banner(`保険発動 // 玉 ${n} で続行（保険パネルは消えた）`); this.audio.stage(); this.renderHUD();
+    return true;
   }
   /* ---- CORE: pick one of three panels (rarity R or better) ---- */
   offerPerks() {
@@ -456,10 +563,9 @@ export class Game {
     this.state = "pick";
     this.audio.padChord(STAGES[this.stageIdx % STAGES.length].chord);
     this.el.overlay.hidden = false;
-    this.el.overlay.innerHTML = `<div class="cd-card cd-pickcard">
-      <p class="cd-k">// CORE 取得 — パネルを 1 枚</p>
-      <div class="cd-picks">${picks.map((p, i) => `<button class="cd-pick" type="button" data-pick="${i}"><span class="n">${i + 1}</span>${itemCard(p, this.inv.some(x => x.kind === p.kind && x.id === p.id && x.r === p.r) ? "合成できる！" : "")}</button>`).join("")}</div>
-      <p class="cd-hint">${isTouch ? "タップで選択" : "クリック or 1 / 2 / 3 キー"}</p></div>`;
+    this.el.overlay.innerHTML = `<div class="cd-sheet pick fresh"><div class="sh-hd"><p class="sh-k">// CORE 取得</p><p class="sh-t">パネルを 1 枚選ぶ</p></div>
+      <div class="sh-body"><div class="pk-list">${picks.map((p, i) => `<button class="pk r${p.r}" type="button" data-pick="${i}"><span class="pk-n">${i + 1}</span>${itemCard(p, this.inv.some(x => x.kind === p.kind && x.id === p.id && x.r === p.r) ? "合成できる！" : this.inv.some(x => x.kind === p.kind && x.id === p.id) ? "" : "NEW")}</button>`).join("")}</div>
+      <p class="pk-h">${isTouch ? "タップで選択" : "クリック or 1 / 2 / 3 キー"}</p></div></div>`;
     this.el.overlay.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); this.pick(+b.dataset.pick); }));
     if (this.autoPick) this.pick(Math.floor(Math.random() * picks.length));
   }
@@ -473,7 +579,7 @@ export class Game {
     this.last = performance.now();
     this.audio.gachaReveal(p.r);
     const T = p.kind === "act" ? MODS[p.id] : TRAITS[p.id];
-    this.banner(`${RAR[p.r]} ${T.name} // ${p.kind === "act" && !this.slots.includes(p.uid) ? "所持に追加（一時停止で装備）" : T.d(T.v[p.r], p.r)}`);
+    this.banner(`${RAR[p.r]} ${T.name} // ${!this.equipped(p.uid) ? "所持に追加（一時停止で装着）" : T.d(T.v[p.r], p.r)}`);
     this.renderHUD();
   }
   banner(text) { const b = this.el.banner; b.textContent = text; b.classList.remove("show"); void b.offsetWidth; b.classList.add("show"); }
@@ -555,8 +661,8 @@ export class Game {
     if (od) n = Math.max(n, 2) + 1;
     const mods = this.slotMods(), pdt = this.pv("quick") || 1;
     // one throw = one group: if none of its balls breaks anything, it's a MISS
-    const grp = { left: 0, hit: false, od };
-    const add = (b) => { if (b) { b.grp = grp; grp.left++; b.mods = mods.length ? mods : null; b.pdt = pdt; b.aimD = [this._d.x, this._d.y, this._d.z]; } };
+    const grp = { left: 0, hit: false, od, cue: 0 };
+    const add = (b) => { if (b) { if (!grp.left) this.leadBall = b; b.grp = grp; grp.left++; b.mods = mods.length ? mods : null; b.pdt = pdt; b.aimD = [this._d.x, this._d.y, this._d.z]; } };
     for (let i = 0; i < n; i++) {
       const d = this._v.copy(this._d);
       if (n > 1) { const a = (i - (n - 1) / 2) * 0.05; d.x += a; d.normalize(); }
@@ -870,10 +976,11 @@ export class Game {
     if (this.odT > 0) { this.audio.cube(); this.post.hit(0.3); return; }   // overdrive shrugs orbs off
     this.audio.hit(); this.post.hit(0.7, true); this.shake = reduced ? 0.15 : 0.5; this.crack(0.8);
     if (this.god) return;
-    if (this.charges.shield > 0) { this.charges.shield -= 1; this.banner("シールドが吸収 // 残り " + this.charges.shield); this.renderHUD(); return; }
-    if (this.balls_ <= 0) { if (this.charges.revive > 0) { this.charges.revive -= 1; this.balls_ = this.pv("revive"); this.invuln = 2; this.banner(`保険発動 // 玉 ${this.balls_} で続行`); this.renderHUD(); return; } this.die(); return; }
-    this.balls_ = Math.max(0, this.balls_ - Math.max(1, 5 - Math.floor(this.pv("cushion") / 2))); this.streak = 0; this.multi = 1; this.endCombo(true);
-    this.banner(`被弾 −5 // 残り ${this.balls_}`);
+    if (this.guard()) return;
+    if (this.balls_ <= 0) { if (this.revive()) return; this.die(); return; }
+    const od = Math.max(1, 5 + Math.min(8, this.stageIdx) - Math.floor(this.pv("cushion") / 2));
+    this.balls_ = Math.max(0, this.balls_ - od); this.streak = 0; this.multi = 1; this.endCombo(true);
+    this.banner(`被弾 −${od} // 残り ${this.balls_}`);
     this.renderHUD();
   }
   hitCamera(it, hit) {
@@ -891,12 +998,9 @@ export class Game {
     this.post.hit(1, true); this.shake = reduced ? 0.25 : 0.9;
     this.crack(1 + Math.random());
     if (this.god) { this.renderHUD(); return; }
-    if (this.charges.shield > 0) { this.charges.shield -= 1; this.banner("シールドが吸収 // 残り " + this.charges.shield); this.renderHUD(); return; }
-    if (this.balls_ <= 0) {
-      if (this.charges.revive > 0) { this.charges.revive -= 1; this.balls_ = this.pv("revive"); this.invuln = 2.0; this.banner(`保険発動 // 玉 ${this.balls_} で続行`); this.audio.stage(); this.renderHUD(); return; }
-      this.die(); return;
-    }
-    const dmg = Math.max(1, 8 - this.pv("cushion"));
+    if (this.guard()) return;
+    if (this.balls_ <= 0) { if (this.revive()) return; this.die(); return; }
+    const dmg = Math.max(1, Math.round(8 + Math.min(12, this.stageIdx * 1.5)) - this.pv("cushion"));   // later stages hit harder
     this.balls_ = Math.max(0, this.balls_ - dmg);
     this.streak = 0; this.multi = 1; this.endCombo(true);
     if (bomb) this.detonate(it);
@@ -1025,15 +1129,30 @@ export class Game {
   runPanels() {
     for (const b of this.balls.items) {
       if (!b.alive || !b.mods) continue;
+      // a conditional panel holds the chain; once its condition is met the next one fires at once
+      if (b.waitF) { if (b[b.waitF] > 0) continue; b.waitF = null; b.nt = b.t; }
       let guard = 0;
       while (b.alive && b.si < b.mods.length && b.t >= b.nt && guard++ < 10) {
         const m = b.mods[b.si++];
         this.firePanel(b, m);
+        this.panelCue(b, m);
+        const cm = m.id === "echo" ? b.last : m, c = cm && MODS[cm.id].c;
+        if (c && b[c] > 0) { b.waitF = c; break; }
         if (m.id === "rush") b.nt = b.t;
         else if (b.rushN > 0) { b.rushN--; b.nt = b.t; }
         else b.nt = b.t + PANEL_DT * b.pdt;
       }
     }
+    const L = this.leadBall;
+    this.hudProgress(L && L.alive && L.mods ? L : null);
+  }
+  /** show each panel firing once per throw: its icon + name pops at the ball */
+  panelCue(b, m) {
+    const g = b.grp; if (!g) return;
+    const bit = 1 << Math.min(30, b.si - 1 + (b.loopLeft >= 0 ? 8 : 0));
+    if (g.cue & bit) return; g.cue |= bit;
+    const T = MODS[m.id];
+    this.fx.pop(b.p.x, b.p.y + 0.45, b.p.z, `${T.icon} ${T.name}`, "panel r" + m.r);
   }
   /** split b into n directions; offsets(i) → [dx, dy] added to the unit direction. b itself becomes the first. */
   fanOut(b, n, offsets, scMul) {
@@ -1073,11 +1192,11 @@ export class Game {
       case "twin": { const c = this.balls.spawnFrom(b, this._fanD.copy(b.v).normalize()); b.p.x -= v / 2; b.pp.x -= v / 2; if (c) { c.p.x += v / 2; c.pp.x += v / 2; } break; }
       case "fork": b.fork = Math.max(b.fork, v); break;
       case "mito": b.mito = Math.max(b.mito, v); break;
-      case "pierce": b.pierce += v; break;
+      case "pierce": b.pierce += v; b.hold = 1; break;
       case "blast": b.blast = Math.max(b.blast, v); break;
       case "shock": b.shock = Math.max(b.shock, v); break;
       case "zap": b.zap = Math.max(b.zap, v); break;
-      case "drill": b.drill += v; break;
+      case "drill": b.drill += v; b.hold = 1; break;
       case "freeze": b.freeze = Math.max(b.freeze, v); break;
       case "ric": b.ric += v; break;
       case "score": b.smul *= v; break;
@@ -1107,6 +1226,7 @@ export class Game {
   /** what a ball's panels do when it breaks something; then the next panel fires at once */
   onBallBreak(b, it, x, y, z) {
     if (!b || !b.alive) return;
+    b.hold = 0;
     if (b.comboAdd) { this.combo += b.comboAdd; if (this.combo > this.maxCombo) this.maxCombo = this.combo; }
     if (b.recov && Math.random() < b.recov) { this.balls_ += 1; this.fx.pop(x, y + 0.6, z, "+1", ""); }
     if (b.alch && Math.random() < b.alch) this.gainChip(1, x, y, z);
@@ -1128,9 +1248,9 @@ export class Game {
     if (b.ric > 0) {
       let best = null, bd = 225;
       for (const o of this.glass.items) { if (!o.alive || o.kind !== "pane" || o === it) continue; const dz = b.p.z - o.g.position.z; if (dz < 0.5) continue; const dx = o.g.position.x - b.p.x, dy = o.g.position.y - b.p.y; const d2 = dx * dx + dy * dy + dz * dz; if (d2 < bd) { bd = d2; best = o; } }
-      if (best) { b.ric--; const sp = Math.max(18, b.v.length()); b.v.set(best.g.position.x - b.p.x, best.g.position.y - b.p.y, best.g.position.z - b.p.z).normalize().multiplyScalar(sp); }
+      b.ric--;
+      if (best) { const sp = Math.max(18, b.v.length()); b.v.set(best.g.position.x - b.p.x, best.g.position.y - b.p.y, best.g.position.z - b.p.z).normalize().multiplyScalar(sp); }
     }
-    if (b.mods && b.si < b.mods.length) b.nt = b.t;   // a break fires the next panel at once
   }
   /** 残像: extra throws from the hand that start partway down the panel list */
   runClones() {
@@ -1213,6 +1333,7 @@ export class Game {
     }
     this.audio.setMusic(this.odT > 0 ? 3 : this.combo >= 25 ? 2 : this.combo >= 8 ? 1 : 0);
     this.glass.bombChance = this.specialsTest ? 0.35 : (this.stageIdx >= 1 ? 0.1 : 0.04);
+    if (this.pv("shield") && this.charges.shield <= 0) { this.shieldT += dt; if (this.shieldT >= this.pv("shield")) { this.charges.shield = 1; this.shieldT = 0; this.banner("シールド再充電"); this.renderBuildHUD(); } }
     if (this.pv("regen")) { this.regenT += dt; if (this.regenT > this.pv("regen")) { this.regenT = 0; this.balls_ += 1; this.audio.ballAdd(); } }
     // 予知: slow time when a must-break pane is close and still standing
     let slow = 1;
@@ -1238,7 +1359,7 @@ export class Game {
       this.post.hit(0.5);
       this.fx.ring(0, HALL_H / 2, this.camZ - 2, S.primary, 1, 14, 0.9, 2);
       if (this.stageIdx + 1 > this.stats.wave) { this.stats.wave = this.stageIdx + 1; this.saveStats(); }
-      if (this.pv("interest")) this.balls_ = Math.round(this.balls_ * this.pv("interest"));
+      if (this.pv("interest")) this.balls_ += Math.min(20, Math.round(this.balls_ * (this.pv("interest") - 1)));
       this.chips += 4 + this.pv("chipper");
       this.supplyAt = this.time + 1.1;   // the stage banner first, then the supply screen
     }

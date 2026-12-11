@@ -235,6 +235,17 @@ export class Audio {
   /* gacha: capsule tick, rarity reveal, SSR fanfare */
   gachaTick(i) { this.tone(1400 + i * 120, 0.05, 0.05, "square", 900); this.noise(0.05, 0.08, "highpass", 5000, 3000, 1); }
   gachaRise() { this.noise(0.9, 0.12, "bandpass", 300, 6000, 2, 0, true); this.tone(220, 0.9, 0.05, "sawtooth", 880, 0, true); }
+  /** v9 summon show: the crystal charging, each RARITY UP step, the burst */
+  gachaCharge() { this.tone(110, 1.1, 0.06, "sawtooth", 440, 0, true); this.tone(165, 1.1, 0.04, "square", 660, 0.05, true); this.noise(1.0, 0.1, "bandpass", 400, 4000, 3, 0, true); }
+  gachaUp(r) {
+    const f = [523.3, 659.3, 784, 1046.5, 1318.5][r] || 784;
+    [1, 1.25, 1.5, 2].forEach((k, i) => this.tone(f * k, 0.22, 0.07, "square", 0, i * 0.045, true));
+    this.noise(0.25, 0.12, "highpass", 3000, 9000, 1, 0, true); this.tone(80 + r * 20, 0.3, 0.25, "sine", 40);
+  }
+  gachaBurst(r) {
+    this.noise(0.9, 0.5, "lowpass", 8000, 300, 1, 0, true); this.tone(48, 0.9, 0.45, "sine", 24);
+    this.tone(1046.5 * (r >= 3 ? 2 : 1), 0.6, 0.06, "triangle", 0, 0.05, true);
+  }
   gachaReveal(r) {
     const base = [523.3, 659.3, 784, 1046.5];
     if (r === 0) { this.tone(660, 0.15, 0.06, "triangle"); return; }
