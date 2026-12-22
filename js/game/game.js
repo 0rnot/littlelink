@@ -1,22 +1,22 @@
 /* SHATTER RUN // game.js — a rack of balls, a row of glass things on legs. One thing = one frame, as in bowling.
    Loud only means something next to quiet: every world is quiet → frames → free for all → quiet → the big one → the bench. (2026-12-22) */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=55";
-import { Post } from "./post.js?v=55";
-import { World, GRADE } from "./world.js?v=55";
-import { U, Beams } from "./gpu.js?v=55";
-import { Blocks, T, SH, SHOW } from "./blocks.js?v=55";
-import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=55";
-import { Shards } from "./shards.js?v=55";
-import { BALLS, Spheres, Portraits } from "./balls.js?v=55";
-import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=55";
-import { Throws } from "./throws.js?v=55";
-import { Rail } from "./rail.js?v=55";
-import { Audio } from "./audio.js?v=55";
-import { Input } from "./input.js?v=55";
-import { UI } from "./ui.js?v=55";
-import { Bot } from "./bot.js?v=55";
-import { STREAK, TIP, W as WORD } from "./text.js?v=55";
+import { STAGES } from "./palette.js?v=56";
+import { Post } from "./post.js?v=56";
+import { World, GRADE } from "./world.js?v=56";
+import { U, Beams } from "./gpu.js?v=56";
+import { Blocks, T, SH, SHOW } from "./blocks.js?v=56";
+import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=56";
+import { Shards } from "./shards.js?v=56";
+import { BALLS, Spheres, Portraits } from "./balls.js?v=56";
+import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=56";
+import { Throws } from "./throws.js?v=56";
+import { Rail } from "./rail.js?v=56";
+import { Audio } from "./audio.js?v=56";
+import { Input } from "./input.js?v=56";
+import { UI } from "./ui.js?v=56";
+import { Bot } from "./bot.js?v=56";
+import { STREAK, TIP, W as WORD } from "./text.js?v=56";
 
 const Q = location.search, has = (k) => new RegExp("[?&]" + k).test(Q), arg = (k, d) => { const m = new RegExp("[?&]" + k + "=([^&]+)").exec(Q); return m ? m[1] : d; };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, isTouch = matchMedia("(hover: none)").matches;
@@ -45,7 +45,7 @@ export class Game {
     this.balls = new Spheres(this.scene, 110, 7, 1); this.beams = new Beams(this.scene, 260); this.beams.m.layers.set(1); this.rail = new Rail(); this.portraits = new Portraits(R);
     this.post = new Post(R, this.scene, this.camera, { reduced }); this.world.rt = () => this.post.rt; this.rack = new Rack(); this.throws = new Throws(this); this.audio = new Audio(); this.input = new Input(stage); this.ui = new UI(this, stage); this.rail.el = this.ui.e.rail;
     this.noPost = has("nopost"); this.state = "title"; this.active = false; this.raf = 0; this.last = 0; this.time = 0; this.t = 0; this.god = has("god"); this.bot = arg("auto", "") ? new Bot(this, arg("auto", ""), arg("build", "smart")) : null; this.queue = []; this.loaded = []; this.ret = new Map();
-    this.blocks.onSmash = (b) => this.smash(b); this.blocks.onCreak = (g, comp, kg) => this.creak(g, kg); this.blocks.onDrop = (g, comp, tip, kg, n) => this.dropping(g, tip, kg, n);
+    this.blocks.onSmash = (b) => this.smash(b); this.blocks.onCreak = (g, comp, kg) => this.creak(g, kg); this.blocks.onDrop = (g, comp, tip, kg, n) => this.dropping(g, tip, kg, n); this.blocks.onKnock = (g) => { if (this.state === "play" && g !== this.titleG && !g.rush && !this.ui.telling) this.tip("domino"); };
     const I = this.input; I.downCb = () => this.down(); I.upCb = () => this.release(); I.pocketCb = () => this.usePocket(); I.pauseCb = () => { if (this.state === "play" || this.state === "pause") this.pause(); }; I.muteCb = () => this.mute(); I.anyCb = () => this.audio.resume();
     document.addEventListener("mutechange", () => { this.audio.applyMute(); this.ui.mute(); }); window.addEventListener("resize", this.onResize = () => this.resize()); this.resize(); this.reset(); this.toTitle();
     if (has("cd=") && !has("cd=title")) { this.begin(arg("bag", "marbles")); const k = /skip:(\d+)/.exec(Q); if (k) this.skip = +k[1]; }
@@ -121,7 +121,7 @@ export class Game {
   look(play) {
     const B = this.blocks, f = this.cur; if (!play || this.inFree) { B.aim = null; this.ui.hand(null); return; } if (!isTouch || this.held) this.aimNow(); else this.aimed = null; const a = this.aimed; B.aim = a && a.sup && !a.free && !a.dead ? a : null; let ok = false;
     if (B.point && (B.point.dead || B.point.free)) B.point = null; if (!B.point && this.teach && f && f.built && !f.done && this.cam.z - f.z < 48) { let bd = 1e9; for (const g of f.g) for (const b of g.tiles) { const d = Math.abs(b.x - this.cam.x); if (b.sup && !b.dead && !b.free && d < bd) { bd = d; B.point = b; } } }
-    if (B.aim) ok = B.hand >= B.need(a); else if (f && f.g && !f.done) for (const g of f.g) for (const b of g.tiles) if (b.sup && !b.dead && !b.free && this.cam.z - b.z < 64 && B.hand >= B.need(b)) { ok = true; break; } this.ui.hand(this.inHand, ok);
+    if (B.aim || (a && a.pop && !a.dead)) ok = B.hand >= B.need(a); else if (f && f.g && !f.done) for (const g of f.g) for (const b of g.tiles) if ((b.sup || b.pop) && !b.dead && !b.free && this.cam.z - b.z < 64 && B.hand >= B.need(b)) { ok = true; break; } this.ui.hand(this.inHand, ok);
   }
   hand(front) { const [x, y] = front, v = this._v.set(x / this.w * 2 - 1, y / this.h * 2 - 1, 0.5).unproject(this.camera).sub(this.camera.position).normalize(), k = 2.5 / -v.z; return { x: this.camera.position.x + v.x * k, y: this.camera.position.y + v.y * k, z: this.camera.position.z - 2.5 }; }
   fire(ents) {
@@ -133,11 +133,13 @@ export class Game {
   /** a ball belongs to the frame it was thrown at, not to the one that is up when it lands */
   counted(ents, at) { const f = this.cur; if (this.inFree || !f || f !== at || !f.built || f.done) return; f.throws++; f.began = true; this.lastEnts = ents; }
   /** it only hit the place around you. That costs nothing: the same balls are back in front */
-  giveBack(h) { if (this.state !== "play" || this.inFree || h.fill !== this.fillN) return; this.queue.unshift(...h.ents); this.reloadT = 0; this.audio.sfx("catch"); this.railDirty = true; }
+  giveBack(h) { if (this.state !== "play" || this.inFree || h.fill !== this.fillN) return; this.homing(h.ents, h.at); this.queue.unshift(...h.ents); this.reloadT = 0; this.audio.sfx("catch"); this.railDirty = true; }
+  /** the ones that come back fly to the hand from where they hit */
+  homing(ents, at) { let x = this.w / 2, y = this.h * 0.55; if (at) { const v = this._v.set(at.x, at.y, Math.min(at.z, this.cam.z - 3)).project(this.camera); x = clamp((v.x + 1) / 2, 0.05, 0.95) * this.w; y = clamp((v.y + 1) / 2, 0.3, 0.95) * this.h; } this.rail.home(ents, x, y); }
   /** a thrown ball has finished: some of them come back */
-  landed(e) {
+  landed(e, at) {
     if (this.inFree || this.state !== "play") return; const max = (e.id === "tennis" ? BALLS.tennis.n[e.lv] : 0) + (e.st === "rts" ? 1 : 0); if (!max) return; const n = this.ret.get(e.b.uid) || 0; if (n >= max) return; this.ret.set(e.b.uid, n + 1);
-    this.throws.later(0.3, () => { if (this.state !== "play") return; this.queue.unshift(e); this.reloadT = 0; this.audio.sfx("catch"); this.railDirty = true; });
+    this.throws.later(0.3, () => { if (this.state !== "play") return; this.homing([e], at); this.queue.unshift(e); this.reloadT = 0; this.audio.sfx("catch"); this.railDirty = true; });
   }
   rolled(n) { this.ui.pop("PWR " + n, null, "roll"); }
   missed(at) { if (this.inFree || !this.cur || this.cur !== at || !this.cur.built) return; this.ui.pop(WORD.gutter, null, "dim"); }
@@ -145,8 +147,11 @@ export class Game {
   /* ================= glass breaks ================= */
   weigh(b) { this.kg += b.kg; if (this.inFree) { this.freeN++; this.ui.free(this.freeN); } }
   breakTile(b, ix, iy, pw, x) {
-    if (b.dead) return; const near = this.cam.z - b.z; this.shards.tile(b, ix, iy, pw, near < 9 ? 0.35 : 0.7); if (b.coin) this.coin(b); this.weigh(b); this.audio.glass(b, pw, this.cam.x); if (pw > 1.4) this.shake = Math.max(this.shake, Math.min(0.32, pw * 0.1)); this.blocks.kill(b, x == null ? b.x : x); this.stats.kills++; if (b.g === this.titleG) this.titleHit(true);
+    if (b.dead) return; const near = this.cam.z - b.z; this.shards.tile(b, ix, iy, pw, near < 9 ? 0.35 : 0.7); if (b.coin) this.coin(b); this.spill(b); this.weigh(b); this.audio.glass(b, pw, this.cam.x); if (pw > 1.4) this.shake = Math.max(this.shake, Math.min(0.32, pw * 0.1)); this.blocks.kill(b, x == null ? b.x : x); this.stats.kills++; if (b.g === this.titleG) this.titleHit(true);
+    if (b.pop) for (const n of this.blocks.near(b.x, b.y, b.z, 1.4, [])) if (n.pop && Math.random() < b.pop) this.throws.later(0.05 + Math.random() * 0.05, () => this.breakTile(n, 0, 0, pw));   // balloons set each other off
   }
+  /** what was in it goes everywhere */
+  spill(b) { const w = b.type === T.WATER; if (!w && (b.skin || (b.shp !== SH.GOBLET && b.shp !== SH.BOTTLE))) return; const k = w ? 1.6 : 1; this.shards.burst(b.x, b.y, b.z + 0.2, w ? 20 : 9, 4.4 * k, 0.055 * k, b.r * 0.8 + 0.2, b.gr * 0.8 + 0.2, b.b * 0.8 + 0.2); this.audio.sfx("plip", { x: b.x }); }
   crackTile(b, d) { if (b.sup && !this.inFree && this.state === "play") this.tip("num"); this.audio.sfx("crack", { x: b.x, n: d }); this.shards.burst(b.x, b.y, b.z + b.ez, 5, 3, 0.05, b.r, b.gr, b.b); }
   /** a piece of the place itself has been hit. o: what world.wreck says about it */
   wrecked(o, x, y, z, p, ev) {
@@ -161,11 +166,11 @@ export class Game {
   /** one of world.near's things, brought down from outside */
   ruin(n, p, ev) { const o = this.world.wreck(n.e, n.x, n.y, n.z, null, null, p, true); if (o) this.wrecked(o, n.x, n.y, n.z, p, ev); }
   /** everything around (x, y, z) goes, the near things first. v metres a second */
-  quake(x, y, z, R, v, o) { let k = 0; for (const n of this.world.near(x, y, z, R)) { if (o.only && !o.only.includes(n.e.o.q.st)) continue; if (++k > o.max) break; this.throws.later((o.t || 0.02) + n.d / v + (o.t ? Math.random() * 0.08 : 0), () => this.ruin(n, o.p || 4, o.ev)); } return k; }
+  quake(x, y, z, R, v, o) { let k = 0; for (const n of this.world.near(x, y, z, R)) { if (n.e.o.q.id === "gate" || (o.only && !o.only.includes(n.e.o.q.st))) continue; if (++k > o.max) break; this.throws.later((o.t || 0.02) + n.d / v + (o.t ? Math.random() * 0.08 : 0), () => this.ruin(n, o.p || 4, o.ev)); } return k; }
   /** a ball comes down on the floor */
   grounded(q) { const o = this.world.land(q.x, q.z, q.p || 1), S = STUFF[o.st], g = this.world.groundCol(q.x, q.z); if (!S) return; if (o.st === "water") { this.shards.burst(q.x, 0.1, q.z, 10, 3.4, 0.05, 0.7, 0.95, 1); this.audio.sfx("plip", { x: q.x }); return; } this.audio.wreck(o.st, 0, q.x, this.cam.x, this.cam.z - q.z); this.chips.burst(q.x, 0.12, q.z, 6, 3, 0.05, g[0], g[1], g[2]); }
   /** a falling pane reaches the floor */
-  smash(b) { this.shards.tile(b, 0, -b.h / 2, 0.9, 0.3); this.weigh(b); this.audio.floor(b, this.cam.x); const d = b.g.ev; if (d) { d.n--; d.kg += b.kg; } if (b.coin) this.ui.lost(b); this.shake = Math.max(this.shake, Math.min(0.5, b.kg * 0.006)); if (b.g.hits && !b.g.hitDone) { b.g.hitDone = true; const g = b.g.hits, L = g.tiles.filter(t => !t.free && !t.dead); if (L.length) this.blocks.drop(g, L, 0, 0); } }
+  smash(b) { this.shards.tile(b, 0, -b.h / 2, 0.9, 0.3); this.spill(b); this.weigh(b); this.audio.floor(b, this.cam.x); const d = b.g.ev; if (d) { d.n--; d.kg += b.kg; } if (b.coin) this.ui.lost(b); this.shake = Math.max(this.shake, Math.min(0.5, b.kg * 0.006)); if (b.g.hits && !b.g.hitDone) { b.g.hitDone = true; const g = b.g.hits, L = g.tiles.filter(t => !t.free && !t.dead); if (L.length) this.blocks.drop(g, L, 0, 0); } }
   creak(g, kg) { this.audio.sfx("creak", { kg }); this.creakT = 0.95; if (this.cur && this.cur.g && this.cur.g.includes(g)) this.creakK = Math.min(1, kg / 500); }
   dropping(g, tip, kg, n) {
     if (g === this.titleG) return; const f = this.cur, big = n >= 10, land = f && f.land && f.g && f.g.includes(g), ev = g.ev = land ? f.ev = f.ev || { n: 0, kg: 0 } : { n, kg: 0 }; if (n < 5) return; this.creakT = 0;
@@ -174,7 +179,7 @@ export class Game {
     if (tip && !land && n >= 8) this.ui.pop(WORD.timber, g, "side"); if (!land) this.drops.push({ g, ev, t: 0.95, f });
   }
   /** the big one is down: the whole place goes with it, from there outwards, and one label for the lot (its wait runs on the slowed clock, like the falling) */
-  wave(f, z) { const ev = f.ev = f.ev || { n: 0, kg: 0 }; if (ev.wave) return; ev.wave = true; this.quake(0, 2.4, z, 64, 34, { max: 60, p: 9, t: 0.9, ev }); this.drops.push({ g: f.g[0], ev, t: 2.7, f }); }
+  wave(f, z) { const ev = f.ev = f.ev || { n: 0, kg: 0 }; if (ev.wave) return; ev.wave = true; this.quake(0, 2.4, z, 64, 34, { max: 60, p: 9, t: 0.9, ev }); for (const n of this.world.panels(z, 26)) this.throws.later(0.9 + n.d / 34 + Math.random() * 0.5, () => this.ruin(n, 5, ev)); this.drops.push({ g: f.g[0], ev, t: 2.7, f }); }
   slowFor(t, k) { this.slowT = Math.max(this.slowT, t); this.slowK = k || 0.35; this.slowSoft = !k; }
   blast(x, y, z, R) { this.audio.sfx("boom", { x }); this.shake = Math.max(this.shake, 0.6); this.post.hit(0.4); this.shards.burst(x, y, z, 26, 11, 0.09, 1, 0.62, 0.25); this.shards.burst(x, y, z, 16, 6, 0.16, 0.25, 0.22, 0.2); }
   splash(x, y, z, R) { this.audio.sfx("splash", { x }); this.shards.burst(x, y, z, 34, 6, 0.09, 0.45, 0.75, 0.95); }
@@ -234,7 +239,7 @@ export class Game {
     this.shake = Math.max(0, this.shake - dt * 1.9); this.kickZ = Math.max(0, (this.kickZ || 0) - dt * 0.6); const sh = this.shake * this.shake * (reduced ? 0.2 : 1), p = this.input.lastPt, tx = play ? clamp(p.x, -1, 1) * 0.95 : 0; c.x = ease(c.x, tx, dt * 1.8); c.y = CAM_Y + Math.sin(c.z * 1.35) * 0.028 + (play ? p.y * 0.12 : 0);
     const K = this.camera; K.position.set(c.x + rnd(-1, 1) * sh * 0.17, c.y + rnd(-1, 1) * sh * 0.17, c.z + this.kickZ); K.rotation.set(0.035 + (play ? p.y * 0.025 : 0), -c.x * 0.018, (c.x - tx) * 0.022 + rnd(-1, 1) * sh * 0.014); const fov = this.fov0 + (play ? (this.inFree ? 13 : (this.speed - 8) * 0.35) - this.loaded.length * 1.6 - (this.quiet ? 5 : 0) : 0); if (Math.abs(K.fov - fov) > 0.05) { K.fov = ease(K.fov, fov, dt * 3.5); K.updateProjectionMatrix(); }
     this.looks(dt); if (this.railDirty) { this.railDirty = false; const pk = this.rack.pocket && !this.pocketUsed ? this.rack.evalPocket(this.coins) : null; this.rail.sync(this.queue, this.loaded, pk); this.ui.rail(this.queue, this.loaded, pk); const L = this.loaded.length ? this.loaded : this.queue.slice(0, 1); let p = 0, q = false; for (const e of L) { p += e.p; if (e.roll) q = true; } this.blocks.hand = Math.ceil(p * MULT[Math.min(4, L.length)] - 1e-6); this.inHand = L.length ? { p: this.blocks.hand, n: L.length, q } : null; this.lookT = 0; this.blocks.wetK = this.rack.has("duck") ? 3 : 2; } if ((this.lookT = (this.lookT || 0) - dt) <= 0) { this.lookT = 0.07; this.look(play); } this.blocks.only = this.state === "title" ? null : (this.cur && this.cur.g) || NONE; const cl = this.rail.update(dt, this.loaded.length > 1 ? this.loaded.length * 0.5 : 0); if (cl && play) this.audio.sfx("clack", { n: cl });
-    if (this.gacha && this.gacha.on) this.gacha.update(dt); if (this.shards.wet !== this.world.mirror) { this.shards.wet = this.chips.wet = this.world.mirror; for (const m of this.blocks.mirs) m.visible = this.world.mirror; } this.blocks.draw(c.z, this.t); this.balls.begin(); this.beams.begin(); this.throws.draw(this.balls, this.beams); this.balls.end(); this.beams.end(); this.shards.flush(); this.chips.flush(); this.post.update(dt, this.t); this.ui.update(dt);
+    if (this.gacha && this.gacha.on) this.gacha.update(dt); if (this.shards.wet !== this.world.mirror) { this.shards.wet = this.chips.wet = this.world.mirror; for (const m of this.blocks.mirs) m.visible = this.world.mirror; } this.blocks.draw(c.z, this.t, this.blocks.only ? c : null); this.balls.begin(); this.beams.begin(); this.throws.draw(this.balls, this.beams); this.balls.end(); this.beams.end(); this.shards.flush(); this.chips.flush(); this.post.update(dt, this.t); this.ui.update(dt);
   }
   step(sd, dt) {
     this.runT += dt; const c = this.cam, z = c.z, f = this.cur, far = SHOW + 26;
@@ -257,7 +262,7 @@ export class Game {
   }
   /** colours the glass and the balls borrow from the world */
   looks(dt) {
-    const W = this.world, E = W.env, G = GRADE.value, q = this.quiet ? 0.78 : 1; G.r = ease(G.r, q, dt * 2); G.g = ease(G.g, q, dt * 2); G.b = ease(G.b, q * (this.quiet ? 1.05 : 1), dt * 2); U.uTime.value = this.time; U.uCam.value.copy(this.camera.position);
+    const W = this.world, E = W.env, G = GRADE.value, q = this.quiet ? 0.78 : 1; G.r = ease(G.r, q, dt * 2); G.g = ease(G.g, q, dt * 2); G.b = ease(G.b, q * (this.quiet ? 1.05 : 1), dt * 2); U.uTime.value = this.time; U.uTheme.value = this.wi; U.uCam.value.copy(this.camera.position);
     U.uHor.value.copy(E.hor).multiply(G); U.uZen.value.copy(E.zen).multiply(G); U.uGround.value.copy(E.gnd).multiply(G); U.uBright.value = E.bright; U.uKey.value.setRGB(1, 1, 1).lerp(E.key, 0.4).multiplyScalar(0.4 + 0.6 * E.bright); this.blocks.shadeK = 0.4 + 0.6 * E.bright;
     this.post.u.uWater.value = E.wet; this.post.u.uTape.value = E.tape; this.post.sat = (this.quiet ? 0.72 : 1) * E.sat; this.post.u.uGlow.value = E.bloom * 0.6;
   }

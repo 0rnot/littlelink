@@ -2,10 +2,10 @@
    the doorway ahead. Everything (pieces, floor, sky) asks "is this seen through the doorway?" per pixel, so walking from one
    world into the next is one continuous step: nothing fades, nothing cuts. (rewritten 2026-12-22) */
 import * as THREE from "three";
-import { STAGES, themeIndex } from "./palette.js?v=55";
-import { M, DOOR, hsh, crushing } from "./kit.js?v=55";
-import { PIECES, GATES, GATE, ROUND, STAY, FALL, DROP, CLOTH, POP, DRIFT } from "./props.js?v=55";
-import { Inst, U, HEAD, TAIL } from "./gpu.js?v=55";
+import { STAGES, themeIndex } from "./palette.js?v=56";
+import { M, DOOR, hsh, crushing } from "./kit.js?v=56";
+import { PIECES, GATES, GATE, RIM, ROUND, STAY, FALL, DROP, CLOTH, POP, DRIFT } from "./props.js?v=56";
+import { Inst, U, HEAD, TAIL } from "./gpu.js?v=56";
 
 export const GRADE = { value: new THREE.Color(1, 1, 1) };
 const BEHIND = 10, col = (h) => new THREE.Color(h);
@@ -114,7 +114,7 @@ const PF = COMMON + GRID + /* glsl */`
         } else if (id < 5.) {   // what is on this week, in lit frames
           y -= .62; vec3 hi = mix(tint, vec3(.07, .04, .1), .5), lo2 = mix(rainbow(k1 + .16), vec3(1., .85, .6), .4); s = mix(lo2, hi, smoothstep(.15, 1.25, y)); s = mix(s, mix(vec3(1., .9, .72), rainbow(k2), .25), smoothstep(.006, -.006, length(vec2(f - .14 * (k2 - .5), y - .84 - .12 * k2)) - .17 - .09 * k2)); s = mix(s, hi * .2, step(y, .46 + .09 * sin(f * (5. + 6. * k2) + k1 * 9.) + .035 * sin(f * 23. + k2 * 20.)));
           vec2 m = vec2(f - .2 * (k2 - .4), y - .5); s = mix(s, vec3(.015), smoothstep(.006, -.006, min(length(m - vec2(0., .2)) - .042, max(abs(m.x) - .035 - .05 * (.16 - m.y), abs(m.y) - .16)))); s = mix(s, vec3(.98, .93, .8), step(abs(y - .2), .04) * step(a, .31) * step(.22, h11(floor(f * 24.) + k * 9.))); s = mix(s, vec3(.85, .8, .7), .6 * step(abs(y - .09), .01) * step(a, .33) * step(.3, h11(floor(f * 60.))));
-          float fr = max(a - .5, abs(y - .66) - .73); c = mix(c, vec3(.5, .36, .16), smoothstep(px, -px, fr)); c += vec3(1., .75, .4) * iv * .5 * step(abs(fr + .025), .012) * step(.55, fract((a > .478 ? y : f) * 11.)); c = mix(c, s * iv * .55, smoothstep(px, -px, max(a - .44, abs(y - .66) - .66)) * here);
+          float fr = max(a - .5, abs(y - .66) - .73); c = mix(c, vec3(.5, .36, .16) * mix(.4, 1., here), smoothstep(px, -px, fr)); c += vec3(1., .75, .4) * iv * .5 * step(abs(fr + .025), .012) * step(.55, fract((a > .478 ? y : f) * 11.)) * here; c = mix(c, mix(wall * .16, s * iv * .55, here), smoothstep(px, -px, max(a - .44, abs(y - .66) - .66)));
         } else {   // the words on the screen, a long seat under it
           y -= 1.52; s = mix(vec3(.08, .12, .45), vec3(.85, .28, .55), clamp(y + .5 + .16 * sin(f * 3. + uTime * .5), 0., 1.)); s = mix(s, vec3(1., .8, .55), smoothstep(.02, -.02, length(vec2(f - .3, y - .1)) - .16)); for (int i = 0; i < 2; i++) { float yy = y + .16 + .15 * float(i), wd = step(.24, h11(floor(f * 12.) + float(i) * 7. + floor(uTime * .25) * 13.)); s = mix(s, mix(vec3(1.), vec3(1., .85, .2), step(f, fract(uTime * .25) * 2.6 - .7 - .65 * float(i))), step(abs(yy), .042) * step(a, .62) * wd); }
           c = mix(c, vec3(.03), smoothstep(px, -px, max(a - .84, abs(y) - .52))); c = mix(c, s * iv * .7, smoothstep(px, -px, max(a - .78, abs(y) - .46))); c = mix(c, vec3(.32, .05, .1) * (.6 + .6 * smoothstep(.5, 0., abs(fract(h.z / .8) - .5) * 1.1)) * (.7 + .5 * smoothstep(.45, .8, h.y)), step(h.y, .82)); c += vec3(1., .25, .6) * iv * .8 * smoothstep(.035, .012, abs(h.y - 2.32));
@@ -124,7 +124,11 @@ const PF = COMMON + GRID + /* glsl */`
         float px = t * .0016, on = smoothstep(px, -px, d) * step(mess, b) * step(row, 3.) * step(h.y, rh * 4.); pc *= .72 + .5 * smoothstep(-ww, ww, f) * (book ? .4 : 1.); pc = mix(pc, vec3(.9, .88, .8), .8 * step(abs(y - hh * .38), .035) * (book ? 0. : 1.)); c = mix(wall * (.62 + .2 * smoothstep(0., rh, y)), pc * .85, on); c *= 1. - .5 * step(rh - .035, y) * step(h.y, rh * 4.2); c *= .62 + .38 * smoothstep(0., .12, rh - y); }
     } else if (t == ty) { c = r.y > 0. ? wall * 1.1 : wall * .42 * (.8 + .25 * step(.5, fract((floor(h.x / .6) + floor(h.z / .6)) * .5))); if (br > .5 && r.y < 0.) { vec2 g = h.xz * 3.1, i = floor(g), f = fract(g) - .5; float a = h21(i) * 6.28, k = h21(i + 9.); f = mat2(cos(a), sin(a), -sin(a), cos(a)) * (f - (vec2(h21(i + 3.), k) - .5) * .4); float d = max(abs(f.x) - .12 - .16 * h21(i + 5.), abs(f.y) - .08 - .1 * k); c = mix(c * .8, mix(rainbow(h21(i + 1.)), vec3(.8, .74, .62), .6) * .55, step(d, 0.) * step(.45, k)); c += vec3(.5, .8, .75) * .5 * step(.985, h21(floor(h.xz * 26.))); } } c *= mix(1., .55, smoothstep(0., 3.6, h.x));
     if ((id == 3. || id == 9. || id > 11.5 && id < 14.5) && br < .5) { float td = .8 / r.x; if (td < t) { vec3 m = q + r * td; for (int i = 0; i < 2; i++) { float zc = i == 0 ? 1.75 : 5.6, k = h11(hs * 31. + float(i)), lean = (k - .5) * .12; vec2 p2 = vec2(m.z - zc, m.y - .12); float d = cap(p2, vec2(0., 1.62), vec2(0., 1.68), .095, .1); d = min(d, cap(p2, vec2(lean, .98), vec2(0., 1.36), .13, .17)); d = min(d, cap(p2, vec2(lean, .95), vec2(-.1, .06), .12, .05)); d = min(d, cap(p2, vec2(lean, .95), vec2(.1, .06), .12, .05)); d = min(d, cap(p2, vec2(-.2, 1.42), vec2(-.27 - lean, .86), .06, .04)); d = min(d, cap(p2, vec2(.2, 1.42), vec2(.27 + k * .12, 1. + k * .4), .06, .04)); float on = smoothstep(.012, -.012, d); vec3 cl = p2.y > .9 && p2.y < 1.5 ? mix(rainbow(k + hs), vec3(.8), .45) : vec3(.86, .8, .72); c = mix(c, cl * (.55 + .5 * smoothstep(.15, -.15, p2.x)) * .8, on); } } }
-    float lamp = t == ty && r.y > 0. ? smoothstep(.3, .1, abs(h.x - 1.5)) * step(abs(fract(h.z / 2.4) - .5), .36) : 0.; float fl = 1. - .7 * step(.92, h11(hs * 271.)) * step(.5, h11(floor(uTime * 9.) + hs * 40.)); c = c * (lit * glow * 1.05 * fl + .1) + lamp * glow * lit * 1.6 * fl; return c;
+    float lamp = t == ty && r.y > 0. ? smoothstep(.3, .1, abs(h.x - 1.5)) * step(abs(fract(h.z / 2.4) - .5), .36) : 0.; float fl = 1. - .7 * step(.92, h11(hs * 271.)) * step(.5, h11(floor(uTime * 9.) + hs * 40.)); c = c * (lit * glow * 1.05 * fl + .1) + lamp * glow * lit * 1.6 * fl;
+#ifdef HURT
+    c = c * vec3(.46, .74, .68) + (.25 + c) * vec3(.2, .4, .36) * caustic((t == ty ? h.xz : h.zy) * 1.1 + hs * 9.) * (.3 + .7 * smoothstep(2.9, .2, h.x));   // the water has come in
+#endif
+    return c;
   }
 #endif
   void main(){
@@ -160,10 +164,10 @@ const PF = COMMON + GRID + /* glsl */`
       float hs = th == 0 ? bayHash() : 0., cell = floor(hs * 15.99); if (th != 0) cell = th == 4 ? 16. : 17.; else if (abs(o3.x) < 3.2) cell = vH > 7. ? 18. : 17.;
       vec2 u = vU; if (o3.x < 0. && om.x > .7) u.x = 1. - u.x;
       vec2 uv = (vec2(mod(cell, 2.), 9. - floor(cell / 2.)) + clamp(u, .004, .996)) / vec2(2., 10.); float tx = texture2D(tSign, uv).r, on = th == 0 ? step(.36, fract(hs * 31.)) : 1.; float fl = 1. - .8 * step(.9, fract(hs * 17.)) * step(.55, h11(floor(uTime * 11.) + hs * 70.));
+      float kk = fract(hs * 5.); vec3 k = th == 0 ? (kk < .33 ? vec3(1., .78, .45) : kk < .66 ? vec3(1., .42, .34) : vec3(.72, 1., .9)) : th == 4 ? vec3(1., .5, .68) : vec3(.62, 1., .7), bg = th == 0 ? vec3(.055, .1, .1) : th == 4 ? vec3(.045, .035, .1) : vec3(.03, .16, .07); if (th == 0 && cell > 16.5) { k = cell > 17.5 ? vec3(1., .9, .7) : vec3(.6, 1., .7); on = 1.; fl = 1.; }
 #ifdef RUIN
       on = 0.;
 #endif
-      float kk = fract(hs * 5.); vec3 k = th == 0 ? (kk < .33 ? vec3(1., .78, .45) : kk < .66 ? vec3(1., .42, .34) : vec3(.72, 1., .9)) : th == 4 ? vec3(1., .5, .68) : vec3(.62, 1., .7), bg = th == 0 ? vec3(.055, .1, .1) : th == 4 ? vec3(.045, .035, .1) : vec3(.03, .16, .07); if (th == 0 && cell > 16.5) { k = cell > 17.5 ? vec3(1., .9, .7) : vec3(.6, 1., .7); on = max(on, 1.); fl = 1.; }
       bool box = th == 0 && cell < 16.5 && fract(hs * 23.) > .55 || cell > 17.5; if (box) { vec3 q = k; k = cell > 17.5 ? vec3(.8, .1, .08) : bg * .7; bg = q * mix(.2, .92, on * fl) * (.86 + .2 * u.y); c = mix(bg, k, tx); } else c = mix(bg, k * mix(.22, 1.15, on * fl), tx) + k * .05 * on * fl;
       vec2 e = min(u, 1. - u) * vec2(6., 1.); c *= .72 + .28 * smoothstep(0., .12, min(e.x, e.y)); glow = .92; }
 #endif
@@ -226,9 +230,13 @@ const PF = COMMON + GRID + /* glsl */`
     if (s == 21) { vec2 q = om.y > .7 ? o3.zx : vec2(om.x > om.z ? o3.z : o3.x, vH).yx; c *= .8 + .4 * vn(q * vec2(2.4, 34.)) * (.7 + .3 * vn(q * vec2(9., 90.))); }
 #endif
 #ifdef S22
-    if (s == 22) { float in_ = 1.; if (vU.x > -1.) {   // a sprig: five leaves out of one point
-        vec2 q = vec2(vU.x * 2. - .04, vU.y * 2. - 1.); float best = -9., mid = 0., far = smoothstep(.02, .16, fwidth(vU.x) + fwidth(vU.y)); for (int i = -2; i < 3; i++) { float f = float(i), a = f * .56, L = 1.92 - .3 * abs(f); vec2 d = vec2(cos(a), sin(a)); float t = dot(q, d) / L, w = abs(q.x * d.y - q.y * d.x), m = .36 * pow(max(0., sin(3.1416 * clamp(t * .94 + .03, 0., 1.))), .75) * step(0., t) * step(t, 1.03) - w; if (m > best) { best = m; mid = w; in_ = .86 + .11 * mod(f + 2., 3.); } } if (best < -far * .5) discard; c *= in_ * (1. - .22 * smoothstep(.05, .0, mid) * (1. - far)); } else c *= .5;
-      c *= .62 + .5 * smoothstep(-.8, 1., n.y); c += c * uSunC[z] * .7 * pow(max(0., dot(-v, uSunD[z])), 3.); ao = mix(.6, 1., smoothstep(-1., .5, n.y)); }
+    if (s == 22) {   // a head of leaves: every dab is one leaf, turned its own way; at the edge some are missing
+      vec3 q = o3 * 5.2 + vHue * 7., i0 = floor(q - .5), bk = vec3(.5), bd = vec3(0.); float b1 = 9., b2 = 9., far = smoothstep(.5, 1.7, length(fwidth(q))), up0 = n.y, nv = abs(dot(n, v));
+      if (far < .97) for (int k = 0; k < 8; k++) { vec3 i = i0 + vec3(k & 1, (k >> 1) & 1, k >> 2), h = vec3(h21(i.xy + i.z * 17.3), h21(i.yz + i.x * 31.7), h21(i.zx + i.y * 47.1)), d = q - i - .1 - .8 * h, u = normalize(h.zxy - .5); float l = dot(d, u), e = dot(d, d) - .62 * l * l; if (e < b1) { b2 = b1; b1 = e; bk = h; bd = u * l; } else b2 = min(b2, e); }
+      if (nv + (bk.x - .5) * .8 * (1. - far * .5) < .17) discard;
+      float leaf = smoothstep(.0, .3, sqrt(b2) - sqrt(b1)), tilt = dot(bk - .5, vec3(.9, 1.3, .7)); n = normalize(n + (bk - .5) * .9 * (1. - far * .7)); float day = clamp(up0 * .5 + .5 + tilt * .3 * (1. - far * .6), 0., 1.);
+      c = mix(c * vec3(.16, .54, .4), mix(c, vec3(.55, .9, .1), .45) * 1.25, smoothstep(.1, .95, day)); c *= mix(.78 + .22 * leaf + .12 * dot(bd, vec3(.3, 1., .2)), .97, far);
+      c *= .72 + .45 * max(0., dot(n, uSunD[z])); c += c * uSunC[z] * .55 * pow(max(0., dot(-v, uSunD[z])), 3.); ao = mix(.62, 1., smoothstep(-1., .4, up0)); }
 #endif
     if (glow < .99) {
       vec3 lit = c * (mix(uBot[z], uTop[z], n.y * .5 + .5) * ao * .74 + uSunC[z] * max(0., dot(n, uSunD[z])) * .5);
@@ -264,7 +272,7 @@ const MF = COMMON + /* glsl */`
       vec3 up = normalize(vec3(.2, 1., .3)); float sh = dot(q / max(r, .001), vec2(dot(vA, up), dot(vB, up))); vec3 fl = vC * light * (.72 + .4 * texture2D(tPlas, q * .7 + s).r) * (1. - .45 * sh * smoothstep(R * .45, R, r)); c = mix(vC * light * .16, fl, in_); al = max(in_, max(ln, ring * .7) * .72); }
     else if (vT < 1.5) { float R = vR * (.5 + .45 * vn(q * 2.6 / vR + s * 31.)), in_ = smoothstep(R, R * .82, r); c = vC * light * (.55 + .7 * vn(q * 9. + s * 7.)); c = mix(c, c * .45, smoothstep(.6, .2, r / R) * .6); al = in_ * .96; }
     else if (vT < 2.5) { // a square hole: walk the eye down its sides
-      vec3 d = normalize(vW - uCam); vec2 e = vec2(dot(d, vA), dot(d, vB)); float dn = max(.02, -dot(d, vD)), D = vS.w; vec2 t2 = (sign(e) * vR - q) / (e + sign(e) * 1e-5); float t = min(t2.x, t2.y); if (t * dn < D) c = vC * light * (.35 + .3 * step(t2.x, t2.y)) * (1. - .6 * t * dn / D); else if (D > .3) { vec2 uv = clamp(vec2(.5 + atan(d.x, abs(d.z)) / 2.3038, asin(clamp(abs(d.y), 0., 1.)) / .8029), .002, .998); c = z == 0 ? texture2D(tSky0, uv).rgb : texture2D(tSky1, uv).rgb; } else c = vec3(.012, .011, .008); al = 1.; if (max(abs(q.x), abs(q.y)) > vR * .985) c = vC * light * .5; }
+      vec3 d = normalize(vW - uCam); vec2 e = vec2(dot(d, vA), dot(d, vB)); float dn = max(.02, -dot(d, vD)), D = vS.w; vec2 t2 = (sign(e) * vR - q) / (e + sign(e) * 1e-5); float t = min(t2.x, t2.y); if (t * dn < D) c = D > .3 ? vC * vC * light * vec3(1., .74, .9) * (.74 + .16 * step(t2.x, t2.y)) * (1. - .22 * t * dn / D) : vC * light * (.35 + .3 * step(t2.x, t2.y)) * (1. - .6 * t * dn / D); else if (D > .3) { vec2 uv = clamp(vec2(.5 + atan(d.x, abs(d.z)) / 2.3038, asin(clamp(abs(d.y), 0., 1.)) / .8029), .002, .998); c = z == 0 ? texture2D(tSky0, uv).rgb : texture2D(tSky1, uv).rgb; } else c = vec3(.012, .011, .008); al = 1.; if (max(abs(q.x), abs(q.y)) > vR * .985) c = vC * light * .5; }
     else if (vT < 3.5) { float k = r / vR; al = (.5 + .5 * sin(r * 13. - age * 9.)) * smoothstep(1., .75, k) * smoothstep(.0, .25, k) * .55 * smoothstep(1.3, .2, age); c = uTop[z] * 1.05; }
     else { al = smoothstep(vR, vR * .2, r * (.8 + .4 * vn(q * 2. + s * 9.))) * .82; c = vec3(.02, .017, .015); }
     if (al < .01) discard; gl_FragColor = vec4(fogged(c, vW, z) * uGrade, al); ` + TAIL + `}`;
@@ -321,6 +329,7 @@ const SF = COMMON + /* glsl */`
 #endif
     int z = in1 ? 1 : 0; float h = abs(d.y); vec3 c = uHz[z]; float has = in1 ? uHas.y : uHas.x;
     if (has > .5) { vec2 uv = vec2(.5 + atan(d.x, -d.z) / 2.3038, asin(clamp(h, 0., 1.)) / .8029); uv = clamp(uv, .002, .998); vec3 t = in1 ? texture2D(tSky1, uv).rgb : texture2D(tSky0, uv).rgb; c = mix(c, t, smoothstep(.0, .1, h)); }
+    else if (uTh[z] == 2) { vec2 q = d.xz / max(h, .1) * .9 + vec2(uTime * .012, 0.); float k = vn(q * 1.4 + 3.) * .55 + vn(q * 3.3 + 9.) * .3 + vn(q * 7.1) * .15; c = mix(c, mix(mix(vec3(.72, .89, 1.), vec3(.2, .52, .92), smoothstep(.1, .9, h)), vec3(1.), smoothstep(.44, .7, k)), smoothstep(.03, .2, h)); }   // where the roof was
     else c = mix(c, uTop[z] * .5, smoothstep(.1, .9, h) * .5);
     gl_FragColor = vec4(c * uGrade, 1.); ` + TAIL + `}`;
 
@@ -380,6 +389,7 @@ export class World {
     const mesh = this.mesh = (g, a, o) => { const q = new THREE.Mesh(g, a); q.frustumCulled = false; q.renderOrder = o; scene.add(q); return q; };
     this.skyM = [0, 1].map(gate => new THREE.ShaderMaterial({ uniforms: this.u, defines: gate ? { GATE: 1 } : {}, vertexShader: FV, fragmentShader: SF, side: THREE.BackSide, depthWrite: false })); this.dome = mesh(new THREE.SphereGeometry(380, 32, 20), this.skyM[1], 8);
     const fg = new THREE.PlaneGeometry(520, 1).translate(0, 0.5, 0).rotateX(-Math.PI / 2); this.floors = [0, 1, 2].map(() => mesh(fg, this.skyM[0], 2)); this.mats = {}; this.made = {}; this.hot = new Set(); this.pot = []; this.busy = false;
+    const rm = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: FV, fragmentShader: COMMON + `varying vec3 vW; void main(){ gl_FragColor = vec4(fogged(mix(uTop[0], vec3(1.), .5) * 1.25, vW, 0) * uGrade, 1.); ` + TAIL + `}`, side: THREE.DoubleSide }); this.rims = [false, true].map(r => { const q = mesh(RIM(r).build(), rm, 0.4); q.visible = false; return q; });
     this.gates = {}; this.life(scene); this.marks = new Marks(scene, this.u); this.dust = new Dust(scene, this.u);
     this.env = { hor: C3(), zen: C3(), gnd: C3(), key: C3(), bright: 0.5, wet: 0, tape: 0, sat: 1, bloom: 0.15 }; this.envT = null; this.setStage(0); this.snap();
   }
@@ -483,7 +493,8 @@ export class World {
     }
     all((p, w) => { p.I[w].end(); if (p.I[w].n) for (const m of p.M[w]) m.visible = true; });
     for (const n in this.gates) { const G = this.gates[n]; G.a.visible = G.b.visible = false; }
-    if (this.ni >= 0 && camZ > this.gate - 6) { const th = this.theme(this.wi), G = this.gateOf(th), key = -1 - Math.round(-this.gate); if (H.get(key) !== GONE) { G.I.begin(); G.I.n = 1; G.I.a.iP.set([0, 0, this.gate + 0.01, 0]); G.I.a.iQ.set([1, 0.5, 1, 0]); G.I.end(); G.a.visible = true; G.b.visible = this.sets[th].floor > 0.05; const e = this.pool[ln] || (this.pool[ln] = {}); this.live[ln++] = e; Object.assign(e, { o: G.o, key, x: 0, y: 0, z: this.gate, c: 1, s: 0, yaw: 0, sc: 1, f: 1, r: 0.5, zone: 0, side: 1, R: G.o.rad, w: this.wi }); } }
+    for (const q of this.rims) q.visible = false;
+    if (this.ni >= 0 && camZ > this.gate - 6) { const th = this.theme(this.wi), G = this.gateOf(th), key = -1 - Math.round(-this.gate); if (H.get(key) === GONE) { const q = this.rims[ROUND.includes(th) ? 1 : 0]; q.position.z = this.gate + 0.02; q.visible = true; } else { G.I.begin(); G.I.n = 1; G.I.a.iP.set([0, 0, this.gate + 0.01, 0]); G.I.a.iQ.set([1, 0.5, 1, 0]); G.I.end(); G.a.visible = true; G.b.visible = this.sets[th].floor > 0.05; const e = this.pool[ln] || (this.pool[ln] = {}); this.live[ln++] = e; Object.assign(e, { o: G.o, key, x: 0, y: 0, z: this.gate, c: 1, s: 0, yaw: 0, sc: 1, f: 1, r: 0.5, zone: 0, side: 1, R: G.o.rad, w: this.wi }); } }
     this.live.length = ln;
   }
 
@@ -511,6 +522,8 @@ export class World {
     const L = [], H = this.hurt; for (const e of this.live) { if (e.zone || H.get(e.key) === GONE || e.z - e.R > z + R || e.z + e.R < z - R || (!all && e.o.q.how === STAY)) continue; const q = e.o.q, X = x - e.x, Z = z - e.z, i = 1 / e.sc, px = (e.c * X - e.s * Z) * i * e.f, py = (y - e.y) * i, pz = (e.s * X + e.c * Z) * i; let bd = 1e9, B = null; for (const b of q.hit) { const cx = Math.max(b[0], Math.min(b[3], px)), cy = Math.max(b[1], Math.min(b[4], py)), cz = Math.max(b[2], Math.min(b[5], pz)), d = Math.hypot(cx - px, cy - py, cz - pz) * e.sc; if (d < bd) { bd = d; B = [cx, cy, cz]; } } if (bd > R) continue; const w = this.face(e, B[0] * e.sc, B[1] * e.sc, B[2] * e.sc); L.push({ e: Object.assign({}, e), d: bd, x: e.x + w[0], y: e.y + w[1], z: e.z + w[2] }); }
     return L.sort((a, b) => a.d - b.d);
   }
+  /** n panels, here and there, of a ceiling that is made of them: the same as near() gives */
+  panels(z, n) { const L = []; for (const e of this.live) if (e.o.q.tile && !e.zone && e.z < this.u.uCam.value.z - 4 && Math.abs(e.z - z) < 44) for (let i = 0; i < 3; i++) { const q = { e: Object.assign({}, e), x: e.side * Math.random() * 6, y: 7.4, z: e.z - Math.random() * 5.9, o: Math.random() }; q.d = Math.hypot(q.x, q.z - z); L.push(q); } return L.sort((a, b) => a.o - b.o).slice(0, n); }
   /** Something hits e at (x, y, z), going v, with so much force. → { st: what it sounds like, kg, broke, id } or null if it was already gone */
   wreck(e, x, y, z, n, v, force, sure) {
     const q = e.o.q, H = this.hurt, h = H.get(e.key) || 0, hard = Math.min(1.6, 0.5 + force * 0.09); if (h === GONE) return null; const out = { st: q.st, id: q.id, kg: 0, broke: false, e, core: lin(q.core || 0xcfc8ba), cell: q.cell * e.sc, big: e.o.top * e.sc };

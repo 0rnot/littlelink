@@ -85,13 +85,10 @@ export class Kit {
     for (let k = 0; k < n; k++) { const t = 0.1 + 0.88 * k / (n - 1), P = at(t), D = dir(t), W = w * Math.pow(Math.sin(PI * (0.1 + 0.83 * t)), 0.7), h = len / n * 0.62; for (const s of [-1, 1]) { const S = [-sa * s, 0, ca * s], tip = [P[0] + S[0] * W + D[0] * W * 0.75, P[1] + D[1] * W * 0.75 - W * (0.32 + 0.4 * t), P[2] + S[2] * W + D[2] * W * 0.75], n3 = unit([S[0] * 0.45, 0.85, S[2] * 0.45]); const o = [this.v(P[0] - D[0] * h, P[1] - D[1] * h, P[2] - D[2] * h, ...n3, 0.5, t * 0.7 + 0.1), this.v(P[0] + D[0] * h, P[1] + D[1] * h, P[2] + D[2] * h, ...n3, 0.5, t * 0.7 + 0.16), this.v(...tip, ...n3, s > 0 ? 1 : 0, t * 0.7 + 0.42)]; this.i.push(...o); } }
     let b = -1; for (let k = 0; k <= 6; k++) { const t = k / 6, P = at(t), r = 0.045 * (1 - t * 0.75) * (len / 3), l = this.v(P[0] - sa * r, P[1], P[2] + ca * r, -sa * 0.5, 0.85, ca * 0.5, 0.35, 0.8), q = this.v(P[0] + sa * r, P[1], P[2] - ca * r, sa * 0.5, 0.85, -ca * 0.5, 0.65, 0.8); if (b >= 0) this.i.push(b, b + 1, l, b + 1, q, l); b = l; } return this;
   }
-  /** a round crown of leaves: a dark heart with leaves stuck all over it */
-  crown(x, y, z, r, n, cols, seed, big = 1) {
-    this.part();
-    const k0 = this.k, u0 = this.u.length; this.ink(cols[0], M.FLUFF).ball(x, y, z, r * 0.84, big > 1 ? 1 : 2); for (let i = u0; i < this.u.length; i++) this.u[i] = -9;
-    for (let i = 0; i < n; i++) { const u = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + seed, s = Math.sqrt(1 - u * u), N = [Math.cos(a) * s, u, Math.sin(a) * s], h = hsh(i + seed * 31), R = r * (0.88 + 0.2 * h), P = [x + N[0] * R, y + N[1] * R, z + N[2] * R], t = unit(cross(N, [hsh(i * 3 + seed) - 0.5, hsh(i * 5 + seed) - 0.5, hsh(i * 7 + seed) - 0.5])), q = cross(N, t), l = r * (0.27 + 0.13 * h) * big, w = l * 0.82, lift = l * 0.5; this.ink(cols[1 + (h * 2.99 | 0)], M.FLUFF);
-      const c = (A, B, C) => this.v(P[0] + t[0] * A + q[0] * B + N[0] * C, P[1] + t[1] * A + q[1] * B + N[1] * C, P[2] + t[2] * A + q[2] * B + N[2] * C, ...N, 0.5 + A / l / 2, 0.5 + B / w / 2), o = [c(-l, -w, -lift * 0.3), c(l, -w, lift * 0.8), c(l, w, lift * 0.8), c(-l, w, -lift * 0.3)]; this.i.push(o[0], o[1], o[2], o[0], o[2], o[3]); }
-    this.k = k0; return this;
+  /** a head of leaves: a lumpy ball. Its leaves, and the ragged edge they make, are painted on (see FLUFF) */
+  crown(x, y, z, r, d, col, seed) {
+    const a = this.p.length, h = (X, Y, Z) => Math.sin(X * 3.1 + seed) * Math.sin(Y * 3.7 + seed * 1.7) * Math.sin(Z * 3.3 + seed * 2.3) + 0.45 * Math.sin(X * 6.3 + seed * 3) * Math.sin(Y * 5.9 + seed) * Math.sin(Z * 6.7 + seed * 5); this.ink(col, M.FLUFF).ball(x, y, z, r, d, 1, 0.9, 1);
+    for (let i = a; i < this.p.length; i += 3) { const X = (this.p[i] - x) / r, Y = (this.p[i + 1] - y) / r, Z = (this.p[i + 2] - z) / r, k = 1 + 0.17 * h(X, Y, Z); this.p[i] = x + X * r * k; this.p[i + 1] = y + Y * r * k; this.p[i + 2] = z + Z * r * k; } return this;
   }
   build() {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute("aC", new THREE.Float32BufferAttribute(this.c, 4)); g.setIndex(this.i); g.parts = this.f; if (this.bn) g.bits = this.b; return g;
@@ -106,7 +103,7 @@ const PLAIN = {
   torus: (k, [x, y, z, R, r, a, b, A, ...o]) => k.torus(x, y, z, R, r, r < 0.07 ? 3 : 5, Math.min(b || 32, Math.max(5, Math.round((R * 10 + 6) * (A || TAU) / TAU))), A, ...o),
   tube: (k, [pts, r, n, m]) => k.tube(pts, r, n < 3 ? n : Math.ceil((n || 20) / 2), Math.min(m || 10, r < 0.06 ? 3 : r < 0.2 ? 5 : 10)),
   loft: (k, [R, ring, cap, uz]) => { const th = (L, s, end) => L.filter((_, i) => i % s === 0 || (end && i === L.length - 1)), n = R[0].length, m = R.length, a = n > 40 ? 3 : n > 12 ? 2 : 1, b = m > 20 ? 3 : m > 12 ? 2 : 1; return k.loft(th(R, b, true).map(q => th(q, a, !ring)), ring, cap, uz); },
-  crown: (k, [x, y, z, r, n, cols, seed]) => k.crown(x, y, z, r, Math.round(n * 0.45), cols, seed, 1.4),
+  crown: (k, [x, y, z, r, d, col, seed]) => k.crown(x, y, z, r, Math.min(d, 2), col, seed),
   feather: (k, [x, y, z, a, len, w, up, droop, n]) => k.feather(x, y, z, a, len, w, up, droop, Math.ceil(n * 0.55)),
   frond: (k, [x, y, z, a, len, w, up, droop]) => k.frond(x, y, z, a, len, w, up, droop, 3),
 };

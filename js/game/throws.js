@@ -1,8 +1,8 @@
 /* SHATTER RUN // throws.js — a ball leaves the rack and does what that ball does. PWR is how much glass it can go through. */
 import * as THREE from "three";
-import { T } from "./blocks.js?v=55";
-import { BALLS } from "./balls.js?v=55";
-import { MULT, STICKER_COL } from "./rack.js?v=55";
+import { T } from "./blocks.js?v=56";
+import { BALLS } from "./balls.js?v=56";
+import { MULT, STICKER_COL } from "./rack.js?v=56";
 const rnd = (a, b) => a + Math.random() * (b - a), _q = new THREE.Quaternion(), _a = new THREE.Vector3();
 
 export class Throws {
@@ -50,7 +50,7 @@ export class Throws {
   /** now it was a throw: it has touched glass, or nothing at all */
   count(q) { const h = q.thr; if (h.glass) return; h.glass = true; this.g.counted(h.ents, h.f); }
   /** it touched something nobody has to break */
-  idle(q) { const h = q.thr; if (h.set) return; h.set = true; if (h.back) this.later(q.bomb ? 0.85 : 0.3, () => this.give(h)); }
+  idle(q) { const h = q.thr; if (h.set) return; h.set = true; h.at = { x: q.x, y: q.y, z: q.z }; if (h.back) this.later(q.bomb ? 0.85 : 0.3, () => this.give(h)); }
   /** it only ran into the place: the rack gets it back */
   give(h) { if (h.glass || !h.back) return; h.back = false; this.g.giveBack(h); }
   /** it runs into the place itself, not into the glass. true: that is as far as it gets */
@@ -77,14 +77,14 @@ export class Throws {
     if (q.p <= 0.01) { if (q.nest && q.nest.length) { q.p = q.base = q.nest.shift(); q.sc *= 0.76; G.audio.sfx("wood", { x: q.x }); return false; } this.bounceOff(q); return true; }
     const k = Math.max(0.55, q.p / before); q.vx *= k; q.vz *= Math.max(0.7, k); return false;
   }
-  bounceOff(q) { q.spent = 0.0001; q.vx = q.vx * -0.12 + rnd(-1.5, 1.5); q.vy = rnd(1, 3); q.vz = Math.abs(q.vz) * 0.1 - this.g.speed * 0.6; q.G = 14; for (const e of q.ents) if (!q.child) this.g.landed(e); }
+  bounceOff(q) { q.spent = 0.0001; q.vx = q.vx * -0.12 + rnd(-1.5, 1.5); q.vy = rnd(1, 3); q.vz = Math.abs(q.vz) * 0.1 - this.g.speed * 0.6; q.G = 14; for (const e of q.ents) if (!q.child) this.g.landed(e, { x: q.x, y: q.y, z: q.z }); }
   update(dt) {
     for (let i = this.jobs.length - 1; i >= 0; i--) { const j = this.jobs[i]; if ((j[0] -= dt) <= 0) { this.jobs.splice(i, 1); j[1](); } }
     let w = 0; for (const l of this.lines) { l.t -= dt; if (l.t > 0) this.lines[w++] = l; } this.lines.length = w; w = 0;
     for (const q of this.L) {
       q.t += dt; if (q.spent) { q.spent += dt; q.vy -= q.G * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; if (q.y < q.r) { q.y = q.r; q.vy = Math.abs(q.vy) * 0.45; } this.turn(q, dt); if (q.spent < 0.7) this.L[w++] = q; continue; }
-      if (q.stuck) { q.stuck -= dt; if (q.hold && !q.hold.dead) { q.x = q.hold.x; q.y = q.hold.y; q.z = q.hold.z + 0.4; } if (q.stuck <= 0) { this.boom(q); if (q.thr.glass) for (const e of q.ents) if (!q.child) this.g.landed(e); continue; } this.L[w++] = q; continue; }
-      if (q.seeds && q.t > q.T * 0.45) { const e = q.seeds, n = BALLS.dandelion.n[e.lv], pw = Math.max(1, Math.round(q.p / 1)); for (let i = 0; i < n; i++) { const a = i * 2.4, R = 0.5 + 0.62 * Math.sqrt(i); const c = this.launch([Object.assign({}, e, { id: "marble", p: pw, st: null, lv: 0 })], q, { x: q.at.x + Math.cos(a) * R, y: Math.max(0.4, q.at.y + Math.sin(a) * R), z: q.at.z }, { child: true, sc: 0.6, thr: q.thr }); c.fluff = true; } this.g.audio.sfx("puff", { x: q.x }); this.g.landed(e); if (q.ents.length === 1) continue; q.seeds = null; }
+      if (q.stuck) { q.stuck -= dt; if (q.hold && !q.hold.dead) { q.x = q.hold.x; q.y = q.hold.y; q.z = q.hold.z + 0.4; } if (q.stuck <= 0) { this.boom(q); if (q.thr.glass) for (const e of q.ents) if (!q.child) this.g.landed(e, { x: q.x, y: q.y, z: q.z }); continue; } this.L[w++] = q; continue; }
+      if (q.seeds && q.t > q.T * 0.45) { const e = q.seeds, n = BALLS.dandelion.n[e.lv], pw = Math.max(1, Math.round(q.p / 1)); for (let i = 0; i < n; i++) { const a = i * 2.4, R = 0.5 + 0.62 * Math.sqrt(i); const c = this.launch([Object.assign({}, e, { id: "marble", p: pw, st: null, lv: 0 })], q, { x: q.at.x + Math.cos(a) * R, y: Math.max(0.4, q.at.y + Math.sin(a) * R), z: q.at.z }, { child: true, sc: 0.6, thr: q.thr }); c.fluff = true; } this.g.audio.sfx("puff", { x: q.x }); this.g.landed(e, { x: q.x, y: q.y, z: q.z }); if (q.ents.length === 1) continue; q.seeds = null; }
       const x0 = q.x, y0 = q.y, z0 = q.z; q.vy -= q.G * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; this.turn(q, dt); let stop = false;
       const nx = q.x, ny = q.y, nz = q.z, R = q.r * q.sc * 0.85, W = this.g.world, H = this.g.blocks.sweep(x0, y0, z0, nx, ny, nz, R, this.hit).map(b => [b._t, b]); let hi = 0;
       /* whatever comes first on this step of the way: a pane, or a piece of the place */
@@ -95,7 +95,7 @@ export class Throws {
       if (!stop) { q.x = nx; q.y = ny; q.z = nz; if (!q.thru && W.door(x0, y0, z0, nx, ny, nz)) q.thru = true; }
       W.prick(x0, y0, z0, q.x, q.y, q.z) && this.g.audio.sfx("pop1", { x: q.x });
       if (!stop && q.y < q.r) { q.y = q.r; q.vy = Math.abs(q.vy) * 0.5; q.vx *= 0.8; q.vz *= 0.8; if (!q.down) { q.down = true; this.g.grounded(q); } this.g.audio.sfx("floor", { x: q.x, r: q.r }); q.t += 0.35; }
-      if (q.t > q.T + 1.1 || q.z < this.g.cam.z - 340) { if (!q.child && !q.thr.glass && !q.thr.set) { this.count(q); this.g.missed(q.thr.f); } if (!q.child && q.thr.glass) for (const e of q.ents) this.g.landed(e); continue; }
+      if (q.t > q.T + 1.1 || q.z < this.g.cam.z - 340) { if (!q.child && !q.thr.glass && !q.thr.set) { this.count(q); this.g.missed(q.thr.f); } if (!q.child && q.thr.glass) for (const e of q.ents) this.g.landed(e, { x: q.x, y: q.y, z: q.z }); continue; }
       this.L[w++] = q;
     }
     this.L.length = w;

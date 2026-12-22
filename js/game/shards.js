@@ -2,7 +2,7 @@
    instance whose whole flight (burst → tumble → sucked into the player) runs in the vertex shader, so a
    60-tile collapse costs one buffer write and one draw call. */
 import * as THREE from "three";
-import { HEAD, TAIL, mat } from "./gpu.js?v=55";
+import { HEAD, TAIL, mat } from "./gpu.js?v=56";
 
 function prism() {
   // three corners × two faces; aW picks the corner, aS the face, aN the local normal hint

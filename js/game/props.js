@@ -7,7 +7,7 @@
      cell, thick, core   size of its lumps, how thick they are, what is inside       st   what it sounds like
      keep     surfaces that are still there after it is broken (hp 2: a second hit does something too)      mir 0  not in the floor */
 import * as THREE from "three";
-import { Kit, M, DOOR, hsh, arc } from "./kit.js?v=55";
+import { Kit, M, DOOR, hsh, arc } from "./kit.js?v=56";
 const PI = Math.PI, TAU = PI * 2;
 export const STAY = -1, BURST = 0, FALL = 1, DROP = 2, CLOTH = 3, POP = 4, DRIFT = 5;
 const thing = (o) => Object.assign({ L: 8, both: true, how: BURST, kg: 40, st: "wood", cell: 0.35, thick: 0.05, core: 0xcfc8ba, hit: [] }, o), once = (o) => thing(Object.assign({ both: false }, o));
@@ -49,7 +49,7 @@ export const PIECES = {
 
   aero() {
     const h = new Kit(); h.ink(0xf7fbff, M.GLOSS).torus(0, -0.6, 0, 8.6, 0.17, 12, 72, PI); h.ink(0x54c5f5, M.GLOSS).torus(0, -0.6, 0.02, 8.28, 0.06, 8, 72, PI);
-    const t = new Kit(); t.ink(0x9a7a58, M.WOOD).loft([[0.24, 0, 0, 0], [0.16, 0.25, 0.01, 0], [0.13, 1.1, 0.05, 0.02], [0.11, 2.0, 0.02, 0], [0.04, 2.9, 0, 0]].map(q => Array.from({ length: 9 }, (_, i) => { const a = -i / 9 * TAU; return [q[2] + Math.cos(a) * q[0], q[1], q[3] + Math.sin(a) * q[0]]; })), true); const C = [0x2f7a22, 0x4da63a, 0x63bd45, 0x3b9130]; t.crown(0, 3.25, 0, 1.35, 120, C, 1).crown(0.95, 2.7, 0.35, 0.85, 64, C, 2).crown(-0.92, 2.85, -0.3, 0.9, 64, C, 3).crown(0.15, 4.25, 0.1, 0.8, 56, C, 4);
+    const t = new Kit(); t.ink(0x9a7a58, M.WOOD).loft([[0.24, 0, 0, 0], [0.16, 0.25, 0.01, 0], [0.13, 1.1, 0.05, 0.02], [0.11, 2.0, 0.02, 0], [0.04, 2.9, 0, 0]].map(q => Array.from({ length: 9 }, (_, i) => { const a = -i / 9 * TAU; return [q[2] + Math.cos(a) * q[0], q[1], q[3] + Math.sin(a) * q[0]]; })), true); t.crown(0, 3.3, 0, 1.4, 4, 0x4fae2c, 1).crown(1.0, 2.75, 0.35, 0.92, 3, 0x46a52f, 2).crown(-0.98, 2.9, -0.3, 0.96, 3, 0x57b52a, 3).crown(0.12, 4.3, 0.1, 0.92, 3, 0x63c02c, 4).crown(-0.35, 2.7, 0.85, 0.8, 3, 0x46a52f, 5);
     const g = new Kit(); g.ink(0x5fb845, M.GRASS).geo(new THREE.SphereGeometry(1, 72, 14, 0, TAU, 0, PI / 2), g.mat(0, 0, 0, 0, 0, 0, 1.5, 0.42, 1));
     const ta = new Kit(); ta.ink(0xbfe3f5, M.TOWER).box(0, 0, 0, 14, 58, 14).box(0, 58, 0, 11, 16, 11).box(0, 74, 0, 7, 9, 7); ta.ink(0xffffff, M.GLOSS).rbox(0, 57.4, 0, 14.8, 1, 14.8, 0.3).rbox(0, 73.6, 0, 11.6, 0.8, 11.6, 0.3).cyl(0, 83, 0, 0.35, 0.08, 15, 8);
     const tb = new Kit(); tb.ink(0xbfe3f5, M.TOWER).loft([0, 1].map(e => [[-6, 5], [6, 5], [6, -5], [-6, -5]].map(q => [q[0], e ? (q[0] < 0 ? 52 : 40) : 0, q[1]])), true); tb.ink(0xffffff, M.GLOSS).quad([-6, 52, 5], [6, 40, 5], [6, 40, -5], [-6, 52, -5]).rbox(0, 0, 0, 14, 3, 12, 0.4);
@@ -154,8 +154,8 @@ export const PIECES = {
       thing({ id: "archway", L: 6, geo: j, far: 120, hp: 2, kg: 120, st: "plaster", cell: 0.7, thick: 0.12, core: 0xe9e4d2, at: (k, s) => (open(k, s) ? { x: 0, y: 0, z: 0 } : null), hit: [[6.2, 0, -0.7, 6.7, 7.4, 0], [6.2, 0, -6, 6.7, 7.4, -5.3], [6.2, 5.2, -5.5, 6.7, 7.4, -0.5]] }),
       thing({ id: "ceiling", L: 6, geo: c, far: 120, how: STAY, tile: 1.2, kg: 9, st: "panel", at: () => ({ x: 0, y: 0, z: 0 }), hit: [[0, 7.4, -6, 13.4, 7.7, 0]] }),
       once({ id: "exit", L: 54, off: 22, geo: e, how: DROP, kg: 4, st: "plastic", cell: 0.24, thick: 0.03, core: 0x2f6f3f, at: (k, s, r) => ({ x: r < 0.5 ? 4.6 : -4.6, y: 6.5, z: 0 }), hit: [[-0.6, 0, -0.08, 0.6, 0.46, 0.08]] }),
-      thing({ id: "chair", L: 34, off: 34, geo: h, kg: 6, st: "wood", cell: 0.2, thick: 0.02, core: 0xe0b98a, at: (k, s, r) => (r < 0.55 ? { x: s * (4.4 + r * 2), y: 0, z: 0, yaw: r * 8, s: 1.12 } : null), hit: [[-0.24, 0, -0.28, 0.24, 1, 0.26]] }),
-      thing({ id: "cabinet", L: 42, off: 17, geo: f, guts: F, how: FALL, kg: 48, st: "cabinet", cell: 0.3, thick: 0.03, core: 0x7c7c6c, at: (k, s, r) => (r < 0.6 ? { x: s * 5.8, y: 0, z: 0, yaw: -s * PI / 2 + (r - 0.3) * 0.4, s: 1.1 } : null), hit: [[-0.32, 0, -0.26, 0.32, 1.48, 0.3]] }),
+      thing({ id: "chair", L: 34, off: 34, geo: h, kg: 6, st: "wood", cell: 0.2, thick: 0.02, core: 0xe0b98a, at: (k, s, r) => (r < 0.55 ? { x: s * (4.4 + r * 2), y: 0, z: 0, yaw: r * 8, s: 1.45 } : null), hit: [[-0.24, 0, -0.28, 0.24, 1, 0.26]] }),
+      thing({ id: "cabinet", L: 42, off: 17, geo: f, guts: F, how: FALL, kg: 48, st: "cabinet", cell: 0.3, thick: 0.03, core: 0x7c7c6c, at: (k, s, r) => (r < 0.6 ? { x: s * 5.8, y: 0, z: 0, yaw: -s * PI / 2 + (r - 0.3) * 0.4, s: 1.5 } : null), hit: [[-0.32, 0, -0.26, 0.32, 1.48, 0.3]] }),
     ] };
   },
 
@@ -180,6 +180,8 @@ export const PIECES = {
 };
 
 /** the doorways. They break too; the way through stays */
+/** what is left of a way through when its frame is gone: the line around it */
+export const RIM = (round) => { const k = new Kit(); k.ink(0xffffff); return frame(k, 0.07, 0.07, round); };
 export const GATES = {
   mall() { const k = new Kit(); k.ink(0x2b3a3f, M.METAL); frame(k, 0.34, 0.5); k.ink(0xc9c4b0, M.TILE).rbox(-DOOR.w - 0.9, 0, 0, 1.1, 7, 0.9, 0.06).rbox(DOOR.w + 0.9, 0, 0, 1.1, 7, 0.9, 0.06).rbox(0, DOOR.h + 0.34, 0, DOOR.w * 2 + 2.9, 1.25, 0.9, 0.06); k.ink(0xffffff, M.SIGN).quad([-1.6, DOOR.h + 0.5, 0.47], [1.6, DOOR.h + 0.5, 0.47], [1.6, DOOR.h + 1.45, 0.47], [-1.6, DOOR.h + 1.45, 0.47], [[0, 0], [1, 0], [1, 1], [0, 1]]); return k; },
   aero() { const k = new Kit(); k.ink(0xf7fbff, M.GLOSS); frame(k, 0.5, 0.7, true); return k; },
