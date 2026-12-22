@@ -1,43 +1,21 @@
-/* SHATTER RUN // audio.js — the band, the room they play in, and everything that breaks.
-   Every sound is a recording of a real thing (bank.js), the scores are in songs.js. One world is one band: a change of mood
-   is players joining or leaving on the beat, FREE FOR ALL and the last frame jump the tune to its loud part.
-   In a score @ is the chord of the bar and %0+2 its first and third notes.
+/* SHATTER RUN // audio.js — the tune, the room it plays in, and everything that breaks.
+   A tune is a handful of loops (songs.js, bank.js) that share one clock. A change of mood swaps or filters them on the beat, so the
+   same record goes from "down the corridor" to "in your face" and back. Every other sound is a recording of a real thing.
    Panes that break play the chord of the moment, on the beat, climbing for as long as you keep going. */
-import { BANK } from "./bank.js?v=52";
-import { SONGS } from "./songs.js?v=52";
+import { BANK, LOOPS } from "./bank.js?v=53";
+import { SONGS } from "./songs.js?v=53";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), AHEAD = 0.14;
-const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, midi = (s) => 12 * (+s.slice(-1) + 1) + PC[s[0]] + (s[1] === "#" ? 1 : 0);
-const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=52", import.meta.url).href;
+const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=53", import.meta.url).href;
 
-/* attack, release, 1 = as long as it is written (blown, bowed, damped) / 0 = rings until it is over (struck, plucked) */
-const ENV = { bass: [0.002, 0.09, 1], piano: [0.001, 0.2, 1], tpt: [0.02, 0.24, 1], str: [0.12, 0.5, 1], mar: [0.001, 0, 0], fl: [0.03, 0.28, 1], harp: [0.001, 0, 0], glo: [0.001, 0, 0], kal: [0.001, 0, 0], oca: [0.03, 0.26, 1], trm: [0.07, 0.25, 1], vib: [0.002, 0.7, 1], wine: [0.35, 0.8, 1], sax: [0.014, 0.22, 1], ep: [0.002, 0.18, 1], ebs: [0.002, 0.07, 1], egt: [0.001, 0.1, 1], gtr: [0.001, 0.25, 1], brs: [0.002, 0, 0], tbn: [0.002, 0, 0], org: [0.02, 0.12, 1], piz: [0.001, 0, 0], xyl: [0.001, 0, 0], cla: [0.02, 0.2, 1], tim: [0.001, 0, 0], vln: [0.03, 0.28, 1], spi: [0.001, 0, 0], hmc: [0.03, 0.18, 1] };
-/* a soloist leans back a little, the snare too */
-const LAG = { tpt: 0.024, sax: 0.02, snare: 0.007, cla: 0.008, vln: 0.006 };
-/* one breath, one bow: these join notes that touch. The rest of them are never quite on the grid either */
-const JOIN = { tpt: 1, fl: 1, oca: 1, sax: 1, cla: 1, vln: 1, hmc: 1 }, LOOSE = { fl: 0.016, egt: 0.01, gtr: 0.011, brs: 0.01, tbn: 0.01, piano: 0.009, sax: 0.012, tpt: 0.014, vln: 0.012, cla: 0.012 };
-/* how loud the whole band is */
-const VOL = { calm: 0.52, walk: 0.5, free: 1.08, hush: 0.6, land: 1.05, after: 0.72, shop: 0.6, rest: 1 };
-/* where in a bar a quiet change may fall */
-const CUT = { 16: [0, 8], 12: [0], 14: [0, 8], 20: [0, 12] };
+/* attack, release, 1 = as long as it is written (blown, bowed) / 0 = rings until it is over (struck, plucked) */
+const ENV = { mal: [0.001, 0, 0], piano: [0.001, 0.2, 1], stb: [0.004, 0.35, 1], led: [0.02, 0.3, 1] };
 
-/* what each band plays for a STRIKE: [instrument, steps up the chord, starts at, last note lasts, speed]. / = slide up */
-const LICK = [
-  [["piano", "0 1 2 3 4", 0, 1, 1], ["tpt", "5/", 5, 9, 1], ["str", "1+2+4", 5, 11, 1], ["piano", "0+3+5", 5, 9, 1]],
-  [["harp", "0 1 2 3 4 5 6 7 8", 0, 1, 0.5], ["fl", "4 5 7", 4, 9, 1], ["gtr", "2+3+4 2+3+4 3+4+5", 4, 4, 1]],
-  [["glo", "0 2 1 3 2 4 6", 0, 6, 0.75], ["kal", "0 1 2 3", 0, 6, 1.5], ["oca", "4/", 6, 9, 1]],
-  [["mar", "0 1 2 3 4 5 6 7", 0, 1, 0.75], ["vib", "2+4+6", 6, 12, 1], ["vib", "3 5 7", 7, 10, 1.5]],
-  [["ep", "0 1 2 3", 0, 1, 1], ["brs", "2+3 . 3+4 . . 4+5", 0, 3, 1], ["sax", "5/", 5, 9, 1]],
-  [["xyl", "0 1 2 3 4 5 6 7 8", 0, 2, 0.6], ["piz", "1+2 . . 2+3 . 3+4", 0, 2, 1], ["cla", "5", 5, 6, 1]],
-  [["spi", "0 1 2 3 4 5 6", 0, 1, 0.5], ["vln", "5 6 7/", 3, 9, 1], ["piano", "0+2+3 . 1+3+4", 3, 9, 1]],
-];
-
-/** scores → events */
+/** "a n1.4 | 900 | .62 | 1.1" → loops, low-pass, loudness, echo; and the notes of every half bar */
 function read(S) {
-  if (S.T) return; const ch = {}; for (const k in S.ch) ch[k] = S.ch[k].split(" ").map(midi); S.C = S.prog.map(k => ch[k]);
-  S.T = S.tr.map(k => ({ i: k.i, at: k.at, from: k.from || 0, each: k.each || 1, f: k.f || 0, up: k.up || 0, bars: k.p.split("|").map(b => {
-    const E = []; let s = 0, d = 1; for (const w of b.trim().split(/\s+/)) { const m = /^(@\w*|\.|[^:!?'~/<]+)(?::(\d+))?([!?'~/<]*)$/.exec(w), c = m[1][0]; if (m[2]) d = +m[2]; if (c !== ".") E.push({ s, d, n: m[1] === "@" ? 1 : c === "@" ? ch[m[1].slice(1)] : c === "%" ? m[1].slice(1).split("+").map(Number) : m[1].split("+").map(midi), c: m[1] === "@" ? 1 : c === "%" ? 2 : 0, v: m[3].includes("!") ? 1.3 : m[3].includes("?") ? 0.62 : 1, q: m[3].includes("'"), r: m[3].includes("~"), u: m[3].includes("/"), w: m[3].includes("<") }); s += d; } return E; }) }));
-  S.D = S.dr.map(k => ({ at: k.at, L: Object.keys(k).filter(i => i !== "at").map(i => [i, k[i].split("|").map(b => b.trim())]) }));
+  if (S.M) return; S.M = {}; for (const m in S.at) { const [l, lp, v, w] = S.at[m].split("|"); S.M[m] = { lp: +lp, v: +v, w: +w, L: l.trim().split(/\s+/).map(q => { const x = /^([a-z])(?:@(\d+))?([\d.]*)$/.exec(q); return { k: x[1], from: x[2] ? +x[2] : 0, jump: !!x[2], g: x[3] ? +x[3] : 1 }; }) }; }
+  S.C = {}; const D = LOOPS[S.id]; for (const k in D) if (D[k][4]) S.C[k] = D[k][4].split(" ").map(h => [...h].map(c => parseInt(c, 16)));
+  S.A = {}; for (const m in S.arp || {}) if (m !== "v") S.A[m] = S.arp[m].split(" ").map(Number);
 }
 
 /** an empty room: the first walls, then a tail whose top end dies first */
@@ -49,77 +27,78 @@ function room(ac, [sec, hz]) {
 
 class Band {
   constructor(A, wi, t, o) {
-    const ac = A.ac, S = this.S = SONGS[wi]; read(S); this.A = A; this.wi = wi; this.sd = 15 / S.bpm / (o.tempo || 1); this.key = o.key || 0; this.t0 = t; this.n = 0; this.b0 = 0; this.lo = 0; this.m = "rest"; this.plan = { t, m: o.mood || "calm", b: 0, lo: 0 }; this.live = []; this.ch = {}; this.st = {}; this.over = false; this.rr = {}; this.lately = {}; this.k = 1;
-    this.u = [this.sd, this.sd / 2, this.sd * 2 / 3].sort((a, b) => Math.abs(a - 0.095) - Math.abs(b - 0.095))[0];
+    const ac = A.ac, S = this.S = SONGS[wi]; read(S); this.A = A; this.wi = wi; this.D = LOOPS[S.id]; this.key = o.key || 0; this.r = 2 ** (this.key / 12); this.wet = 0.62 / Math.sqrt(S.room[0]); this.sub = S.swing ? 6 : 8; this.div = S.swing ? 3 : 4; this.on = {}; this.live = []; this.st = {}; this.over = false; this.lately = {}; this.k = 1; this.m = "rest"; this.plan = { t, m: o.mood || "calm" }; this.lead(S.M.calm.L[0].k, t);
     const G = this.G = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, F = (type, f, to) => { const q = ac.createBiquadFilter(); q.type = type; q.frequency.value = f; q.Q.value = 0.5; q.connect(to); return q; };
     /* dry and echo go through the same filters: a door, a cheap radio */
-    this.rev = ac.createConvolver(); if (!S.ir || S.ir.sampleRate !== ac.sampleRate) S.ir = room(ac, S.room); this.rev.buffer = S.ir; this.rev.connect(this.ro = G(1, A.master)); this.bus = [A.master, this.rev].map((to) => { const dk = G(1, to), v = G(0, dk), eq = F("peaking", 1700, v), hp = F("highpass", 20, eq), lp = F("lowpass", S.lp, hp); let i = lp; if (S.wow) { const d = ac.createDelay(0.05); d.delayTime.value = 0.012; d.connect(lp); i = d; } return { i, lp, hp, eq, v, dk }; });
-    if (S.wow) for (const [f, a] of [[0.55, 0.0013], [5.3, 0.00007]]) { const l = ac.createOscillator(), g = G(a * S.wow); l.frequency.value = f; l.connect(g); for (const b of this.bus) g.connect(b.i.delayTime); l.start(t); this.live.push([l, 1e9, 0]); }
-    this.T = S.T.map(k => ({ ...k, g: G(0, k.f ? F("lowpass", k.f, this.chan(k.i)) : this.chan(k.i)), v: 0 }));
+    this.rev = ac.createConvolver(); if (!S.ir || S.ir.sampleRate !== ac.sampleRate) S.ir = room(ac, S.room); this.rev.buffer = S.ir; this.rev.connect(this.ro = G(1, A.master)); this.bus = [A.master, this.rev].map((to) => { const dk = G(1, to), v = G(0, dk), eq = F("peaking", 1700, v), hp = F("highpass", 20, eq), lp = F("lowpass", S.M.calm.lp, hp); return { i: lp, lp, hp, eq, v, dk }; });
   }
-  /** an instrument's place on the stage. sting: past the filters, for the licks */
-  chan(i, sting) { const Q = sting ? this.st : this.ch; let c = Q[i]; if (!c) { const [g, p, s] = this.S.mix[i] || [0.4, 0, 0.2], pn = this.A.ac.createStereoPanner(); c = Q[i] = this.G(g); pn.pan.value = p; c.connect(pn); pn.connect(sting ? this.A.master : this.bus[0].i); c.connect(this.G(s * (this.S.wet || 1), sting ? this.rev : this.bus[1].i)); } return c; }
-  bar(i) { const L = this.S.C.length; return this.lo + (this.b0 - this.lo + i) % (L - this.lo); }
-  chord(t) { return this.S.C[this.bar(Math.max(0, Math.floor((t - this.t0) / this.sd / this.S.steps + 1e-6)))]; }
-  /** the chord of that moment, spread over the keyboard from lo to hi */
-  ladder(t, lo, hi) { const C = this.chord(t), L = new Set(); for (let o = -36; o <= 48; o += 12) for (const m of C) if (m + o >= lo && m + o <= hi) L.add(m + o); return [...L].sort((a, b) => a - b); }
-  tone(t, lp, hp, v, wet, tc) { this.bus.forEach((b, i) => { for (const [p, x] of [[b.lp.frequency, lp], [b.hp.frequency, hp], [b.v.gain, v * (i ? wet : 1)]]) { p.cancelScheduledValues(t); p.setTargetAtTime(x, t, tc); } }); }
-  /** the sound of the mood it is in. When everything is flying the band leaves the middle to the glass */
-  dress(t, tc) { const S = this.S, m = this.m, room = m === "free" ? -6 : m === "land" ? -3 : 0; for (const b of this.bus) b.eq.gain.setTargetAtTime(room, t, 0.08); this.A.fx.gain.setTargetAtTime(m === "free" ? 0.95 : m === "land" ? 0.62 : 0.4, t, 0.05); if (this.shut) this.tone(t, 520, 60, 0.5, 0.9, tc); else if (this.low) this.tone(t, 620, 30, 0.34, 1, tc); else if (m === "shop") this.tone(t, 3000, 380, VOL.shop * (S.lv || 1) * this.k, 0.22, tc); else this.tone(t, S.lp, 20, VOL[m] * (m === "walk" ? S.lv || 1 : m === "free" ? S.lf || 1 : 1) * this.k, 1, tc); }
-  mood(m, now) {
-    if (this.over) return; if (m === (this.plan ? this.plan.m : this.m)) return; const S = this.S, st = S.steps;
-    if (m === "after") { this.rest(now, 2.1); this.plan = { t: now + 2.1, m, b: 0, lo: 0 }; return; }
-    const jump = m === "free" || m === "land" || m === "hush"; if (this.plan && this.m === "rest") { this.plan.m = m; return; } let n = Math.max(this.n, Math.ceil((now - this.t0) / this.sd)); while (jump ? (n % st) % 4 : !CUT[st].includes(n % st)) n++;
-    this.plan = { t: this.t0 + n * this.sd, m, b: m === "free" ? S.hook : jump ? 0 : null, lo: m === "free" ? S.hook : 0 };
-  }
-  /** everybody stops */
-  rest(t, sec) { for (const k of this.T) { k.v = 0; k.g.gain.cancelScheduledValues(t); k.g.gain.setTargetAtTime(0, t, 0.03); } this.m = "rest"; }
+  /** this loop tells the time from t on: how long a beat is, how far off pitch, which chords */
+  lead(k, t, at) { const L = this.D[k], bt = L[1] / L[2] / 4 / this.r; this.main = k; this.bt = bt; this.u = bt / this.sub; this.ru = Math.max(1, Math.round(0.1 / this.u)) * this.u; this.cents = L[3] || 0; this.t0 = t - (at || 0) * bt * 4; this.n = 0; }
+  /** the loops of a mood begin, stay or leave at t */
   enter(P) {
-    const t = P.t; this.m = P.m; this.plan = null; if (P.b != null) { this.t0 = t; this.n = 0; this.b0 = P.b; this.lo = P.lo; } else if (this.lo) { const st = this.S.steps, i = Math.floor(this.n / st); this.b0 = this.bar(i); this.t0 += i * st * this.sd; this.n -= i * st; this.lo = 0; }
-    for (const k of this.T) { const v = k.at[P.m] || 0; if (v !== k.v) { k.v = v; k.g.gain.cancelScheduledValues(t); k.g.gain.setTargetAtTime(v, t, v ? 0.01 : P.m === "hush" ? 0.3 : 0.08); } } this.dress(t, P.m === "shop" ? 0.12 : P.m === "hush" ? 0.4 : 0.05);
+    const t = P.t, M = this.S.M[P.m], ac = this.A.ac, was = this.m, first = M.L[0], stay = !P.jump && !first.jump && was !== "rest" && this.main === first.k && this.on[first.k]; this.m = P.m; this.plan = null; const gone = this.on; this.on = {};
+    if (!stay) this.lead(first.k, t, first.from); const bar = this.bt * 4, pos = (t - this.t0) / bar;
+    for (const q of M.L) {
+      let o = gone[q.k]; const n = q.k === "n", same = o && (n || (stay && !q.jump)); if (same) { delete gone[q.k]; this.on[q.k] = o; o.g.gain.setTargetAtTime(q.g, t, n ? 0.4 : 0.06); continue; }
+      const [s, len, bars] = this.D[q.k], B = this.A.buf[this.S.id], src = ac.createBufferSource(), g = ac.createGain(), p = (n ? 0 : (stay || !q.jump ? pos : q.from) % bars) / bars * len, at = Math.max(t, ac.currentTime); src.buffer = B.b; src.loop = true; src.loopStart = B.o + s; src.loopEnd = B.o + s + len; src.playbackRate.value = this.r;
+      g.gain.setValueAtTime(0, at); if (P.jump) g.gain.linearRampToValueAtTime(q.g, at + 0.006); else g.gain.setTargetAtTime(q.g, at, n ? 0.5 : was === "rest" ? 0.25 : 0.12); src.connect(g); for (const b of this.bus) g.connect(b.i); src.start(at, B.o + s + (p + (at - t) * this.r) % len); this.on[q.k] = { src, g };
+    }
+    for (const k in gone) this.off(gone[k], t, P.jump && P.m !== "hush" ? 0.012 : 0.22); this.dress(t, P.jump ? (P.m === "hush" ? 0.12 : 0.012) : P.m === "walk" ? 0.5 : 0.25);
   }
+  off(o, t, tc) { o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, tc); o.src.stop(t + tc * 8); }
+  /** the notes sounding at t */
+  chord(t) { const C = this.S.C[this.main], L = this.D[this.main]; return C[Math.floor(Math.max(0, (t - this.t0) / this.bt / 4) % L[2] / L[2] * C.length + 1e-6) % C.length]; }
+  /** those notes over the keyboard from lo to hi */
+  ladder(t, lo, hi) { const C = this.chord(t), L = []; for (let m = Math.ceil(lo); m <= hi; m++) if (C.includes(m % 12)) L.push(m); return L; }
+  tone(t, lp, hp, v, wet, tc) { this.bus.forEach((b, i) => { for (const [p, x] of [[b.lp.frequency, lp], [b.hp.frequency, hp], [b.v.gain, v * (i ? wet * this.wet : 1)]]) { p.cancelScheduledValues(t); p.setTargetAtTime(x, t, tc); } }); }
+  /** the sound of the mood it is in. When everything is flying the tune leaves the middle to the glass. A streak opens it up */
+  dress(t, tc) {
+    const m = this.m, M = this.S.M[m] || this.S.M.calm, room = m === "free" ? -4 : m === "land" ? -2.5 : 0, k = this.k * (this.lv || 1); for (const b of this.bus) b.eq.gain.setTargetAtTime(room, t, 0.08); this.A.fx.gain.setTargetAtTime(m === "free" ? 0.95 : m === "land" ? 0.62 : 0.4, t, 0.05);
+    if (this.shut) this.tone(t, 520, 60, 0.5, 0.9, tc); else if (this.low) this.tone(t, 620, 30, 0.34, 1, tc); else this.tone(t, m === "walk" ? Math.min(18000, M.lp * (1 + 0.45 * Math.min(4, this.A.heat))) : M.lp, m === "shop" ? 330 : 20, M.v * k, M.w, tc);
+  }
+  /** a STRIKE throws the window open for a bar or so */
+  open(t) { if (this.shut || this.low || this.m !== "walk") return; const M = this.S.M.walk; for (const b of this.bus) { const p = b.lp.frequency; p.cancelScheduledValues(t); p.setTargetAtTime(17000, t, 0.03); p.setTargetAtTime(Math.min(18000, M.lp * (1 + 0.45 * Math.min(4, this.A.heat))), t + this.bt * 5, 0.7); b.v.gain.setTargetAtTime(M.v * this.k * (b === this.bus[0] ? 1.3 : M.w * this.wet), t, 0.03); b.v.gain.setTargetAtTime(M.v * this.k * (b === this.bus[0] ? 1 : M.w * this.wet), t + this.bt * 5, 0.7); } }
+  mood(m, now) {
+    if (this.over) return; if (m === (this.plan ? this.plan.m : this.m)) return;
+    if (m === "after") { this.rest(now); this.plan = { t: now + 2.1, m }; return; }
+    const jump = m === "free" || m === "land" || m === "hush"; if (this.plan && this.m === "rest" && !jump) { this.plan.m = m; return; } const q = jump ? this.bt : this.bt * 2; this.plan = { t: this.t0 + Math.ceil((now + 0.02 - this.t0) / q) * q, m, jump };
+  }
+  /** everybody stops, the room goes on ringing */
+  rest(t) { for (const k in this.on) this.off(this.on[k], t, 0.09); this.on = {}; this.m = "rest"; }
   /** write everything that happens before `until` */
   pump(until) {
-    if (this.over) return; const S = this.S, st = S.steps;
-    for (;;) {
-      const t = this.t0 + this.n * this.sd; if (this.plan && t >= this.plan.t - 1e-4) { if (this.plan.t >= until) return; this.enter(this.plan); continue; } if (t >= until) return;
-      if (this.m !== "rest") { const s = this.n % st, b = this.bar(Math.floor(this.n / st)); this.step(b, s, t + (s & 1 ? S.sw * this.sd : 0)); } this.n++;
-    }
+    if (this.over) return; const P = this.plan; if (P && P.t < until) this.enter(P); const A = this.S.A[this.m]; if (!A) return; const sd = this.bt / this.div;
+    for (let t; (t = this.t0 + this.n * sd) < until; this.n++) if (t > until - 0.5) { const i = this.n % A.length, L = this.ladder(t, 62, 91); this.note(this.chan("arp"), "mal", L[Math.min(L.length - 1, A[i])], t + rnd(0, 0.004), sd, this.S.arp.v * (i % 4 ? 0.8 : 1.1), 0, (i & 1 ? 0.5 : -0.5)); }
   }
-  step(b, s, t) {
-    const sd = this.sd, m = this.m, now = this.t0 + this.n * sd, beat = s & 1 ? 0.86 : s & 3 ? 0.95 : 1.04;
-    for (const k of this.T) if (k.v) for (const e of k.bars[(Math.floor(b / k.each) + k.from) % k.bars.length]) if (e.s === s) {
-      const C = this.S.C[b], N = e.c === 1 ? C : e.c ? e.n.map(q => C[q % C.length] + 12 * Math.floor(q / C.length)) : e.n, solo = JOIN[k.i] && N.length < 2, x0 = N[0], gap = Math.abs(x0 - (k.last || 0)), on = solo && Math.abs((k.end || 0) - now) < 0.01 && gap && gap < 10 && !e.u, h = LOOSE[k.i] || 0.005;
-      const d = e.d * sd * (e.q ? 0.42 : solo ? 1.02 : 0.96), a = t + (LAG[k.i] || 0) + (on ? 0 : rnd(-h, h) * 0.7), v = e.v * rnd(0.9, 1.06) * (e.v === 1 ? beat : 1) * (N.length > 2 ? 0.8 : 1) * (solo ? clamp(1 + (x0 - (k.mid = (k.mid || x0) * 0.8 + x0 * 0.2)) * 0.018, 0.82, 1.2) : 1);
-      N.forEach((x, j) => this.note(k.g, k.i, x + k.up, a + (e.r ? j * 0.02 : j * rnd(0, 0.006)), d, N.length > 2 ? v * (j === N.length - 1 ? 1.12 : j ? 0.84 : 1) : v, e.u, on ? 1 : 0, e.w ? 1 : solo ? 2 : 0)); k.end = e.q ? 0 : now + e.d * sd; k.last = x0;
-    }
-    for (const D of this.S.D) { const v = D.at[m]; if (v) for (const [i, B] of D.L) { const c = B[b % B.length][s]; if (c !== ".") this.drum(i, t + (LAG[i] || 0) + rnd(0, 0.004), v * (c === "X" ? 1.25 : c === "o" ? 0.5 : c === "," ? 0.24 : 1) * rnd(0.86, 1.08), c); } }
+  /** where the licks and the glass come in: past the filters. The live part goes through them */
+  chan(i) { let c = this.st[i]; if (!c) { const arp = i === "arp"; c = this.st[i] = this.G(i === "mal" ? 0.5 : 0.42); if (arp) for (const b of this.bus) c.connect(b.i); else { let e = c; if (this.S.soft) { e = this.A.ac.createBiquadFilter(); e.type = "lowpass"; e.frequency.value = this.S.soft; c.connect(e); } e.connect(this.A.master); e.connect(this.G(0.42, this.rev)); } } return c; }
+  /** one note: the nearest recording, moved to pitch */
+  note(to, i, m, t, d, v, slide, pan) {
+    const A = this.A, ac = A.ac, W = A.where(i, this.S.id); if (!W || m == null) return; m += this.key; let s = W.L[0]; for (const q of W.L) if (Math.abs(q[2] - m) < Math.abs(s[2] - m)) s = q; const seen = this.lately[i]; if (seen && seen[0] === s && t - seen[1] < 0.3) { const o = W.L.filter(q => q !== s && Math.abs(q[2] - m) < 5.2).sort((a, b) => Math.abs(a[2] - m) - Math.abs(b[2] - m))[0]; if (o) s = o; } this.lately[i] = [s, t];
+    const r = 2 ** ((m - s[2] + this.cents / 100 + rnd(-0.03, 0.03)) / 12), [a, rel, held] = ENV[i], lat = s[3] || 0, skip = Math.max(0, lat - 0.11), at = Math.max(t - Math.min(lat, 0.11) * 0.85, ac.currentTime), full = (s[1] - skip) / r, len = held ? Math.min(d + rel, full) : full, src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = W.B.b; src.playbackRate.value = r; if (slide) { src.playbackRate.setValueAtTime(r * 0.945, at); src.playbackRate.exponentialRampToValueAtTime(r, at + 0.09); } g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + a); if (held && d < full) g.gain.setTargetAtTime(0, at + Math.max(a, d), rel / 4); src.connect(g); if (pan) { const q = ac.createStereoPanner(); q.pan.value = pan; g.connect(q); q.connect(to); } else g.connect(to); src.start(at, W.B.o + s[0] + skip, len * r + 0.02); this.keep(src, at + len, r);
   }
-  /** one note: the nearest recording, moved to pitch. join = no new breath. shape 1 = grows all the way, 2 = swells and lets go, as a player would */
-  note(to, i, m, t, d, v, slide, join, shape) {
-    const A = this.A, ac = A.ac, W = A.where(i, this.S.bank); if (!W) return; m += this.key; let s = W.L[0]; for (const q of W.L) if (Math.abs(q[2] - m) < Math.abs(s[2] - m)) s = q; const seen = this.lately[i]; if (seen && seen[0] === s && t - seen[1] < 0.4) { const o = W.L.filter(q => q !== s && Math.abs(q[2] - m) < 5.2).sort((a, b) => Math.abs(a[2] - m) - Math.abs(b[2] - m))[0]; if (o) s = o; } this.lately[i] = [s, t]; const r = 2 ** ((m - s[2] + (this.S.cents || 0) / 100 + rnd(-0.035, 0.035)) / 12), [a0, rel, held] = ENV[i], a = join ? 0.05 : a0, lat = s[3] || 0, skip = join ? lat + 0.09 : Math.max(0, lat - 0.11), at = Math.max(join ? t - 0.02 : t - Math.min(lat, 0.11) * 0.85, ac.currentTime), full = (s[1] - skip) / r, len = held ? Math.min(d + rel, full) : full, src = ac.createBufferSource(), g = ac.createGain();
-    src.buffer = W.B.b; src.playbackRate.value = r; if (slide) { src.playbackRate.setValueAtTime(r * 0.945, at); src.playbackRate.exponentialRampToValueAtTime(r, at + 0.09); } g.gain.setValueAtTime(0, at); if (shape === 1) { g.gain.linearRampToValueAtTime(v * 0.25, at + a); g.gain.linearRampToValueAtTime(v * 1.5, at + d); } else if (shape && d > 0.4) { g.gain.linearRampToValueAtTime(v * 0.9, at + a); g.gain.linearRampToValueAtTime(v * 1.08, at + d * 0.4); g.gain.linearRampToValueAtTime(v * 0.82, at + Math.max(d * 0.41, d)); } else g.gain.linearRampToValueAtTime(v, at + a); if (held && d < full) g.gain.setTargetAtTime(0, at + Math.max(a, d), rel / 4); src.connect(g); g.connect(to); src.start(at, W.B.o + s[0] + skip, len * r + 0.02); this.keep(src, at + len, r);
-  }
-  drum(i, t, v, c) { const A = this.A, ac = A.ac, W = A.where(i, this.S.bank); if (!W) return; const n = W.L.length, s = W.L[c >= "a" && c <= "d" ? c.charCodeAt(0) - 97 : (this.rr[i] = ((this.rr[i] || 0) + 1) % n)] || W.L[0], src = ac.createBufferSource(), g = ac.createGain(), at = Math.max(t, ac.currentTime); src.buffer = W.B.b; src.playbackRate.value = rnd(0.985, 1.015); g.gain.value = v; src.connect(g); g.connect(this.chan(i)); src.start(at, W.B.o + s[0], s[1]); this.keep(src, at + s[1], 1); }
   keep(src, end, r) { const L = this.live; L.push([src, end, r]); if (L.length > 90) { const t = this.A.now(); this.live = L.filter(q => q[1] > t); } }
-  /** next free place on a fine grid that fits the tune (about a tenth of a second) */
+  /** next free place on a fine grid that fits the tune */
   slot(t) { const u = this.u; return this.t0 + Math.ceil((t - this.t0) / u - 1e-6) * u; }
-  /** STRIKE: a phrase in this band's own voice, on the beat, on whatever chord is going by */
+  /** the next shot of rapid fire: a rhythm, not a buzz */
+  shot(t) { const u = this.u, F = this.S.fire; let k = Math.ceil((t - this.t0) / u - 1e-6); while (F[((k % F.length) + F.length) % F.length] !== "x") k++; return this.t0 + k * u; }
+  /** STRIKE: a phrase in this world's own voice, on the beat, on whatever chord is going by */
   lick(now, n, part) {
-    const u = this.u, t0 = this.slot(now + 0.1), up = Math.min(3, n - 1); for (const [i, p, at, last, sp] of part || LICK[this.wi]) { const W = this.A.where(i, this.S.bank); if (!W) continue; const lo = Math.max(i === "tpt" || i === "vln" || i === "sax" ? 60 : 55, W.L[0][2] - 3), hi = Math.max(...W.L.map(q => q[2])) + 9, K = p.split(" "); K.forEach((w, k) => { if (w === ".") return; const t = t0 + (at + k * sp) * u, L = this.ladder(t, lo, hi), end = k === K.length - 1; for (const x of w.replace("/", "").split("+")) this.note(this.chan(i, 1), i, L[Math.min(L.length - 1, +x + up)], t + rnd(0, 0.005), (end ? last : sp * 1.4) * u, end ? 1.15 : 0.95, w.includes("/")); }); }
-    if (n > 1) this.sdrum("crash", t0 + 5 * u, 1); if (n > 2) for (let k = 0; k < 4; k++) this.sdrum("clap", t0 + (5 + k * 1.5) * u, 0.9);
+    const u = this.ru, t0 = this.slot(now + 0.1), up = Math.min(3, n - 1); if (!part) this.open(t0);
+    for (const [i, p, at, last, sp] of part || this.S.lick) { const W = this.A.where(i, this.S.id); if (!W) continue; const lo = Math.max(i === "mal" ? 60 : 55, W.L[0][2] - 3), hi = Math.max(...W.L.map(q => q[2])) + 6, K = p.split(" "); K.forEach((w, k) => { if (w === ".") return; const t = t0 + (at + k * sp) * u, L = this.ladder(t, lo, hi), end = k === K.length - 1; for (const x of w.replace("/", "").split("+")) this.note(this.chan(i), i, L[Math.min(L.length - 1, +x + up)], t + rnd(0, 0.005), (end ? last : sp * 1.4) * u, end ? 1.15 : 0.95, w.includes("/")); }); }
+    const A = this.A, d = t0 - now; if (n > 1) A.hit("crash", { r: 1, g: 0.22, t: d + 5 * u, w: 0.3, to: A.master }); if (n > 2) for (let k = 0; k < 4; k++) A.hit("clap", { g: 0.4, t: d + (5 + k * 1.5) * u, w: 0.3, to: A.master });
   }
-  sdrum(i, t, v) { const keep = this.ch[i]; this.ch[i] = this.chan(i, 1); this.drum(i, t, v, "x"); this.ch[i] = keep; if (!keep) delete this.ch[i]; }
   duck(t, to, hold, back) { for (const b of this.bus) { const g = b.dk.gain; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, 0.012); g.setTargetAtTime(1, t + hold, back / 3); } }
   /** the record stops */
-  halt(t) { if (this.over) return; this.over = true; for (const [s, e, r] of this.live) if (e > t && r) { const p = s.playbackRate; p.cancelScheduledValues(t); p.setValueAtTime(r, t); p.exponentialRampToValueAtTime(r * 0.05, t + 1.15); } this.bus.forEach(b => { b.v.gain.cancelScheduledValues(t); b.v.gain.setTargetAtTime(0, t + 0.5, 0.25); }); this.gone(t + 5); }
+  halt(t) { if (this.over) return; this.over = true; for (const [s, r] of [...this.live.filter(q => q[1] > t).map(q => [q[0], q[2]]), ...Object.values(this.on).map(o => [o.src, this.r])]) { const p = s.playbackRate; p.cancelScheduledValues(t); p.setValueAtTime(r, t); p.exponentialRampToValueAtTime(r * 0.05, t + 1.15); } this.bus.forEach(b => { b.v.gain.cancelScheduledValues(t); b.v.gain.setTargetAtTime(0, t + 0.5, 0.25); }); this.gone(t + 5); }
   bye(t, sec) { if (this.over) return; this.over = true; this.bus.forEach(b => { b.v.gain.cancelScheduledValues(t); b.v.gain.setTargetAtTime(0, t, sec / 3.5); }); this.gone(t + sec + 4); }
   /** let go of the nodes once nobody can hear them */
-  gone(t) { if (this.A.clock == null) setTimeout(() => { for (const [s] of this.live) try { s.stop(); } catch (e) {} this.live.length = 0; this.ro.disconnect(); for (const b of this.bus) b.dk.disconnect(); }, Math.max(0, t - this.A.now()) * 1000); }
+  gone(t) { if (this.A.clock == null) setTimeout(() => { for (const [s] of this.live) try { s.stop(); } catch (e) {} for (const k in this.on) try { this.on[k].src.stop(); } catch (e) {} this.live.length = 0; this.on = {}; this.ro.disconnect(); for (const b of this.bus) b.dk.disconnect(); }, Math.max(0, t - this.A.now()) * 1000); }
 }
 
 export class Audio {
-  constructor() { this.ac = null; this.buf = {}; this.band = null; this.want = null; this.md = "calm"; this.on = false; this.clock = null; this.gate = {}; this.rr = {}; this.nv = 0; this.rk = 0; this.rt = 0; this.rs = 0; this.ck = 0; this.ct = 0; this.big = null; this.lap = 0; }
+  constructor() { this.ac = null; this.buf = {}; this.band = null; this.want = null; this.md = "calm"; this.on = false; this.clock = null; this.gate = {}; this.rr = {}; this.nv = 0; this.rk = 0; this.rt = 0; this.rs = 0; this.ck = 0; this.ct = 0; this.big = null; this.lap = 0; this.heat = 0; }
   get muted() { return !!(window.Casino && window.Casino.muted); }
   now() { return this.clock != null ? this.clock : this.ac.currentTime; }
   /* ---- recordings ---- */
@@ -127,11 +106,11 @@ export class Audio {
     const o = this.buf[b]; if (o) return o.b ? Promise.resolve(o) : o;
     return this.buf[b] = fetch(url(b)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(a => new OfflineAudioContext(1, 1, 44100).decodeAudioData(a)).then(a => { const d = a.getChannelData(0); let i = 0; while (i < 20000 && Math.abs(d[i]) < 0.3) i++; return this.buf[b] = { b: a, o: i / a.sampleRate }; }).catch(() => { delete this.buf[b]; return null; });
   }
-  where(i, banks) { for (const b of banks) if (BANK[b][i]) { const B = this.buf[b]; return B && B.b ? { B, L: BANK[b][i] } : null; } return null; }
-  /** the next world's instruments, and forget the ones behind us */
-  ahead(wi) { const keep = new Set(["sfx", ...SONGS[wi].bank, ...SONGS[(wi + 1) % 7].bank]); for (const b in this.buf) if (!keep.has(b) && this.buf[b].b) delete this.buf[b]; for (const b of keep) this.load(b); const S = SONGS[(wi + 1) % 7]; if (!S.ir) S.ir = room(this.ac, S.room); read(S); }
+  where(i, id) { const b = BANK[id][i] ? id : "hits", B = this.buf[b]; return BANK[b][i] && B && B.b ? { B, L: BANK[b][i] } : null; }
+  /** the next world's tune, and forget the ones behind us */
+  ahead(wi) { const keep = new Set(["sfx", "hits", SONGS[wi].id, SONGS[(wi + 1) % 7].id]); for (const b in this.buf) if (!keep.has(b) && this.buf[b].b) delete this.buf[b]; for (const b of keep) this.load(b); const S = SONGS[(wi + 1) % 7]; if (!S.ir) S.ir = room(this.ac, S.room); read(S); }
   /* ---- on, off ---- */
-  wake() { this.on = true; for (const b of ["sfx", ...SONGS[0].bank]) this.load(b); if (this.ac) { this.ac.resume(); this.run(); } }
+  wake() { this.on = true; for (const b of ["sfx", "hits", SONGS[0].id]) this.load(b); if (this.ac) { this.ac.resume(); this.run(); } }
   stop() { this.on = false; clearInterval(this.tm); this.tm = 0; if (this.ac) this.ac.suspend(); }
   run() { if (!this.tm && this.clock == null) this.tm = setInterval(() => { if (this.band && this.ac.state === "running") this.band.pump(this.ac.currentTime + AHEAD); }, 25); }
   resume() { if (!this.ac) { try { this.build(new (window.AudioContext || window.webkitAudioContext)()); } catch (e) { return; } } if (this.ac.state !== "running" && this.on) this.ac.resume(); this.run(); if (this.want != null && !this.band) this.start(); }
@@ -148,8 +127,8 @@ export class Audio {
     if (B && !B.over && B.wi === wi) { if (B.shut) { B.shut = false; B.dress(this.now(), 0.09); } B.mood(m, this.now()); return; } this.start();
   }
   start(shut) {
-    const wi = this.want, S = SONGS[wi], go = () => { if (this.want !== wi || !this.ac || (this.band && !this.band.over && this.band.wi === wi)) return; const t = this.now(); if (this.band) this.band.bye(t, shut ? 0.5 : 1.1); this.set(new Band(this, wi, t + (shut ? 0.45 : 0.1), { mood: this.md, tempo: 1 + this.lap * 0.05, key: Math.min(4, this.lap) }), shut); clearTimeout(this.pre); if (this.clock == null) this.pre = setTimeout(() => this.ahead(wi), 2500); };
-    if (S.bank.every(b => this.buf[b] && this.buf[b].b)) go(); else Promise.all(S.bank.map(b => this.load(b))).then(go);
+    const wi = this.want, S = SONGS[wi], go = () => { if (this.want !== wi || !this.ac || (this.band && !this.band.over && this.band.wi === wi)) return; const t = this.now(); if (this.band) this.band.bye(t, shut ? 0.5 : 1.1); this.set(new Band(this, wi, t + (shut ? 0.45 : 0.1), { mood: this.md, key: Math.min(4, this.lap) }), shut); clearTimeout(this.pre); if (this.clock == null) this.pre = setTimeout(() => this.ahead(wi), 2500); };
+    if (this.buf[S.id] && this.buf[S.id].b) go(); else this.load(S.id).then(b => b && go());
   }
   set(B, shut) { this.band = B; B.shut = !!shut; try { this.send.disconnect(); } catch (e) {} this.send.connect(B.rev); }
   /** the next world's band, heard through the door */
@@ -161,26 +140,26 @@ export class Audio {
   pause(on) { const B = this.band; if (!this.ac || !B) return; B.low = on; B.dress(this.now(), 0.1); }
   duck(sec) { if (this.band && this.ac) this.band.duck(this.now(), 0, sec, 0.3); }
   /** is this moment on the beat? (METRONOME) */
-  onBeat() { const B = this.band; if (!B || !this.ac) return false; const q = (this.now() - (this.ac.outputLatency || 0) - B.t0) / (B.sd * 4), d = Math.abs(q - Math.round(q)) * B.sd * 4; return d < 0.1; }
-  /** seconds to the next place on the tune's fine grid: rapid fire keeps time */
-  slot(min) { const B = this.band; if (!B || !this.ac || B.over || this.ac.state !== "running") return 0; const t = this.now(); return B.slot(t + min) - t; }
+  onBeat() { const B = this.band; if (!B || !this.ac) return false; const q = (this.now() - (this.ac.outputLatency || 0) - B.t0) / B.bt, d = Math.abs(q - Math.round(q)) * B.bt; return d < 0.1; }
+  /** seconds to the next shot of rapid fire: it plays a rhythm that fits the tune */
+  slot(min) { const B = this.band; if (!B || !this.ac || B.over || this.ac.state !== "running") return 0; const t = this.now(); return B.shot(t + min) - t; }
 
   /* ---- things that make a noise ---- */
   may(id, gap) { const t = this.now(); if (this.gate[id] > t) return false; this.gate[id] = t + gap; return true; }
   pan(x, cx) { return clamp((x - (cx || 0)) / 7, -0.75, 0.75); }
   /** play a recording. o: i which, g loud, r speed, r2 speed at the end, p pan, w echo, t later, d length, hp, lp, to */
   hit(n, o) {
-    const ac = this.ac; if (!ac || this.muted || (ac.state !== "running" && this.clock == null)) return; const b = BANK.sfx[n] ? "sfx" : "base", L = BANK[b][n], B = this.buf[b]; if (!B || !B.b || this.nv > 46) return;
+    const ac = this.ac; if (!ac || this.muted || (ac.state !== "running" && this.clock == null)) return; const b = BANK.sfx[n] ? "sfx" : "hits", L = BANK[b][n], B = this.buf[b]; if (!B || !B.b || this.nv > 46) return;
     const s = L[o.i != null ? o.i % L.length : (this.rr[n] = ((this.rr[n] || 0) + 1 + (L.length > 3 ? Math.random() * 2 | 0 : 0)) % L.length)], r = (o.r || 1) * rnd(0.97, 1.03), t = this.now() + (o.t || 0), len = Math.min(o.d || 9, s[1] / r), src = ac.createBufferSource(), g = ac.createGain(); src.buffer = B.b; src.playbackRate.setValueAtTime(r, t); if (o.r2) src.playbackRate.linearRampToValueAtTime(o.r2, t + len);
     g.gain.setValueAtTime(o.a ? 0 : o.g, t); if (o.a) g.gain.linearRampToValueAtTime(o.g, t + o.a); if (o.d) g.gain.setTargetAtTime(0, t + len * 0.7, len * 0.09); let e = src; for (const k of ["hp", "lp"]) if (o[k]) { const f = ac.createBiquadFilter(); f.type = k === "hp" ? "highpass" : "lowpass"; f.frequency.value = o[k]; e.connect(f); e = f; } e.connect(g);
     if (o.p) { const q = ac.createStereoPanner(); q.pan.value = o.p; g.connect(q); q.connect(o.to || this.fx); } else g.connect(o.to || this.fx); if (o.w !== 0) { const q = ac.createGain(); q.gain.value = (o.w || 0.16) * (o.to === this.hot ? 1 : 0.5); g.connect(q); q.connect(this.send); } src.start(t, B.o + s[0], len * r); this.nv++; src.onended = () => { this.nv--; };
   }
   /** every pane is a note: up the chord for as long as you keep going, always on the grid */
   ring(v) {
-    const B = this.band; if (!B || B.over || this.muted) return; const t = this.now(); if (t - this.rt > 1.3) this.rk = 0; this.rt = t; const s = Math.max(B.slot(t + 0.012), this.rs + B.u * 0.99); if (s - t > 0.62) return; this.rs = s; const i = B.S.mallet, W = this.where(i, B.S.bank); if (!W) return; const L = B.ladder(s, 62, W.L[W.L.length - 1][2] + 8), k = this.rk++, top = L.length - 1; B.note(B.chan(i, 1), i, L[k <= top ? k : top - [0, 2, 1, 3][k % 4]], s, B.u * 2.5, v);
+    const B = this.band; if (!B || B.over || this.muted) return; const t = this.now(); if (t - this.rt > 1.3) this.rk = 0; this.rt = t; const s = Math.max(B.slot(t + 0.012), this.rs + B.ru * 0.99); if (s - t > 0.62) return; this.rs = s; const W = this.where("mal", B.S.id); if (!W) return; const L = B.ladder(s, 62, W.L[W.L.length - 1][2] + 8), k = this.rk++, top = L.length - 1; B.note(B.chan("mal"), "mal", L[k <= top ? k : top - [0, 2, 1, 3][k % 4]], s, B.ru * 2.5, v);
   }
-  /** a run of n notes in the band's voice */
-  run2(from, n, v, late, step) { const B = this.band; if (!B || this.muted) return; const i = B.S.mallet, W = this.where(i, B.S.bank); if (!W) return; const t = this.now() + (late || 0), L = B.ladder(t, 60, W.L[W.L.length - 1][2] + 8); for (let k = 0; k < n; k++) B.note(B.chan(i, 1), i, L[clamp(from + k, 0, L.length - 1)], t + k * (step || 0.07), k === n - 1 ? 0.7 : 0.16, v * (k === n - 1 ? 1.15 : 0.9)); }
+  /** a run of n notes in the world's voice */
+  run2(from, n, v, late, step) { const B = this.band; if (!B || this.muted) return; const W = this.where("mal", B.S.id); if (!W) return; const t = this.now() + (late || 0), L = B.ladder(t, 60, W.L[W.L.length - 1][2] + 8); for (let k = 0; k < n; k++) B.note(B.chan("mal"), "mal", L[clamp(from + k, 0, L.length - 1)], t + k * (step || 0.07), k === n - 1 ? 0.7 : 0.16, v * (k === n - 1 ? 1.15 : 0.9)); }
   glass(b, pw, cx) {
     if (!this.ac) return; const p = this.pan(b.x, cx), k = Math.log(b.kg + 1), r = clamp(1.55 - 0.2 * k, 0.6, 1.6), g = clamp(0.2 + 0.085 * k, 0.24, 0.62), q = this.may("gl", 0.028);
     if (q) switch (b.snd) {
@@ -188,7 +167,7 @@ export class Audio {
       case 2: this.hit("gh", { r: 1.55, g: g * 0.9, p }); this.hit("gl", { r: 1.5, g: g * 0.55, p, to: this.gls }); break;
       case 3: this.hit("oce", { r: 1.25, g: 0.7, p, w: 0.3 }); this.hit("gl", { r: 0.7, g: 0.6, p, to: this.gls }); this.hit("bd", { r: 1.3, g: 0.5, d: 0.5 }); break;
       case 4: this.hit("ratF", { r: 2.7, g: 0.2, d: 0.1, hp: 2600, p }); this.hit("gl", { r: 1.35, g: g * 0.8, p, to: this.gls }); break;
-      case 5: this.hit("wd", { r: 1.1, g: g * 0.7, p }); if (this.band && !this.band.over) for (let i = 0; i < 2; i++) this.band.note(this.band.chan("piano", 1), "piano", 40 + (Math.random() * 40 | 0), this.now() + i * 0.02, 0.8, 0.8); break;
+      case 5: this.hit("wd", { r: 1.1, g: g * 0.7, p }); if (this.band && !this.band.over) for (let i = 0; i < 2; i++) this.band.note(this.band.chan("piano"), "piano", 40 + (Math.random() * 40 | 0), this.now() + i * 0.02, 0.8, 0.8); break;
       case 6: this.hit("slap", { r: 1.7, g: 0.5, p }); this.hit("sclap", { r: 0.8, g: 0.3, p }); break;
       default: this.hit("gl", { r, g, p, to: this.gls }); this.hit("tomm", { r: clamp(2.1 - 0.22 * k, 0.9, 2), g: g * 0.55, d: 0.16, p, w: 0.05 }); if (k > 2.3 && this.may("tail", 0.2)) this.hit("gf", { r: r * 1.15, g: g * 0.3, p, t: rnd(0.24, 0.42), to: this.gls }); if (k > 3.2) this.hit("bd", { r: 1.5, g: 0.28, d: 0.3 });
     }
@@ -219,7 +198,7 @@ const SFX = {
   catch() { this.hit("sclap", { r: 1.2, g: 0.24 }); },
   crack(o, p) { if (this.may("cr", 0.045)) { this.hit("clv", { r: rnd(0.58, 0.68), g: 0.3, p, w: 0.08 }); this.hit("gh", { r: rnd(0.95, 1.25), g: 0.34, p }); this.hit("tomm", { r: 1.9, g: 0.14, d: 0.12, p, w: 0 }); } },
   /* glass complaining before it gives */
-  creak(o) { const v = clamp(0.35 + (o.kg || 0) / 900, 0.4, 0.9), B = this.band; [0, 0.24, 0.43, 0.56, 0.66, 0.74, 0.8, 0.85, 0.89, 0.92].forEach((t, i) => { const q = i / 9; this.hit("gh", { r: rnd(1, 1.7) - q * 0.25, g: v * (0.18 + 0.4 * q), t, p: rnd(-0.5, 0.5), w: 0.25 }); if (i % 3 === 1) this.hit("gl", { r: rnd(1.4, 1.9), g: v * (0.1 + 0.16 * q), t: t + 0.01, d: 0.14, p: rnd(-0.5, 0.5), to: this.gls }); }); this.hit("wd", { r: 0.5, g: v * 0.4, t: 0.04 }); this.hit("wd", { r: 0.42, g: v * 0.55, t: 0.6 }); if (B && !B.over && B.m !== "shop") B.tone(this.now(), 520, 20, VOL[B.m] * 0.6, 1, 0.16); clearTimeout(this.op); if (this.clock == null) this.op = setTimeout(() => { if (B && !B.over) B.dress(this.now(), 0.1); }, 1500); },
+  creak(o) { const v = clamp(0.35 + (o.kg || 0) / 900, 0.4, 0.9), B = this.band; [0, 0.24, 0.43, 0.56, 0.66, 0.74, 0.8, 0.85, 0.89, 0.92].forEach((t, i) => { const q = i / 9; this.hit("gh", { r: rnd(1, 1.7) - q * 0.25, g: v * (0.18 + 0.4 * q), t, p: rnd(-0.5, 0.5), w: 0.25 }); if (i % 3 === 1) this.hit("gl", { r: rnd(1.4, 1.9), g: v * (0.1 + 0.16 * q), t: t + 0.01, d: 0.14, p: rnd(-0.5, 0.5), to: this.gls }); }); this.hit("wd", { r: 0.5, g: v * 0.4, t: 0.04 }); this.hit("wd", { r: 0.42, g: v * 0.55, t: 0.6 }); if (B && !B.over && B.m !== "shop") B.tone(this.now(), 520, 20, (B.S.M[B.m] || B.S.M.calm).v * 0.6, 1, 0.16); clearTimeout(this.op); if (this.clock == null) this.op = setTimeout(() => { if (B && !B.over) B.dress(this.now(), 0.1); }, 1500); },
   boom(o, p) { const to = this.hot; this.hit("bd", { r: 0.8, g: 0.8, w: 0.3, to }); this.hit("rk", { r: 0.9, g: 0.6, p, to }); this.hit("cym", { r: 0.7, g: 0.2, d: 0.9, to }); },
   splash(o, p) { if (this.may("sp", 0.1)) this.hit("oce", { r: 1.5, g: 0.45, p, d: 0.8 }); },
   zap(o, p) { if (this.may("zp", 0.06)) { this.hit("ratF", { r: 2.4, g: 0.34, d: 0.2, hp: 1900, p }); this.hit("anv", { r: 2.4, g: 0.1, d: 0.2, p }); } },
@@ -237,8 +216,8 @@ const SFX = {
   coin(o, p) { const t = this.now(); this.ck = t - this.ct < 1.5 ? this.ck + 1 : 0; this.ct = t; const S = [0, 2, 4, 7, 9, 12, 14, 16][Math.min(7, this.ck)]; if (this.may("co", 0.035)) { this.hit("tri", { r: 1.02 * 2 ** (S / 12), g: 0.24, d: 0.6, p, w: 0.25 }); this.hit("trm", { r: 1.6, g: 0.18, p }); } },
   token() { this.hit("ago", { i: 0, r: 1.3, g: 0.3 }); this.hit("ago", { i: 0, r: 1.73, g: 0.34, t: 0.09 }); this.hit("fing", { r: 1.3, g: 0.2, t: 0.18, w: 0.4 }); },
   /* the frame is over */
-  strike(o) { const B = this.band; this.hit("pins", { i: 0, r: 1, g: 0.5, to: this.hot }); if (B && !B.over) B.lick(this.now(), o.n || 1); },
-  spare() { const B = this.band, i = B && B.S.mallet; this.hit("pins", { i: 1, r: 1.1, g: 0.4 }); if (B && !B.over) B.lick(this.now(), 1, [[i, "2 3", 0, 1, 1], [B.S.lead, "4", 2, 5, 1]]); },
+  strike(o) { const B = this.band; this.heat = o.n || 1; this.hit("pins", { i: 0, r: 1, g: 0.5, to: this.hot }); if (B && !B.over) B.lick(this.now(), o.n || 1); },
+  spare() { const B = this.band; this.hit("pins", { i: 1, r: 1.1, g: 0.4 }); if (B && !B.over) B.lick(this.now(), 1, [["mal", "2 3 4", 0, 1, 1], ["stb", "2+3", 2, 4, 1]]); },
   foul() { const to = this.hot; this.hit("whis", { g: 0.36, to }); for (let i = 0; i < 4; i++) this.hit("gl", { r: 0.9 - i * 0.08, g: 0.5, t: i * 0.05, to }); this.hit("bd", { r: 0.7, g: 0.9, to }); this.hit("tomm", { r: 0.6, g: 0.5, t: 0.05, to }); if (this.band && !this.band.over) this.band.duck(this.now(), 0.06, 0.7, 1.2); },
   hatch() { for (let i = 0; i < 3; i++) this.hit("wbk", { r: 1.5 + i * 0.2, g: 0.26, t: i * 0.09 }); this.hit("gh", { r: 1.9, g: 0.25, t: 0.3 }); this.run2(3, 4, 0.6, 0.34); },
   gate() { this.hit("tree", { r: 1.15, g: 0.24, w: 0.5 }); this.hit("bd", { r: 0.9, g: 0.4 }); this.run2(0, 9, 0.6, 0.02, 0.045); },

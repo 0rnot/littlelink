@@ -1,9 +1,7 @@
 /* SHATTER RUN // post.js — draw the world, copy it (so glass can bend it), draw the glass, a little glow, one last pass. */
 import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { U } from "./gpu.js?v=52";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { U } from "./gpu.js?v=53";
 
 const HF = (o) => new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: false, ...o }), MIP = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
 const quad = (uniforms, fragmentShader) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader }));
@@ -19,24 +17,17 @@ class Glow {
   render(R, src) { this.pick.material.uniforms.t.value = src; R.setRenderTarget(this.a); this.pick.render(R); R.setRenderTarget(this.b); this.wide.render(R); }
 }
 
-/** layer 0 = the world, layer 1 = glass and everything in front of it */
-class WorldPass extends Pass {
-  constructor(scene, camera) {
-    super(); this.scene = scene; this.camera = camera; this.needsSwap = false; this.clear = true;
-    this.back = HF(MIP); this.glow = new Glow(); this.fs = quad({ t: { value: null } }, "varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(4.)), 1.); }");
-  }
-  setSize(w, h) { this.back.setSize(Math.max(8, w >> 1), Math.max(8, h >> 1)); this.glow.setSize(w, h); U.uRes.value.set(w, h); }
-  render(R, wb, rb) {
-    const ac = R.autoClear, C = this.camera, S = this.scene; R.autoClear = false; U.uRefr.value = 1; U.uBack.value = this.back.texture;
-    R.setRenderTarget(rb); R.clear(); C.layers.set(0); R.render(S, C);
-    this.fs.material.uniforms.t.value = rb.texture; R.setRenderTarget(this.back); this.fs.render(R);
-    const bg = S.background; S.background = null; R.setRenderTarget(rb); C.layers.set(1); R.render(S, C); S.background = bg; C.layers.enableAll(); this.glow.render(R, rb.texture); R.autoClear = ac;
-  }
+/** what a frame costs the graphics chip, where the browser will say. ms = null until it knows */
+export class Gauge {
+  constructor(R) { const gl = this.gl = R.getContext(); this.x = gl.getExtension("EXT_disjoint_timer_query_webgl2"); this.q = null; this.n = 0; this.L = []; this.ms = null; }
+  clear() { this.L.length = 0; this.ms = null; }
+  begin() { if (!this.x || this.q || ++this.n % 6) return; this.q = this.gl.createQuery(); this.gl.beginQuery(this.x.TIME_ELAPSED_EXT, this.q); this.open = true; }
+  end() { if (this.open) { this.gl.endQuery(this.x.TIME_ELAPSED_EXT); this.open = false; return; } const gl = this.gl, q = this.q; if (!q || !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return; if (!gl.getParameter(this.x.GPU_DISJOINT_EXT)) { this.L.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6); if (this.L.length > 14) this.L.shift(); if (this.L.length > 7) this.ms = [...this.L].sort((a, b) => a - b)[this.L.length >> 1]; } gl.deleteQuery(q); this.q = null; }
 }
 
 const Final = {
   uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, uGlow: { value: 0.1 }, uTime: { value: 0 }, uShift: { value: 0 }, uVig: { value: 0.1 }, uRes: { value: new THREE.Vector2(1, 1) }, uHurt: { value: 0 }, uWater: { value: 0 }, uTape: { value: 0 }, uBars: { value: 0 }, uDark: { value: 0 }, uSat: { value: 1 }, uAA: { value: 1 } },
-  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", depthTest: false, depthWrite: false,
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse, tGlow; uniform float uGlow, uTime, uShift, uVig, uHurt, uWater, uTape, uBars, uDark, uSat, uAA; uniform vec2 uRes; varying vec2 vUv;
     vec3 tx(vec2 u){ return texture2D(tDiffuse, u).rgb; } float lu(vec3 c){ return dot(min(c, vec3(1.)), vec3(.3, .6, .1)); }
@@ -60,14 +51,18 @@ const Final = {
     }`,
 };
 
+/** layer 0 = the world, layer 1 = glass and everything in front of it */
 export class Post {
   constructor(renderer, scene, camera, opts) {
-    this.R = renderer; this.composer = new EffectComposer(renderer); this.world = new WorldPass(scene, camera); this.final = new ShaderPass(Final); this.final.uniforms.tGlow.value = this.world.glow.b.texture;
-    this.composer.addPass(this.world); this.composer.addPass(this.final); this.reduced = opts.reduced; this.shift = 0; this.hurtK = 0; this.bars = 0; this.dark = 0; this.sat = 1;
+    const R = this.R = renderer, gl = R.getContext(); this.scene = scene; this.camera = camera; this.reduced = opts.reduced; this.shift = 0; this.hurtK = 0; this.bars = 0; this.dark = 0; this.sat = 1; this.aa = 0; this.rt = null;
+    /* four bytes a pixel where the card can draw to them: half the traffic of half floats, and it still holds more than white */
+    this.small = !!gl.getExtension("EXT_color_buffer_float"); this.back = HF(MIP); this.glow = new Glow(); this.copy = quad({ t: { value: null } }, "varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(4.)), 1.); }");
+    this.final = new FullScreenQuad(new THREE.ShaderMaterial(Final)); this.u = this.final.material.uniforms; this.u.tGlow.value = this.glow.b.texture; this.gauge = new Gauge(R);
   }
-  get u() { return this.final.uniforms; }
-  setSize(w, h, pr) {
-    this.composer.setPixelRatio(pr); this.composer.setSize(w, h); this.u.uRes.value.set(w * pr, h * pr); this.u.uAA.value = pr < 1.6 ? 1 : 0;
+  /** aa: samples per pixel, 0 = smooth the finished picture instead */
+  setSize(w, h, pr, aa) {
+    const W = Math.max(8, Math.floor(w * pr)), H = Math.max(8, Math.floor(h * pr)); if (!this.rt || this.aa !== aa) { if (this.rt) this.rt.dispose(); this.aa = aa; this.rt = new THREE.WebGLRenderTarget(W, H, Object.assign({ samples: aa, resolveDepthBuffer: false }, this.small ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } : { type: THREE.HalfFloatType })); } else this.rt.setSize(W, H);
+    this.back.setSize(Math.max(8, W >> 1), Math.max(8, H >> 1)); this.glow.setSize(W, H); U.uRes.value.set(W, H); this.u.uRes.value.set(W, H); this.u.uAA.value = !aa && pr < 1.6 ? 1 : 0; this.gauge.clear();
   }
   hit(k) { this.shift = Math.max(this.shift, this.reduced ? k * 0.3 : k); }
   hurt() { this.hurtK = 1; }
@@ -75,5 +70,11 @@ export class Post {
     const u = this.u, e = (a, b, k) => a + (b - a) * Math.min(1, dt * k); this.shift = Math.max(0, this.shift - dt * 2.2); this.hurtK = Math.max(0, this.hurtK - dt * 1.6);
     u.uTime.value = t; u.uShift.value = this.shift * 0.022; u.uHurt.value = this.hurtK * 0.8; u.uBars.value = e(u.uBars.value, this.bars, 3); u.uDark.value = e(u.uDark.value, this.dark, 2.5); u.uSat.value = e(u.uSat.value, this.sat, 2.5);
   }
-  render() { this.composer.render(); }
+  render() {
+    const R = this.R, C = this.camera, S = this.scene, rt = this.rt, ac = R.autoClear; R.autoClear = false; U.uRefr.value = 1; U.uBack.value = this.back.texture;
+    R.setRenderTarget(rt); R.clear(); C.layers.set(0); R.render(S, C);
+    this.copy.material.uniforms.t.value = rt.texture; R.setRenderTarget(this.back); this.copy.render(R);
+    R.setRenderTarget(rt); C.layers.set(1); R.render(S, C); C.layers.enableAll();
+    this.glow.render(R, rt.texture); this.u.tDiffuse.value = rt.texture; R.setRenderTarget(null); this.final.render(R); R.autoClear = ac;
+  }
 }

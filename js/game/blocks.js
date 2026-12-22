@@ -3,7 +3,7 @@
    what is left creaks, then comes down: tiles fall for real and break on the floor. A leaning thing knocks its neighbour over.
    Drawn as five instanced shapes (box, tube, ball, goblet, bottle), each once more upside down as the floor reflection. */
 import * as THREE from "three";
-import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=52";
+import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=53";
 
 /** GLASS thin, THICK a foot (frosted, bolted), FRAME paint/metal/wood, LAMP lit from inside, MIRROR, WATER, BRASS */
 export const T = { GLASS: 0, THICK: 1, FRAME: 2, LAMP: 3, MIRROR: 4, WATER: 5, BRASS: 6 };
@@ -13,10 +13,10 @@ export const SHOW = 104, GRAV = 15, CREAK = 0.95;
 const lathe = (pts, n) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n);
 const GEO = () => [
   new THREE.BoxGeometry(1, 1, 1),
-  new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1),
-  new THREE.IcosahedronGeometry(0.5, 2),
-  lathe([[0, -0.5], [0.32, -0.5], [0.3, -0.47], [0.045, -0.43], [0.04, -0.08], [0.16, 0], [0.4, 0.2], [0.5, 0.5], [0.46, 0.5], [0.36, 0.2], [0, 0.05]], 12),
-  lathe([[0, -0.5], [0.46, -0.5], [0.5, -0.44], [0.5, 0.1], [0.42, 0.22], [0.2, 0.33], [0.17, 0.46], [0.21, 0.47], [0.21, 0.5], [0, 0.5]], 12),
+  new THREE.CylinderGeometry(0.5, 0.5, 1, 24, 1),
+  new THREE.IcosahedronGeometry(0.5, 5),
+  lathe([[0, -0.5], [0.32, -0.5], [0.3, -0.47], [0.045, -0.43], [0.04, -0.08], [0.16, 0], [0.4, 0.2], [0.5, 0.5], [0.46, 0.5], [0.36, 0.2], [0, 0.05]], 24),
+  lathe([[0, -0.5], [0.46, -0.5], [0.5, -0.44], [0.5, 0.1], [0.42, 0.22], [0.2, 0.33], [0.17, 0.46], [0.21, 0.47], [0.21, 0.5], [0, 0.5]], 24),
 ];
 
 const VERT = HEAD + /* glsl */`
@@ -47,26 +47,27 @@ const LIT = HEAD + /* glsl */`
   vec4 body(vec3 n, vec3 v, float e, vec2 bn, vec2 q, float face){
     float d = max(1., uCam.z - vW.z), nd = abs(dot(n, v)), fr = .05 + .95 * pow(1. - nd, 4.); vec3 r = reflect(-v, n), E = env(r);
     vec3 key = normalize(vec3(-.35, .8, .5)); float sp = pow(max(0., dot(r, key)), 60.);
-    vec3 c = vC, col; float a, T = vT; vec2 vn = (viewMatrix * vec4(n, 0.)).xy;
-    float rim = smoothstep(.075, .02, e), cr = vF.x > .01 ? cracks(q * (1.4 + vF.x * 2.2) + vF.z * 40.) * smoothstep(0., .3, vF.x) : 0.;
+    vec3 c = vC, col; float a, T = vT; vec2 vn = (viewMatrix * vec4(n, 0.)).xy; float mp = 1.2 * d / uRes.y;   // metres a pixel: a rim never gets thinner than one
+    float rim = smoothstep(.05 + mp * 1.4, .012 + mp * .5, e), bev = smoothstep(1.3, .2, abs(e - .062 - mp * 2.) / max(.012, mp)), cr = vF.x > .01 ? cracks(q * (1.4 + vF.x * 2.2) + vF.z * 40.) * smoothstep(0., .3, vF.x) : 0.;
     if (T > 1.5 && T < 2.5 || T > 5.5) {                 // paint, wood, metal, brass: opaque and matt
       float up = .62 + .38 * max(0., n.y) - .16 * max(0., -n.y) + .1 * n.x;
       col = c * up * mix(uHor * .75 + .3, vec3(1.), uBright); if (T > 5.5) col = c * (.35 + .5 * up) + E * c * .7 + sp * vec3(1.4, 1.1, .7); a = 1.; col += sp * .15 - rim * .06 * c;
     } else if (T > 2.5 && T < 3.5) {                       // a lamp
-      float hot = exp(-dot(q, q) / max(.02, vS.x * vS.y * .16)) * face + (1. - face) * nd * .8; col = c * (.62 + .75 * hot) + hot * hot * vec3(.3, .27, .22); col *= mix(1.12, .98, uBright); col -= rim * .3 * c; col += E * fr * .3 + sp * .4; a = .98;
+      float hot = exp(-dot(q, q) / max(.02, vS.x * vS.y * .16)) * face + (1. - face) * nd * .8; col = c * (.62 + .75 * hot) + hot * hot * vec3(.3, .27, .22); col *= mix(1.12, .98, uBright); float sh = smoothstep(.55, .72, sin((vW.x * .8 + vW.y) * .8 + vF.z * 5.)) * face; col = mix(col, c * c * .55, rim * .8); col += (bev * (.16 + .2 * max(0., bn.y)) + sh * .07) * (.5 + .5 * E) + E * fr * .3 + sp * .4; a = .98;
     } else if (T > 3.5 && T < 4.5) {                       // a mirror
       col = E * .9 + smoothstep(.55, .9, sin((vW.x + vW.y) * 1.3 + vF.z * 6.)) * .14; col = mix(col, c, .12) - rim * .1; a = .98;
     } else {
       float thick = T > .5 && T < 1.5 ? 1. : 0., wat = T > 4.5 ? 1. : 0.;
       vec2 bend = (vn * .03 + bn * rim * .05) * (6. / (d + 5.)) * (1. + thick * 1.6);
       vec3 b = uRefr * (1. - uMir) > .5 ? behind(bend, thick * 3.2 + wat * 2.) : mix(uHor, uZen, .3) * .55;
-      vec3 tint = mix(vec3(1.), c, .5 + .3 * thick + .35 * wat);
-      col = b * tint * (.97 - .14 * thick) + c * (.03 + .1 * thick + .1 * wat) * (uKey + uHor * .5);
+      /* the longer the way through the glass, the deeper its colour: most of all along the edges */
+      float deep = exp(-e * 8.); vec3 tint = pow(max(c, vec3(.03)), vec3(.85 + 1.5 * deep + .8 * thick + .5 * wat));
+      col = b * tint * (.98 - .1 * thick) + c * (.045 + .1 * thick + .1 * wat) * (uKey + uHor * .5);
       col = mix(col, E, fr * .62);
       float sheen = smoothstep(.55, .72, sin((vW.x * .8 + vW.y) * .8 + vF.z * 5.)) * face; col += sheen * E * .09;
-      col = mix(col, c * mix(.95, .42, uBright) + E * .25 + (1. - uBright) * .1, rim * (.62 + .2 * thick)); col += sp * (.5 + .5 * thick);
+      col = mix(col, mix(c * .95 + E * .25 + .1, c * c * .4 + E * .06, smoothstep(.35, .8, uBright)), rim * (.72 + .15 * thick)); col += (sp * (.5 + .5 * thick) + bev * face * (.1 + .16 * max(0., bn.y))) * (.6 + .4 * E);
       if (thick > .5) { vec2 bp = abs(q) - (vS.xy * .5 - .13); float bolt = smoothstep(.055, .04, length(bp)) * face; col = mix(col, vec3(.72, .72, .7) * (.5 + .5 * n.y + .4), bolt); }
-      a = uRefr * (1. - uMir) > .5 ? mix(.74, .97, max(rim, thick)) : .4 + rim * .4 + thick * .3 + fr * .3;
+      a = uRefr * (1. - uMir) > .5 ? mix(.84, .98, max(rim, thick)) : .4 + rim * .4 + thick * .3 + fr * .3;
     }
     col = mix(col, mix(vec3(.95, .97, 1.) * (uKey * .6 + .5), vec3(1.), uBright), cr * .8); a = max(a, cr * .9);
     col += vF.y * (.35 + c * .5);
@@ -101,7 +102,7 @@ export class Blocks {
     this.max = max; this.groups = []; this.count = 0; this.dirty = [];
     const at = { iP: 4, iS: 4, iC: 4, iF: 4 }, caps = [max, 260, 420, 220, 220];
     this.I = GEO().map((g, i) => new Inst(g, caps[i], at));
-    const mk = (I, fs, mir, order) => { const m = I.mesh(mat({ vertexShader: VERT, fragmentShader: fs }, { uMir: { value: mir } }), order); m.layers.set(mir ? 0 : 1); scene.add(m); };
+    this.mirs = []; const mk = (I, fs, mir, order) => { const m = I.mesh(mat({ vertexShader: VERT, fragmentShader: fs }, { uMir: { value: mir } }), order); m.layers.set(mir ? 0 : 1); scene.add(m); if (mir) this.mirs.push(m); };
     this.I.forEach((I, i) => { mk(I, i ? ROUND_F : FLAT_F, 1, 1); mk(I, i ? ROUND_F : FLAT_F, 0, 5); });
     this.coin = new Inst(new THREE.CylinderGeometry(0.5, 0.5, 0.16, 20).rotateX(Math.PI / 2), 80, at); mk(this.coin, COIN_F, 0, 4);
     this.sh = new Inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 40, { iP: 4, iS: 2 }); const sm = this.sh.mesh(mat({ vertexShader: SHADOW_V, fragmentShader: SHADOW_F }), 3); sm.layers.set(0); scene.add(sm);

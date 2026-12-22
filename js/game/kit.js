@@ -129,6 +129,8 @@ export const PIECES = {
   },
 };
 /** the way out of each world, seen from inside it */
+/** gates with an arch for a top */
+export const ROUND = ["aero", "pool", "vapor", "stage"];
 export const GATES = {
   mall() { const k = new Kit(); k.ink(0x2b3a3f, M.METAL); frame(k, 0.34, 0.5); k.ink(0xc9c4b0, M.TILE).box(-DOOR.w - 0.9, 0, 0, 1.1, 7, 0.9).box(DOOR.w + 0.9, 0, 0, 1.1, 7, 0.9).box(0, DOOR.h + 0.34, 0, DOOR.w * 2 + 2.9, 1.25, 0.9); k.ink(0xffffff, M.SIGN).quad([-1.6, DOOR.h + 0.5, 0.47], [1.6, DOOR.h + 0.5, 0.47], [1.6, DOOR.h + 1.45, 0.47], [-1.6, DOOR.h + 1.45, 0.47], [[0, 0], [1, 0], [1, 1], [0, 1]]); return k; },
   aero() { const k = new Kit(); k.ink(0xf7fbff, M.GLOSS); frame(k, 0.5, 0.7, true); return k; },

@@ -2,7 +2,7 @@
    instance whose whole flight (burst → tumble → sucked into the player) runs in the vertex shader, so a
    60-tile collapse costs one buffer write and one draw call. */
 import * as THREE from "three";
-import { HEAD, TAIL, mat } from "./gpu.js?v=52";
+import { HEAD, TAIL, mat } from "./gpu.js?v=53";
 
 function prism() {
   // three corners × two faces; aW picks the corner, aS the face, aN the local normal hint
@@ -19,7 +19,7 @@ function prism() {
 const VERT = HEAD + /* glsl */`
   uniform float uMir;
   attribute float aS, aN; attribute vec4 iO, iV, iA, iB, iC;
-  varying vec3 vN, vW, vC; varying float vK, vE;
+  varying vec3 vN, vW, vC, vB; varying float vE;
   mat3 rot(vec3 a, float t){ float s = sin(t), c = cos(t), o = 1. - c;
     return mat3(o*a.x*a.x+c, o*a.x*a.y+a.z*s, o*a.z*a.x-a.y*s, o*a.x*a.y-a.z*s, o*a.y*a.y+c, o*a.y*a.z+a.x*s, o*a.z*a.x+a.y*s, o*a.y*a.z-a.x*s, o*a.z*a.z+c); }
   void main(){
@@ -38,35 +38,44 @@ const VERT = HEAD + /* glsl */`
     vec3 q = R * (Z * l), lie = Z * l; lie = vec3(lie.x, lie.z + .02, lie.y); q = mix(q, lie, flat_); p += q;
     vec2 e = position.x > .5 ? iA.zw - iA.xy : (position.y > .5 ? iB.xy - iA.zw : iA.xy - iB.xy);
     vec3 n = aN != 0. ? vec3(0., 0., aN) : normalize(vec3(e.y, -e.x, 0.) + 1e-4), nl = Z * n; vN = mix(R * nl, vec3(nl.x, nl.z, nl.y), flat_);
-    vC = iC.rgb; vK = k; vE = aN == 0. ? 1. : 0.; p.y = mix(p.y, -p.y, uMir); vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+    vC = iC.rgb; vB = position; vE = aN == 0. ? 1. : 0.; p.y = mix(p.y, -p.y, uMir); vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
   }`;
 const FRAG = HEAD + /* glsl */`
-  uniform float uMir; varying vec3 vN, vW, vC; varying float vK, vE;
+  uniform float uMir; varying vec3 vN, vW, vC, vB; varying float vE;
   vec3 env(vec3 r){ vec3 e = mix(uHor, uZen, smoothstep(.0, .75, r.y)); return mix(uGround, e, smoothstep(-.22, .06, r.y)); }
   void main(){
-    vec3 n = normalize(vN), v = normalize(uCam - vW); if (dot(n, v) < 0.) n = -n; float nd = dot(n, v), fr = .06 + .94 * pow(1. - nd, 4.);
+    vec3 n = normalize(vN), v = normalize(uCam - vW); if (dot(n, v) < 0.) n = -n; float nd = dot(n, v), dist = length(uCam - vW), fog = clamp((uCam.z - vW.z) / uFogD, 0., 1.);
     vec3 r = reflect(-v, n), E = env(r); float sp = pow(max(0., dot(r, normalize(vec3(-.35, .8, .5)))), 26.);
-    vec3 b = uRefr * (1. - uMir) > .5 ? textureLod(uBack, clamp(gl_FragCoord.xy / uRes + n.xy * .03, .002, .998), 0.).rgb : E * .6;
-    vec3 col = b * mix(vec3(1.), vC, .62) + vC * .06; col = mix(col, E, fr * .6); col = mix(col, vC * mix(.9, .55, uBright) + E * .25, vE * .65); col += sp * (.9 + .6 * uKey);
-    float dist = length(uCam - vW), a = (.8 + .2 * vE) * smoothstep(.5, 2.4, dist), fog = clamp((uCam.z - vW.z) / uFogD, 0., 1.); col = mix(col, uHor * mix(.55, .95, uBright), fog * fog * .85); if (uMir > .5) a *= .4;
+#ifdef SOLID
+    /* plaster, wood, tin: nothing to see through */
+    vec3 col = vC * (mix(uGround, uZen, n.y * .5 + .5) * .55 + uKey * (.16 + .4 * max(0., dot(n, normalize(vec3(-.35, .8, .5)))))) * (1. - .22 * vE) + sp * .05; float a = 1.;
+#else
+    /* thin clear glass: what is behind it, tinted and a little shifted; the cut edges are where the colour sits, and one bright line of light runs along them */
+    vec3 fw = fwidth(vB) + 1e-5, q = vB / fw; float px = uRes.y / 900., big = 1. / max(fw.x, max(fw.y, fw.z)), ln = (1. - smoothstep(.5 * px, 1.7 * px, min(q.x, min(q.y, q.z)))) * (1. - vE) * smoothstep(3., 14., big / px), fr = .05 + .95 * pow(1. - nd, 4.);
+    vec3 b = uRefr * (1. - uMir) > .5 ? textureLod(uBack, clamp(gl_FragCoord.xy / uRes + (viewMatrix * vec4(n, 0.)).xy * .045, .002, .998), 0.).rgb : E * .7;
+    vec3 col = b * mix(vec3(1.), vC, .55) + vC * .05; col = mix(col, E, fr * .7);
+    col = mix(col, b * vC * vC * .5 + vC * vC * mix(.5, .3, uBright) + E * .16, vE * .92); col = mix(col, mix(vC * .75 + .5, vC * vC * .42, smoothstep(.4, .8, uBright)), ln * .85); col += sp * (1.3 + .5 * uKey);
+    float a = clamp(.5 + fr * .3 + sp + .42 * max(vE, ln), 0., 1.);
+#endif
+    a *= smoothstep(.5, 2.4, dist); col = mix(col, uHor * mix(.55, .95, uBright), fog * fog * .85); if (uMir > .5) a *= .4;
     gl_FragColor = vec4(col, a); ` + TAIL + `}`;
 
+/** flying pieces. solid = bits of wall and wood instead of glass */
 export class Shards {
-  constructor(scene, max) {
-    this.max = max; this.head = 0; this.time = 0;
+  constructor(scene, max, solid) {
+    this.max = max; this.head = 0; this.time = 0; this.top = 0; this.until = -1;   // top: how much of the buffer has been in use since it was last empty
     const base = prism(), g = this.geo = new THREE.InstancedBufferGeometry();
     for (const k in base.attributes) g.setAttribute(k, base.attributes[k]);
     this.at = {};
     for (const k of ["iO", "iV", "iA", "iB", "iC"]) { const at = this.at[k] = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, at); }
-    for (let i = 0; i < max; i++) this.at.iO.array[i * 4 + 3] = -99;
-    g.instanceCount = max; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-    const mk = (mir, order) => { const m = new THREE.Mesh(g, mat({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }, { uMir: { value: mir } })); m.frustumCulled = false; m.renderOrder = order; m.layers.set(mir ? 0 : 1); scene.add(m); return m; };
-    this.mir = mk(1, 1); this.mesh = mk(0, 6);
-    this.lo = -1; this.cnt = 0;
-    this.P = [];
+    g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+    const mk = (mir, order) => { const m = new THREE.Mesh(g, mat({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, defines: solid ? { SOLID: 1 } : {}, depthWrite: !!solid }, { uMir: { value: mir } })); m.frustumCulled = false; m.renderOrder = order; m.layers.set(mir || solid ? 0 : 1); m.visible = false; scene.add(m); return m; };
+    this.mir = mk(1, 1); this.mesh = mk(0, solid ? 3 : 6);
+    this.cnt = 0;
+    this.P = []; this.wet = true;        // wet: the floor mirrors
   }
   put(x, y, z, vx, vy, vz, spin, ax, ay, bx, by, cx, cy, roll, th, r, g, b, life, delay) {
-    const i = this.head; this.head = (i + 1) % this.max; this.cnt++;
+    const i = this.head; this.head = (i + 1) % this.max; this.cnt++; if (i >= this.top) this.top = i + 1; const end = this.time + (delay || 0) + life; if (end > this.until) this.until = end;
     const o = i * 4, A = this.at, O = A.iO.array, V = A.iV.array, a = A.iA.array, B = A.iB.array, C = A.iC.array;
     O[o] = x; O[o + 1] = y; O[o + 2] = z; O[o + 3] = this.time + (delay || 0); V[o] = vx; V[o + 1] = vy; V[o + 2] = vz; V[o + 3] = spin;
     a[o] = ax; a[o + 1] = ay; a[o + 2] = bx; a[o + 3] = by; B[o] = cx; B[o + 1] = cy; B[o + 2] = roll; B[o + 3] = th; C[o] = r; C[o + 1] = g; C[o + 2] = b; C[o + 3] = life;
@@ -85,7 +94,7 @@ export class Shards {
       const ox = mx * cr - my * sr, oy = mx * sr + my * cr, ux = rx / L * f * 3 + (Math.random() - 0.5) * 3, uy = ry / L * f * 3 + (Math.random() - 0.5) * 3 + 1.8;
       const back = Math.random() < (this.toward || 0.3) ? 0.8 : -1;   // some of it comes at you
       const lit = 0.75 + Math.random() * 0.6;
-      this.put(x + ox, y + oy, z, ux * cr - uy * sr * 0.4, uy, back * f * (2.5 + Math.random() * 6), 3 + Math.random() * 11, ax - mx, ay - my, bx - mx, by - my, cx - mx, cy - my, roll, Math.min(0.09, d / 2), r * lit, g * lit, b * lit, 1.5 + Math.random() * 1.1);
+      this.put(x + ox, y + oy, z, ux * cr - uy * sr * 0.4, uy, back * f * (2.5 + Math.random() * 6), 3 + Math.random() * 11, ax - mx, ay - my, bx - mx, by - my, cx - mx, cy - my, roll, Math.min(0.035, d / 2), r * lit, g * lit, b * lit, 1.5 + Math.random() * 1.1);
     };
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const a = j * W + i, b2 = a + 1, c = a + W, e = c + 1;
@@ -107,10 +116,11 @@ export class Shards {
     }
   }
   flush() {
-    if (!this.cnt) return;
+    if (this.top && this.time > this.until + 0.05) this.clear();     // all gone: start again at the front, and draw nothing
+    const on = this.top > 0; this.mesh.visible = on; this.mir.visible = on && this.wet; this.geo.instanceCount = this.top; if (!this.cnt) return;
     const n = Math.min(this.cnt, this.max), s = (this.head - n + this.max) % this.max;
     for (const k in this.at) { const at = this.at[k]; at.clearUpdateRanges(); if (s + n <= this.max) at.addUpdateRange(s * 4, n * 4); else { at.addUpdateRange(s * 4, (this.max - s) * 4); at.addUpdateRange(0, (s + n - this.max) * 4); } at.needsUpdate = true; }
     this.cnt = 0;
   }
-  clear() { for (let i = 0; i < this.max; i++) this.at.iO.array[i * 4 + 3] = -99; this.cnt = this.max; }
+  clear() { this.head = this.top = this.cnt = 0; this.until = -1; }
 }

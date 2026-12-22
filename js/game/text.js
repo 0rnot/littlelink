@@ -76,3 +76,5 @@ export const W = {
 };
 export const HINT = ["タップで1個投げる。", "長押しで玉を溜めて、離すとまとめて投げる。", "支えを半分折ると、全部崩れる。", "コインは崩れる前に当てて取る。"];
 export const SHOP_HINT = "並べた順に投げる。ドラッグで入れ替え、同じ玉を重ねると強化（★）。";
+/** what is playing in each world, and who made it. Links and licences: assets/game/CREDITS.md */
+export const TUNES = ["Shopping Theme — Paranoid", "Hi-tech smile — Lovely_YT", "Forgotten Lullaby — Mega Pixel Music Lab", "Aquaria — cynicmusic", "Disco Lounge — Kevin MacLeod", "Elevator Muzak — benjobanjo, Space-age elevator jazz — Itsensäsyöjät", "Dances and Dames — Kevin MacLeod, Moil — Ruskerdax"];

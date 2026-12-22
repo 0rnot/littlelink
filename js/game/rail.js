@@ -1,9 +1,9 @@
 /* SHATTER RUN // rail.js — the rail at the bottom of the screen: your balls, in order, rolling up to be thrown.
    Drawn after everything else with its own flat camera, one unit = one CSS pixel. */
 import * as THREE from "three";
-import { Spheres, BALLS } from "./balls.js?v=52";
-import { STICKER_COL } from "./rack.js?v=52";
-import { mat, HEAD, TAIL } from "./gpu.js?v=52";
+import { Spheres, BALLS } from "./balls.js?v=53";
+import { STICKER_COL } from "./rack.js?v=53";
+import { mat, HEAD, TAIL } from "./gpu.js?v=53";
 const _q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);
 
 export class Rail {

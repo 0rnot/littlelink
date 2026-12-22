@@ -1,22 +1,22 @@
 /* SHATTER RUN // game.js — a rack of balls, a row of glass things on legs. One thing = one frame, as in bowling.
    Loud only means something next to quiet: every world is quiet → frames → free for all → quiet → the big one → the bench. (2026-12-22) */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=52";
-import { Post } from "./post.js?v=52";
-import { World, GRADE } from "./world.js?v=52";
-import { U, Beams } from "./gpu.js?v=52";
-import { Blocks, T, SH, SHOW } from "./blocks.js?v=52";
-import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=52";
-import { Shards } from "./shards.js?v=52";
-import { BALLS, Spheres, Portraits } from "./balls.js?v=52";
-import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=52";
-import { Throws } from "./throws.js?v=52";
-import { Rail } from "./rail.js?v=52";
-import { Audio } from "./audio.js?v=52";
-import { Input } from "./input.js?v=52";
-import { UI } from "./ui.js?v=52";
-import { Bot } from "./bot.js?v=52";
-import { STREAK, W as WORD } from "./text.js?v=52";
+import { STAGES } from "./palette.js?v=53";
+import { Post } from "./post.js?v=53";
+import { World, GRADE } from "./world.js?v=53";
+import { U, Beams } from "./gpu.js?v=53";
+import { Blocks, T, SH, SHOW } from "./blocks.js?v=53";
+import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=53";
+import { Shards } from "./shards.js?v=53";
+import { BALLS, Spheres, Portraits } from "./balls.js?v=53";
+import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=53";
+import { Throws } from "./throws.js?v=53";
+import { Rail } from "./rail.js?v=53";
+import { Audio } from "./audio.js?v=53";
+import { Input } from "./input.js?v=53";
+import { UI } from "./ui.js?v=53";
+import { Bot } from "./bot.js?v=53";
+import { STREAK, W as WORD } from "./text.js?v=53";
 
 const Q = location.search, has = (k) => new RegExp("[?&]" + k).test(Q), arg = (k, d) => { const m = new RegExp("[?&]" + k + "=([^&]+)").exec(Q); return m ? m[1] : d; };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, isTouch = matchMedia("(hover: none)").matches;
@@ -32,7 +32,7 @@ export class Game {
     this.rec = load("srun-v3", { kg: 0, world: 0, clears: 0, strikes: 0, streak: 0, seen: {}, runs: 0, hint: 0 });
     const R = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
     R.debug.checkShaderErrors = has("cd="); R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1; R.setClearColor(0, 1);
-    this.lite = (isTouch || has("lite")) && !has("full"); this.maxPR = Math.min(window.devicePixelRatio || 1, this.lite ? 1.5 : 1.75); this.pr = this.maxPR; this.minPR = 0.7; this.slowN = 0;
+    this.lite = (isTouch || has("lite")) && !has("full"); const dp = Math.min(window.devicePixelRatio || 1, this.lite ? 1.5 : 1.75); this.QL = dp > 1.55 ? [[dp, 0], [1.5, 0], [1.25, 0], [1, 0], [0.8, 0]] : this.lite ? [[dp, 0], [dp * 0.85, 0], [dp * 0.7, 0]] : [[dp, 4], [dp, 2], [dp, 0], [dp * 0.85, 0], [dp * 0.7, 0]]; this.ql = arg("q", "") ? +arg("q", "0") : clamp(this.rec.q | 0, 0, this.QL.length - 1); this.okN = this.badN = 0;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 420); this.cam = new THREE.Vector3(0, CAM_Y, 0); this._v = new THREE.Vector3(); this._d = new THREE.Vector3();
     this.world = new World(this.scene, R); this.world.lite = this.lite; this.blocks = new Blocks(this.scene, 1100); this.shards = new Shards(this.scene, this.lite ? 2600 : 5200);
     this.balls = new Spheres(this.scene, 110, 7, 1); this.beams = new Beams(this.scene, 260); this.beams.m.layers.set(1); this.rail = new Rail(); this.portraits = new Portraits(R);
@@ -42,8 +42,10 @@ export class Game {
     const I = this.input; I.downCb = () => this.down(); I.upCb = () => this.release(); I.pocketCb = () => this.usePocket(); I.pauseCb = () => { if (this.state === "play" || this.state === "pause") this.pause(); }; I.muteCb = () => this.mute(); I.anyCb = () => this.audio.resume();
     document.addEventListener("mutechange", () => { this.audio.applyMute(); this.ui.mute(); }); window.addEventListener("resize", this.onResize = () => this.resize()); this.resize(); this.reset(); this.toTitle();
     if (has("cd=") && !has("cd=title")) { this.begin(arg("bag", "marbles")); const k = /skip:(\d+)/.exec(Q); if (k) this.skip = +k[1]; }
-    try { R.compileAsync(this.scene, this.camera).catch(() => {}); } catch (e) {}
+    try { R.setRenderTarget(this.post.rt); R.compileAsync(this.scene, this.camera).catch(() => {}); R.setRenderTarget(null); } catch (e) {} this.world.cam = this.camera; this.ready(1, 4000);
   }
+  /** build a world to come while nothing much is going on: making its shaders can stop the picture for a moment */
+  ready(i, ms) { clearTimeout(this.rdT); this.rdT = setTimeout(() => this.world.prep(i % 7, this.post.rt), ms); }
   save() { try { localStorage.setItem("srun-v3", JSON.stringify(this.rec)); localStorage.setItem("sozoteki", JSON.stringify(this.stats)); } catch (e) {} document.dispatchEvent(new CustomEvent("scorechange")); }
   mute() { if (window.Casino) window.Casino.setMuted(!window.Casino.muted); this.audio.applyMute(); this.ui.mute(); }
   setActive(on) {
@@ -52,7 +54,7 @@ export class Game {
     else { if (this.state === "play") this.pause(); this.audio.stop(); if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; } }
   }
   resize() {
-    const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; this.w = w; this.h = h; this.renderer.setPixelRatio(this.pr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.fov0 = w / h < 0.75 ? 72 : 58; this.camera.fov = this.fov0; this.camera.updateProjectionMatrix(); this.post.setSize(w, h, this.pr); this.rail.resize(w, h, w / h < 0.75 ? 14 : 0); this.railDirty = true;
+    const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; this.w = w; this.h = h; const [pr, aa] = this.QL[this.ql]; this.pr = pr; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.fov0 = w / h < 0.75 ? 72 : 58; this.camera.fov = this.fov0; this.camera.updateProjectionMatrix(); this.post.setSize(w, h, pr, aa); this.rail.resize(w, h, w / h < 0.75 ? 14 : 0); this.railDirty = true;
   }
 
   /* ================= a run ================= */
@@ -75,7 +77,7 @@ export class Game {
   begin(bag) {
     const B = BAGS[bag] || BAGS.marbles; this.reset(); this.bag = bag; const ids = B.slots || Array.from({ length: 5 }, () => pick(Object.keys(BALLS).filter(k => BALLS[k].rar < 2 && k !== "egg"))); this.rack.slots = ids.map(i => ball(i)); this.coins = B.coins; this.rec.runs++; this.stats.runs++;
     const w = +arg("world", 0), give = arg("give", ""), toys = arg("toys", ""); if (give) this.rack.slots = give.split(",").map(s => { const [id, lv, st] = s.split(":"); return ball(id, +lv || 0, st); }); if (toys) this.rack.toys = toys.split(","); if (give) this.rack.cap = Math.max(5, this.rack.used); if (has("coins=")) this.coins = +arg("coins", 0);
-    for (const b of this.rack.slots) this.rec.seen[b.id] = 1; this.world.setStage(w % 7); this.world.reset(0); this.world.snap(); this.cam.set(0, CAM_Y, 0); this.state = "play"; this.ui.run(); this.enter(w, 4); this.refill(true); if (has("bench")) { this.gateZ = this.cam.z - 14; this.openBench(); }
+    for (const b of this.rack.slots) this.rec.seen[b.id] = 1; this.world.setStage(w % 7); this.world.reset(0); this.world.snap(); this.cam.set(0, CAM_Y, 0); this.state = "play"; this.ready(w + 1, 30); this.ui.run(); this.enter(w, 4); this.refill(true); if (has("bench")) { this.gateZ = this.cam.z - 14; this.openBench(); }
   }
   /** numbers a builder needs for world n */
   ctx(n, z) {
@@ -147,7 +149,7 @@ export class Game {
   /* ================= frames ================= */
   clearFrame(f) {
     f.done = true; const s = f.throws <= 1, sp = f.throws === 2; for (const e of this.lastEnts || []) if (e.id === "foil") e.b.grow = (e.b.grow || 0) + BALLS.foil.n[e.b.lv];
-    if (s) { this.streak++; this.strikes++; this.bestStreak = Math.max(this.bestStreak, this.streak); this.gain(3 + (this.rack.has("crown") ? 3 : 0)); f.mark = "X"; this.ui.pop(STREAK[Math.min(5, this.streak)], null, "strike", this.streak); this.audio.sfx("strike", { n: this.streak }); } else { this.streak = 0; if (sp) { this.gain(1); f.mark = "/"; this.ui.pop(WORD.spare, null, "spare"); this.audio.sfx("spare"); } else f.mark = String(Math.min(9, f.throws)); }
+    if (s) { this.streak++; this.strikes++; this.bestStreak = Math.max(this.bestStreak, this.streak); this.gain(3 + (this.rack.has("crown") ? 3 : 0)); f.mark = "X"; this.ui.pop(STREAK[Math.min(5, this.streak)], null, "strike", this.streak); this.audio.sfx("strike", { n: this.streak }); } else { this.streak = this.audio.heat = 0; if (sp) { this.gain(1); f.mark = "/"; this.ui.pop(WORD.spare, null, "spare"); this.audio.sfx("spare"); } else f.mark = String(Math.min(9, f.throws)); }
     if (f.land) { this.landT = 0; this.after = 1; this.audio.mood("after"); this.post.bars = 0; } this.endFrame(f);
   }
   endFrame(f) {
@@ -155,15 +157,15 @@ export class Game {
     if (!this.loaded.length) this.refill(true); this.ui.card(); if (this.rec.hint < 4) this.hintNext();
   }
   foul(f) {
-    f.done = true; f.mark = "F"; this.streak = 0; for (const g of f.g) { const L = g.tiles.filter(b => !b.dead && !b.free && !b.stat); for (const b of L) if (Math.abs(b.z - this.cam.z) < 3 && Math.hypot(b.x - this.cam.x, b.y - CAM_Y) < 2.4) this.breakTile(b, 0, 0, 1.6); g.linked = false; this.blocks.drop(g, L.filter(b => !b.dead), 0, 0); g.ev = null; }
+    f.done = true; f.mark = "F"; this.streak = this.audio.heat = 0; for (const g of f.g) { const L = g.tiles.filter(b => !b.dead && !b.free && !b.stat); for (const b of L) if (Math.abs(b.z - this.cam.z) < 3 && Math.hypot(b.x - this.cam.x, b.y - CAM_Y) < 2.4) this.breakTile(b, 0, 0, 1.6); g.linked = false; this.blocks.drop(g, L.filter(b => !b.dead), 0, 0); g.ev = null; }
     this.audio.sfx("foul"); this.shake = 1; this.post.hit(1); this.post.hurt(); this.speed = 2; this.slowFor(0.5, 0.4); if (!this.god) this.hp--; this.ui.pop(WORD.foul, null, "foul"); this.ui.hp(); if (f.land) { this.after = 1; this.audio.mood("after"); this.post.bars = 0; } if (this.hp <= 0) { this.die(); return; } this.endFrame(f);
   }
-  openFrame(f) { f.done = true; f.mark = "-"; this.streak = 0; this.ui.pop(WORD.open, null, "dim"); if (f.land) { this.after = 1; this.post.bars = 0; } this.endFrame(f); }
+  openFrame(f) { f.done = true; f.mark = "-"; this.streak = this.audio.heat = 0; this.ui.pop(WORD.open, null, "dim"); if (f.land) { this.after = 1; this.post.bars = 0; } this.endFrame(f); }
   hintNext() { this.ui.hint(this.rec.hint++); this.save(); }
   die() { this.state = "dying"; this.deadT = 0; this.audio.mood("dead"); this.finish(false); }
   finish(clear) { const r = this.rec, best = this.kg > r.kg; this.result = { kg: this.kg, best, clear, world: this.w0, prev: r.kg }; r.kg = Math.max(r.kg, this.kg); r.world = Math.max(r.world, this.w0 + (clear ? 1 : 0)); r.strikes += this.strikes; r.streak = Math.max(r.streak, this.bestStreak); if (clear) r.clears++; this.stats.best = Math.max(this.stats.best, Math.round(-this.cam.z)); this.stats.wave = Math.max(this.stats.wave || 0, this.w0 + 1); this.stats.bestScore = Math.max(this.stats.bestScore || 0, Math.round(this.kg)); this.save(); }
   /* the bench: between worlds */
-  openBench() { this.state = "bench"; this.speed = 0; this.release(); this.after = 0; let c = 0; for (const b of [...this.rack.slots, this.rack.pocket]) if (b && b.id === "gold") c += BALLS.gold.n[b.lv]; if (this.rack.has("cat")) c += 4; if (c) this.gain(c); if (this.rack.has("bandage") && this.hp < this.maxHp) { this.hp++; this.ui.hp(); } this.queue.length = 0; this.loaded.length = 0; this.audio.mood("shop"); this.ui.bench(); this.railDirty = true; }
+  openBench() { this.ready(this.wi + 2, 700); this.state = "bench"; this.speed = 0; this.release(); this.after = 0; let c = 0; for (const b of [...this.rack.slots, this.rack.pocket]) if (b && b.id === "gold") c += BALLS.gold.n[b.lv]; if (this.rack.has("cat")) c += 4; if (c) this.gain(c); if (this.rack.has("bandage") && this.hp < this.maxHp) { this.hp++; this.ui.hp(); } this.queue.length = 0; this.loaded.length = 0; this.audio.mood("shop"); this.ui.bench(); this.railDirty = true; }
   closeBench() { this.state = "play"; this.speed = 5; this.audio.door((this.wi + 1) % 7, Math.floor((this.w0 + 1) / 7)); this.refill(true); this.ui.run(true); }
   cleared() { this.state = "clear"; this.finish(true); this.audio.mood("shop"); this.ui.result(true, this.result); }
   encore() { this.state = "bench"; this.openBench(); }
@@ -173,11 +175,17 @@ export class Game {
   /* ================= every frame ================= */
   frame(now) {
     this.raf = requestAnimationFrame((t) => this.frame(t)); const dt = clamp((now - this.last) / 1000 || 0.016, 0, 0.05); this.last = now;
-    this.fa = (this.fa || 0) + dt; this.fn = (this.fn || 0) + 1; if (this.gacha && this.gacha.on) this.fa = this.fn = 0; if (this.fa > 1.5) { const a = this.fa / this.fn; this.fps = 1 / a; this.fa = this.fn = 0; if (a > 1 / 48 && this.pr > this.minPR) { this.pr = Math.max(this.minPR, this.pr - 0.25); this.resize(); this.okN = 0; } else if (a > 1 / 42 && !this.noPost) { if (++this.slowN >= 2) { this.noPost = true; this.pr = Math.min(this.maxPR, 1); this.resize(); } } else if (a < 1 / 57 && this.pr < this.maxPR && ++this.okN > 5) { this.okN = 0; this.pr = Math.min(this.maxPR, this.pr + 0.15); this.resize(); } }
+    if (!(this.gacha && this.gacha.on)) this.quality(dt);
     if (this.skip > 0) { const n = this.skip * 60; this.skip = 0; for (let i = 0; i < n; i++) this.tick(1 / 60); }
     this.tick(dt); this.draw();
   }
-  draw() { if (this.gacha && this.gacha.on) { this.gacha.draw(this.renderer); return; } if (this.noPost) { U.uRefr.value = 0; this.camera.layers.enableAll(); this.renderer.setRenderTarget(null); this.renderer.render(this.scene, this.camera); } else this.post.render(); this.rail.draw(this.renderer, this.state === "play" || this.state === "dying" ? 1 : 0); }
+  /** a sharp picture, as long as it stays smooth. The graphics chip's own clock decides; without one, the frame rate does */
+  quality(dt) {
+    this.fa = (this.fa || 0) + dt; this.fn = (this.fn || 0) + 1; if (this.fa < 1.2) return; const a = this.fa / this.fn * 1000, G = this.post.gauge, ms = G.ms; this.fps = 1000 / a; this.fa = this.fn = 0; if (this.lockQ) return;
+    const slow = ms != null ? ms > 13.6 : a > 20.5, fast = ms != null ? ms < 7.4 : a < 17.3; if (slow) { this.okN = 0; if (++this.badN >= 2) { this.badN = 0; if (this.ql < this.QL.length - 1) this.setQ(this.ql + 1); else if (!this.noPost && a > 24) this.noPost = true; } } else { this.badN = 0; if (fast && this.ql > 0 && ++this.okN > (this.failQ === this.ql - 1 ? 60 : 8)) { this.okN = 0; this.setQ(this.ql - 1); } }
+  }
+  setQ(i) { if (i > this.ql) this.failQ = this.ql; this.ql = i; this.rec.q = i; this.resize(); }
+  draw() { if (this.gacha && this.gacha.on) { this.gacha.draw(this.renderer); return; } if (this.noPost) { U.uRefr.value = 0; this.camera.layers.enableAll(); this.renderer.setRenderTarget(null); this.renderer.render(this.scene, this.camera); } else { const G = this.post.gauge; G.begin(); this.post.render(); G.end(); } this.rail.draw(this.renderer, this.state === "play" || this.state === "dying" ? 1 : 0); }
   tick(dt) {
     this.t += dt; const play = this.state === "play", still = this.state === "pause"; let sd = still ? 0 : dt;
     if (this.creakT > 0) { this.creakT -= dt; if (this.creakT < 0.14 && this.creakT + dt >= 0.14) this.audio.duck(0.2); }
@@ -188,7 +196,7 @@ export class Game {
     this.shake = Math.max(0, this.shake - dt * 1.9); this.kickZ = Math.max(0, (this.kickZ || 0) - dt * 0.6); const sh = this.shake * this.shake * (reduced ? 0.2 : 1), p = this.input.lastPt, tx = play ? clamp(p.x, -1, 1) * 0.95 : 0; c.x = ease(c.x, tx, dt * 1.8); c.y = CAM_Y + Math.sin(c.z * 1.35) * 0.028 + (play ? p.y * 0.12 : 0);
     const K = this.camera; K.position.set(c.x + rnd(-1, 1) * sh * 0.17, c.y + rnd(-1, 1) * sh * 0.17, c.z + this.kickZ); K.rotation.set(0.035 + (play ? p.y * 0.025 : 0), -c.x * 0.018, (c.x - tx) * 0.022 + rnd(-1, 1) * sh * 0.014); const fov = this.fov0 + (play ? (this.inFree ? 13 : (this.speed - 8) * 0.35) - this.loaded.length * 1.6 - (this.quiet ? 5 : 0) : 0); if (Math.abs(K.fov - fov) > 0.05) { K.fov = ease(K.fov, fov, dt * 3.5); K.updateProjectionMatrix(); }
     this.looks(dt); if (this.railDirty) { this.railDirty = false; const pk = this.rack.pocket && !this.pocketUsed ? this.rack.evalPocket(this.coins) : null; this.rail.sync(this.queue, this.loaded, pk); this.ui.rail(this.queue, pk); const L = this.loaded.length ? this.loaded : this.queue.slice(0, 1); let p = 0; for (const e of L) p += e.p; this.blocks.hand = Math.ceil(p * MULT[Math.min(4, L.length)] - 1e-6); this.blocks.wetK = this.rack.has("duck") ? 3 : 2; } const cl = this.rail.update(dt, this.loaded.length > 1 ? this.loaded.length * 0.5 : 0); if (cl && play) this.audio.sfx("clack", { n: cl });
-    if (this.gacha && this.gacha.on) this.gacha.update(dt); this.blocks.draw(c.z, this.t); this.balls.begin(); this.beams.begin(); this.throws.draw(this.balls, this.beams); this.balls.end(); this.beams.end(); this.shards.flush(); this.post.update(dt, this.t); this.ui.update(dt);
+    if (this.gacha && this.gacha.on) this.gacha.update(dt); if (this.shards.wet !== this.world.mirror) { this.shards.wet = this.world.mirror; for (const m of this.blocks.mirs) m.visible = this.world.mirror; } this.blocks.draw(c.z, this.t); this.balls.begin(); this.beams.begin(); this.throws.draw(this.balls, this.beams); this.balls.end(); this.beams.end(); this.shards.flush(); this.post.update(dt, this.t); this.ui.update(dt);
   }
   step(sd, dt) {
     this.runT += dt; const c = this.cam, z = c.z, f = this.cur, far = SHOW + 26;
