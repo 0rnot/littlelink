@@ -1,22 +1,22 @@
 /* SHATTER RUN // game.js — a rack of balls, a row of glass things on legs. One thing = one frame, as in bowling.
    Loud only means something next to quiet: every world is quiet → frames → free for all → quiet → the big one → the bench. (2026-12-22) */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=56";
-import { Post } from "./post.js?v=56";
-import { World, GRADE } from "./world.js?v=56";
-import { U, Beams } from "./gpu.js?v=56";
-import { Blocks, T, SH, SHOW } from "./blocks.js?v=56";
-import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=56";
-import { Shards } from "./shards.js?v=56";
-import { BALLS, Spheres, Portraits } from "./balls.js?v=56";
-import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=56";
-import { Throws } from "./throws.js?v=56";
-import { Rail } from "./rail.js?v=56";
-import { Audio } from "./audio.js?v=56";
-import { Input } from "./input.js?v=56";
-import { UI } from "./ui.js?v=56";
-import { Bot } from "./bot.js?v=56";
-import { STREAK, TIP, W as WORD } from "./text.js?v=56";
+import { STAGES } from "./palette.js?v=57";
+import { Post } from "./post.js?v=57";
+import { World, GRADE } from "./world.js?v=57";
+import { U, Beams } from "./gpu.js?v=57";
+import { Blocks, T, SH, SHOW } from "./blocks.js?v=57";
+import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=57";
+import { Shards } from "./shards.js?v=57";
+import { BALLS, Spheres, Portraits } from "./balls.js?v=57";
+import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=57";
+import { Throws } from "./throws.js?v=57";
+import { Rail } from "./rail.js?v=57";
+import { Audio } from "./audio.js?v=57";
+import { Input } from "./input.js?v=57";
+import { UI } from "./ui.js?v=57";
+import { Bot } from "./bot.js?v=57";
+import { STREAK, TIP, W as WORD } from "./text.js?v=57";
 
 const Q = location.search, has = (k) => new RegExp("[?&]" + k).test(Q), arg = (k, d) => { const m = new RegExp("[?&]" + k + "=([^&]+)").exec(Q); return m ? m[1] : d; };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, isTouch = matchMedia("(hover: none)").matches;

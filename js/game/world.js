@@ -2,10 +2,10 @@
    the doorway ahead. Everything (pieces, floor, sky) asks "is this seen through the doorway?" per pixel, so walking from one
    world into the next is one continuous step: nothing fades, nothing cuts. (rewritten 2026-12-22) */
 import * as THREE from "three";
-import { STAGES, themeIndex } from "./palette.js?v=56";
-import { M, DOOR, hsh, crushing } from "./kit.js?v=56";
-import { PIECES, GATES, GATE, RIM, ROUND, STAY, FALL, DROP, CLOTH, POP, DRIFT } from "./props.js?v=56";
-import { Inst, U, HEAD, TAIL } from "./gpu.js?v=56";
+import { STAGES, themeIndex } from "./palette.js?v=57";
+import { M, DOOR, hsh, crushing } from "./kit.js?v=57";
+import { PIECES, GATES, GATE, RIM, ROUND, STAY, FALL, DROP, CLOTH, POP, DRIFT } from "./props.js?v=57";
+import { Inst, U, HEAD, TAIL } from "./gpu.js?v=57";
 
 export const GRADE = { value: new THREE.Color(1, 1, 1) };
 const BEHIND = 10, col = (h) => new THREE.Color(h);
@@ -229,10 +229,10 @@ const PF = COMMON + GRID + /* glsl */`
 #ifdef S21
     if (s == 21) { vec2 q = om.y > .7 ? o3.zx : vec2(om.x > om.z ? o3.z : o3.x, vH).yx; c *= .8 + .4 * vn(q * vec2(2.4, 34.)) * (.7 + .3 * vn(q * vec2(9., 90.))); }
 #endif
-#ifdef S22
+#if defined(S22) && !defined(MIR)
     if (s == 22) {   // a head of leaves: every dab is one leaf, turned its own way; at the edge some are missing
       vec3 q = o3 * 5.2 + vHue * 7., i0 = floor(q - .5), bk = vec3(.5), bd = vec3(0.); float b1 = 9., b2 = 9., far = smoothstep(.5, 1.7, length(fwidth(q))), up0 = n.y, nv = abs(dot(n, v));
-      if (far < .97) for (int k = 0; k < 8; k++) { vec3 i = i0 + vec3(k & 1, (k >> 1) & 1, k >> 2), h = vec3(h21(i.xy + i.z * 17.3), h21(i.yz + i.x * 31.7), h21(i.zx + i.y * 47.1)), d = q - i - .1 - .8 * h, u = normalize(h.zxy - .5); float l = dot(d, u), e = dot(d, d) - .62 * l * l; if (e < b1) { b2 = b1; b1 = e; bk = h; bd = u * l; } else b2 = min(b2, e); }
+      if (far < .97) for (int k = 0; k < 8; k++) { vec3 i = i0 + vec3(k & 1, (k >> 1) & 1, k >> 2), h = fract(i * vec3(.1031, .103, .0973)); h += dot(h, h.yxz + 33.33); h = fract((h.xxy + h.yxx) * h.zyx); vec3 d = q - i - .1 - .8 * h, u = normalize(h.zxy - .5); float l = dot(d, u), e = dot(d, d) - .62 * l * l; if (e < b1) { b2 = b1; b1 = e; bk = h; bd = u * l; } else b2 = min(b2, e); }
       if (nv + (bk.x - .5) * .8 * (1. - far * .5) < .17) discard;
       float leaf = smoothstep(.0, .3, sqrt(b2) - sqrt(b1)), tilt = dot(bk - .5, vec3(.9, 1.3, .7)); n = normalize(n + (bk - .5) * .9 * (1. - far * .7)); float day = clamp(up0 * .5 + .5 + tilt * .3 * (1. - far * .6), 0., 1.);
       c = mix(c * vec3(.16, .54, .4), mix(c, vec3(.55, .9, .1), .45) * 1.25, smoothstep(.1, .95, day)); c *= mix(.78 + .22 * leaf + .12 * dot(bd, vec3(.3, 1., .2)), .97, far);

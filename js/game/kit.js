@@ -103,7 +103,7 @@ const PLAIN = {
   torus: (k, [x, y, z, R, r, a, b, A, ...o]) => k.torus(x, y, z, R, r, r < 0.07 ? 3 : 5, Math.min(b || 32, Math.max(5, Math.round((R * 10 + 6) * (A || TAU) / TAU))), A, ...o),
   tube: (k, [pts, r, n, m]) => k.tube(pts, r, n < 3 ? n : Math.ceil((n || 20) / 2), Math.min(m || 10, r < 0.06 ? 3 : r < 0.2 ? 5 : 10)),
   loft: (k, [R, ring, cap, uz]) => { const th = (L, s, end) => L.filter((_, i) => i % s === 0 || (end && i === L.length - 1)), n = R[0].length, m = R.length, a = n > 40 ? 3 : n > 12 ? 2 : 1, b = m > 20 ? 3 : m > 12 ? 2 : 1; return k.loft(th(R, b, true).map(q => th(q, a, !ring)), ring, cap, uz); },
-  crown: (k, [x, y, z, r, d, col, seed]) => k.crown(x, y, z, r, Math.min(d, 2), col, seed),
+  crown: (k, [x, y, z, r, d, col, seed]) => k.crown(x, y, z, r, Math.max(1, d - 2), col, seed),
   feather: (k, [x, y, z, a, len, w, up, droop, n]) => k.feather(x, y, z, a, len, w, up, droop, Math.ceil(n * 0.55)),
   frond: (k, [x, y, z, a, len, w, up, droop]) => k.frond(x, y, z, a, len, w, up, droop, 3),
 };

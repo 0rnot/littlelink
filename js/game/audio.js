@@ -2,11 +2,11 @@
    A tune is a handful of loops (songs.js, bank.js) that share one clock. A change of mood swaps or filters them on the beat, so the
    same record goes from "down the corridor" to "in your face" and back. Every other sound is a recording of a real thing.
    Panes that break play the chord of the moment, on the beat, climbing for as long as you keep going. */
-import { BANK, LOOPS } from "./bank.js?v=56";
-import { SONGS } from "./songs.js?v=56";
+import { BANK, LOOPS } from "./bank.js?v=57";
+import { SONGS } from "./songs.js?v=57";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), AHEAD = 0.14;
-const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=56", import.meta.url).href;
+const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=57", import.meta.url).href;
 
 /* attack, release, 1 = as long as it is written (blown, bowed) / 0 = rings until it is over (struck, plucked) */
 const ENV = { mal: [0.001, 0, 0], piano: [0.001, 0.2, 1], stb: [0.004, 0.35, 1], led: [0.02, 0.3, 1] };

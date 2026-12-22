@@ -1,10 +1,10 @@
 /* SHATTER RUN // ui.js — everything printed. In play the print belongs to the world you are in (a mall directory, enamel plates,
    a car radio…); the workbench is always the same green cutting mat. Words are English, one explaining line is Japanese. */
-import { WORLDS, BALL_T, STICKER_T, TOY_T, EXTRA_T, BOX_T, TIP, RARITY, BAG_T, W, SHOP_HINT, TUNES } from "./text.js?v=56";
-import { BALLS } from "./balls.js?v=56";
-import { STICKERS, STICKER_COL, TOYS, BAGS, MULT, ball, slotsOf, describe, stockOne, capsule, pick } from "./rack.js?v=56";
-import { ToyPics, Gacha } from "./toys.js?v=56";
-import { STAGES } from "./palette.js?v=56";
+import { WORLDS, BALL_T, STICKER_T, TOY_T, EXTRA_T, BOX_T, TIP, RARITY, BAG_T, W, SHOP_HINT, TUNES } from "./text.js?v=57";
+import { BALLS } from "./balls.js?v=57";
+import { STICKERS, STICKER_COL, TOYS, BAGS, MULT, ball, slotsOf, describe, stockOne, capsule, pick } from "./rack.js?v=57";
+import { ToyPics, Gacha } from "./toys.js?v=57";
+import { STAGES } from "./palette.js?v=57";
 
 const $ = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }, num = (n) => Math.round(n).toLocaleString("en-US");
 const ICON = { pause: '<svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z"/></svg>', snd: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2"/></svg>', off: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>', right: '<svg viewBox="0 0 20 26"><rect x="1.2" y="1.2" width="17.6" height="23.6" rx="8.8"/><path d="M10 1.2v9.6h8.8V10A8.800 8.800 0 0 0 10 1.200z"/></svg>', again: '<svg viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400" fill="none" stroke="currentColor" stroke-width="2.600"/><path d="M20.500 2.500v6h-6z" fill="currentColor"/></svg>' };
