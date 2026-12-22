@@ -36,7 +36,7 @@ export class Game {
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 420); this.cam = new THREE.Vector3(0, CAM_Y, 0); this._v = new THREE.Vector3(); this._d = new THREE.Vector3();
     this.world = new World(this.scene, R); this.world.lite = this.lite; this.blocks = new Blocks(this.scene, 1100); this.shards = new Shards(this.scene, this.lite ? 2600 : 5200);
     this.balls = new Spheres(this.scene, 110, 7, 1); this.beams = new Beams(this.scene, 260); this.beams.m.layers.set(1); this.rail = new Rail(); this.portraits = new Portraits(R);
-    this.post = new Post(R, this.scene, this.camera, { reduced }); this.post.low = this.lite; this.rack = new Rack(); this.throws = new Throws(this); this.audio = new Audio(); this.input = new Input(stage); this.ui = new UI(this, stage);
+    this.post = new Post(R, this.scene, this.camera, { reduced }); this.rack = new Rack(); this.throws = new Throws(this); this.audio = new Audio(); this.input = new Input(stage); this.ui = new UI(this, stage);
     this.noPost = has("nopost"); this.state = "title"; this.active = false; this.raf = 0; this.last = 0; this.time = 0; this.t = 0; this.god = has("god"); this.bot = arg("auto", "") ? new Bot(this, arg("auto", ""), arg("build", "smart")) : null; this.queue = []; this.loaded = []; this.ret = new Map();
     this.blocks.onSmash = (b) => this.smash(b); this.blocks.onCreak = (g, comp, kg) => this.creak(g, kg); this.blocks.onDrop = (g, comp, tip, kg, n) => this.dropping(g, tip, kg, n);
     const I = this.input; I.downCb = () => this.down(); I.upCb = () => this.release(); I.pocketCb = () => this.usePocket(); I.pauseCb = () => { if (this.state === "play" || this.state === "pause") this.pause(); }; I.muteCb = () => this.mute(); I.anyCb = () => this.audio.resume();
@@ -213,6 +213,6 @@ export class Game {
   looks(dt) {
     const W = this.world, E = W.env, G = GRADE.value, q = this.quiet ? 0.78 : 1; G.r = ease(G.r, q, dt * 2); G.g = ease(G.g, q, dt * 2); G.b = ease(G.b, q * (this.quiet ? 1.05 : 1), dt * 2); U.uTime.value = this.time; U.uCam.value.copy(this.camera.position);
     U.uHor.value.copy(E.hor).multiply(G); U.uZen.value.copy(E.zen).multiply(G); U.uGround.value.copy(E.gnd).multiply(G); U.uBright.value = E.bright; U.uKey.value.setRGB(1, 1, 1).lerp(E.key, 0.4).multiplyScalar(0.4 + 0.6 * E.bright); this.blocks.shadeK = 0.4 + 0.6 * E.bright;
-    this.post.u.uWater.value = E.wet; this.post.u.uTape.value = E.tape; this.post.sat = (this.quiet ? 0.72 : 1) * E.sat; this.post.bloom.threshold = 1; this.post.bloom.strength = E.bloom;
+    this.post.u.uWater.value = E.wet; this.post.u.uTape.value = E.tape; this.post.sat = (this.quiet ? 0.72 : 1) * E.sat; this.post.u.uGlow.value = E.bloom * 0.6;
   }
 }

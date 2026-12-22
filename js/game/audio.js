@@ -17,7 +17,7 @@ const LAG = { tpt: 0.024, sax: 0.02, snare: 0.007, cla: 0.008, vln: 0.006 };
 /* one breath, one bow: these join notes that touch. The rest of them are never quite on the grid either */
 const JOIN = { tpt: 1, fl: 1, oca: 1, sax: 1, cla: 1, vln: 1, hmc: 1 }, LOOSE = { fl: 0.016, egt: 0.01, gtr: 0.011, brs: 0.01, tbn: 0.01, piano: 0.009, sax: 0.012, tpt: 0.014, vln: 0.012, cla: 0.012 };
 /* how loud the whole band is */
-const VOL = { calm: 0.6, walk: 0.6, free: 1.12, hush: 0.6, land: 1.05, after: 0.72, shop: 0.6, rest: 1 };
+const VOL = { calm: 0.52, walk: 0.5, free: 1.08, hush: 0.6, land: 1.05, after: 0.72, shop: 0.6, rest: 1 };
 /* where in a bar a quiet change may fall */
 const CUT = { 16: [0, 8], 12: [0], 14: [0, 8], 20: [0, 12] };
 
@@ -53,7 +53,7 @@ class Band {
     this.u = [this.sd, this.sd / 2, this.sd * 2 / 3].sort((a, b) => Math.abs(a - 0.095) - Math.abs(b - 0.095))[0];
     const G = this.G = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, F = (type, f, to) => { const q = ac.createBiquadFilter(); q.type = type; q.frequency.value = f; q.Q.value = 0.5; q.connect(to); return q; };
     /* dry and echo go through the same filters: a door, a cheap radio */
-    this.rev = ac.createConvolver(); if (!S.ir || S.ir.sampleRate !== ac.sampleRate) S.ir = room(ac, S.room); this.rev.buffer = S.ir; this.rev.connect(this.ro = G(1, A.master)); this.bus = [A.master, this.rev].map((to) => { const dk = G(1, to), v = G(0, dk), hp = F("highpass", 20, v), lp = F("lowpass", S.lp, hp); let i = lp; if (S.wow) { const d = ac.createDelay(0.05); d.delayTime.value = 0.012; d.connect(lp); i = d; } return { i, lp, hp, v, dk }; });
+    this.rev = ac.createConvolver(); if (!S.ir || S.ir.sampleRate !== ac.sampleRate) S.ir = room(ac, S.room); this.rev.buffer = S.ir; this.rev.connect(this.ro = G(1, A.master)); this.bus = [A.master, this.rev].map((to) => { const dk = G(1, to), v = G(0, dk), eq = F("peaking", 1700, v), hp = F("highpass", 20, eq), lp = F("lowpass", S.lp, hp); let i = lp; if (S.wow) { const d = ac.createDelay(0.05); d.delayTime.value = 0.012; d.connect(lp); i = d; } return { i, lp, hp, eq, v, dk }; });
     if (S.wow) for (const [f, a] of [[0.55, 0.0013], [5.3, 0.00007]]) { const l = ac.createOscillator(), g = G(a * S.wow); l.frequency.value = f; l.connect(g); for (const b of this.bus) g.connect(b.i.delayTime); l.start(t); this.live.push([l, 1e9, 0]); }
     this.T = S.T.map(k => ({ ...k, g: G(0, k.f ? F("lowpass", k.f, this.chan(k.i)) : this.chan(k.i)), v: 0 }));
   }
@@ -64,8 +64,8 @@ class Band {
   /** the chord of that moment, spread over the keyboard from lo to hi */
   ladder(t, lo, hi) { const C = this.chord(t), L = new Set(); for (let o = -36; o <= 48; o += 12) for (const m of C) if (m + o >= lo && m + o <= hi) L.add(m + o); return [...L].sort((a, b) => a - b); }
   tone(t, lp, hp, v, wet, tc) { this.bus.forEach((b, i) => { for (const [p, x] of [[b.lp.frequency, lp], [b.hp.frequency, hp], [b.v.gain, v * (i ? wet : 1)]]) { p.cancelScheduledValues(t); p.setTargetAtTime(x, t, tc); } }); }
-  /** the sound of the mood it is in */
-  dress(t, tc) { const S = this.S, m = this.m; if (this.shut) this.tone(t, 520, 60, 0.5, 0.9, tc); else if (this.low) this.tone(t, 620, 30, 0.34, 1, tc); else if (m === "shop") this.tone(t, 3000, 380, VOL.shop * (S.lv || 1) * this.k, 0.22, tc); else this.tone(t, S.lp, 20, VOL[m] * (m === "walk" ? S.lv || 1 : 1) * this.k, 1, tc); }
+  /** the sound of the mood it is in. When everything is flying the band leaves the middle to the glass */
+  dress(t, tc) { const S = this.S, m = this.m, room = m === "free" ? -6 : m === "land" ? -3 : 0; for (const b of this.bus) b.eq.gain.setTargetAtTime(room, t, 0.08); this.A.fx.gain.setTargetAtTime(m === "free" ? 0.95 : m === "land" ? 0.62 : 0.4, t, 0.05); if (this.shut) this.tone(t, 520, 60, 0.5, 0.9, tc); else if (this.low) this.tone(t, 620, 30, 0.34, 1, tc); else if (m === "shop") this.tone(t, 3000, 380, VOL.shop * (S.lv || 1) * this.k, 0.22, tc); else this.tone(t, S.lp, 20, VOL[m] * (m === "walk" ? S.lv || 1 : m === "free" ? S.lf || 1 : 1) * this.k, 1, tc); }
   mood(m, now) {
     if (this.over) return; if (m === (this.plan ? this.plan.m : this.m)) return; const S = this.S, st = S.steps;
     if (m === "after") { this.rest(now, 2.1); this.plan = { t: now + 2.1, m, b: 0, lo: 0 }; return; }
@@ -91,14 +91,14 @@ class Band {
     for (const k of this.T) if (k.v) for (const e of k.bars[(Math.floor(b / k.each) + k.from) % k.bars.length]) if (e.s === s) {
       const C = this.S.C[b], N = e.c === 1 ? C : e.c ? e.n.map(q => C[q % C.length] + 12 * Math.floor(q / C.length)) : e.n, solo = JOIN[k.i] && N.length < 2, x0 = N[0], gap = Math.abs(x0 - (k.last || 0)), on = solo && Math.abs((k.end || 0) - now) < 0.01 && gap && gap < 10 && !e.u, h = LOOSE[k.i] || 0.005;
       const d = e.d * sd * (e.q ? 0.42 : solo ? 1.02 : 0.96), a = t + (LAG[k.i] || 0) + (on ? 0 : rnd(-h, h) * 0.7), v = e.v * rnd(0.9, 1.06) * (e.v === 1 ? beat : 1) * (N.length > 2 ? 0.8 : 1) * (solo ? clamp(1 + (x0 - (k.mid = (k.mid || x0) * 0.8 + x0 * 0.2)) * 0.018, 0.82, 1.2) : 1);
-      N.forEach((x, j) => this.note(k.g, k.i, x + k.up, a + (e.r ? j * 0.02 : 0), d, v, e.u, on ? 1 : 0, e.w ? 1 : solo ? 2 : 0)); k.end = e.q ? 0 : now + e.d * sd; k.last = x0;
+      N.forEach((x, j) => this.note(k.g, k.i, x + k.up, a + (e.r ? j * 0.02 : j * rnd(0, 0.006)), d, N.length > 2 ? v * (j === N.length - 1 ? 1.12 : j ? 0.84 : 1) : v, e.u, on ? 1 : 0, e.w ? 1 : solo ? 2 : 0)); k.end = e.q ? 0 : now + e.d * sd; k.last = x0;
     }
     for (const D of this.S.D) { const v = D.at[m]; if (v) for (const [i, B] of D.L) { const c = B[b % B.length][s]; if (c !== ".") this.drum(i, t + (LAG[i] || 0) + rnd(0, 0.004), v * (c === "X" ? 1.25 : c === "o" ? 0.5 : c === "," ? 0.24 : 1) * rnd(0.86, 1.08), c); } }
   }
   /** one note: the nearest recording, moved to pitch. join = no new breath. shape 1 = grows all the way, 2 = swells and lets go, as a player would */
   note(to, i, m, t, d, v, slide, join, shape) {
     const A = this.A, ac = A.ac, W = A.where(i, this.S.bank); if (!W) return; m += this.key; let s = W.L[0]; for (const q of W.L) if (Math.abs(q[2] - m) < Math.abs(s[2] - m)) s = q; const seen = this.lately[i]; if (seen && seen[0] === s && t - seen[1] < 0.4) { const o = W.L.filter(q => q !== s && Math.abs(q[2] - m) < 5.2).sort((a, b) => Math.abs(a[2] - m) - Math.abs(b[2] - m))[0]; if (o) s = o; } this.lately[i] = [s, t]; const r = 2 ** ((m - s[2] + (this.S.cents || 0) / 100 + rnd(-0.035, 0.035)) / 12), [a0, rel, held] = ENV[i], a = join ? 0.05 : a0, lat = s[3] || 0, skip = join ? lat + 0.09 : Math.max(0, lat - 0.11), at = Math.max(join ? t - 0.02 : t - Math.min(lat, 0.11) * 0.85, ac.currentTime), full = (s[1] - skip) / r, len = held ? Math.min(d + rel, full) : full, src = ac.createBufferSource(), g = ac.createGain();
-    src.buffer = W.B.b; src.playbackRate.value = r; if (slide) { src.playbackRate.setValueAtTime(r * 0.905, at); src.playbackRate.exponentialRampToValueAtTime(r, at + 0.1); } g.gain.setValueAtTime(0, at); if (shape === 1) { g.gain.linearRampToValueAtTime(v * 0.25, at + a); g.gain.linearRampToValueAtTime(v * 1.5, at + d); } else if (shape && d > 0.4) { g.gain.linearRampToValueAtTime(v * 0.9, at + a); g.gain.linearRampToValueAtTime(v * 1.08, at + d * 0.4); g.gain.linearRampToValueAtTime(v * 0.82, at + Math.max(d * 0.41, d)); } else g.gain.linearRampToValueAtTime(v, at + a); if (held && d < full) g.gain.setTargetAtTime(0, at + Math.max(a, d), rel / 4); src.connect(g); g.connect(to); src.start(at, W.B.o + s[0] + skip, len * r + 0.02); this.keep(src, at + len, r);
+    src.buffer = W.B.b; src.playbackRate.value = r; if (slide) { src.playbackRate.setValueAtTime(r * 0.945, at); src.playbackRate.exponentialRampToValueAtTime(r, at + 0.09); } g.gain.setValueAtTime(0, at); if (shape === 1) { g.gain.linearRampToValueAtTime(v * 0.25, at + a); g.gain.linearRampToValueAtTime(v * 1.5, at + d); } else if (shape && d > 0.4) { g.gain.linearRampToValueAtTime(v * 0.9, at + a); g.gain.linearRampToValueAtTime(v * 1.08, at + d * 0.4); g.gain.linearRampToValueAtTime(v * 0.82, at + Math.max(d * 0.41, d)); } else g.gain.linearRampToValueAtTime(v, at + a); if (held && d < full) g.gain.setTargetAtTime(0, at + Math.max(a, d), rel / 4); src.connect(g); g.connect(to); src.start(at, W.B.o + s[0] + skip, len * r + 0.02); this.keep(src, at + len, r);
   }
   drum(i, t, v, c) { const A = this.A, ac = A.ac, W = A.where(i, this.S.bank); if (!W) return; const n = W.L.length, s = W.L[c >= "a" && c <= "d" ? c.charCodeAt(0) - 97 : (this.rr[i] = ((this.rr[i] || 0) + 1) % n)] || W.L[0], src = ac.createBufferSource(), g = ac.createGain(), at = Math.max(t, ac.currentTime); src.buffer = W.B.b; src.playbackRate.value = rnd(0.985, 1.015); g.gain.value = v; src.connect(g); g.connect(this.chan(i)); src.start(at, W.B.o + s[0], s[1]); this.keep(src, at + s[1], 1); }
   keep(src, end, r) { const L = this.live; L.push([src, end, r]); if (L.length > 90) { const t = this.A.now(); this.live = L.filter(q => q[1] > t); } }
@@ -139,7 +139,7 @@ export class Audio {
     this.ac = ac; const c = ac.createDynamicsCompressor(), l = ac.createDynamicsCompressor(), g = this.out = ac.createGain(); c.threshold.value = -7; c.knee.value = 6; c.ratio.value = 2.5; c.attack.value = 0.01; c.release.value = 0.18; l.threshold.value = -3; l.knee.value = 0; l.ratio.value = 20; l.attack.value = 0.001; l.release.value = 0.09; g.gain.value = this.muted ? 0 : 0.95; this.master = ac.createGain(); this.master.connect(c); c.connect(l); l.connect(g); g.connect(ac.destination);
     /* hot = the few big moments, fx = everything that happens all the time. The gap between them is the point.
        Breaking glass goes through a shelf: the very top is what tires the ear */
-    this.hot = ac.createGain(); this.hot.connect(this.master); this.fx = ac.createGain(); this.fx.gain.value = 0.45; this.fx.connect(this.master); const s = this.gls = ac.createBiquadFilter(); s.type = "highshelf"; s.frequency.value = 5200; s.gain.value = -5; s.connect(this.fx); this.send = ac.createGain();
+    this.hot = ac.createGain(); this.hot.connect(this.master); this.fx = ac.createGain(); this.fx.gain.value = 0.45; this.fx.connect(this.master); const s = this.gls = ac.createBiquadFilter(); s.type = "highshelf"; s.frequency.value = 5200; s.gain.value = -5; s.connect(this.fx); const q = this.glh = ac.createBiquadFilter(); q.type = "highshelf"; q.frequency.value = 5200; q.gain.value = -5; q.connect(this.hot); this.send = ac.createGain();
   }
   applyMute() { if (this.ac) this.out.gain.setTargetAtTime(this.muted ? 0 : 0.95, this.ac.currentTime, 0.04); }
   /* ---- the band ---- */
@@ -190,20 +190,21 @@ export class Audio {
       case 4: this.hit("ratF", { r: 2.7, g: 0.2, d: 0.1, hp: 2600, p }); this.hit("gl", { r: 1.35, g: g * 0.8, p, to: this.gls }); break;
       case 5: this.hit("wd", { r: 1.1, g: g * 0.7, p }); if (this.band && !this.band.over) for (let i = 0; i < 2; i++) this.band.note(this.band.chan("piano", 1), "piano", 40 + (Math.random() * 40 | 0), this.now() + i * 0.02, 0.8, 0.8); break;
       case 6: this.hit("slap", { r: 1.7, g: 0.5, p }); this.hit("sclap", { r: 0.8, g: 0.3, p }); break;
-      default: this.hit("gl", { r, g, p, to: this.gls }); if (k > 2.3 && this.may("tail", 0.2)) this.hit("gf", { r: r * 1.15, g: g * 0.3, p, t: rnd(0.24, 0.42), to: this.gls }); if (k > 3.2) this.hit("bd", { r: 1.5, g: 0.28, d: 0.3 });
+      default: this.hit("gl", { r, g, p, to: this.gls }); this.hit("tomm", { r: clamp(2.1 - 0.22 * k, 0.9, 2), g: g * 0.55, d: 0.16, p, w: 0.05 }); if (k > 2.3 && this.may("tail", 0.2)) this.hit("gf", { r: r * 1.15, g: g * 0.3, p, t: rnd(0.24, 0.42), to: this.gls }); if (k > 3.2) this.hit("bd", { r: 1.5, g: 0.28, d: 0.3 });
     }
+    if (this.band && this.band.m === "free" && this.may("dk", 0.07)) this.band.duck(this.now(), 0.5, 0.04, 0.2);
     this.ring(clamp(0.3 + k * 0.04 + pw * 0.05, 0.3, 0.6) * (this.band && this.band.m === "free" ? 1.35 : 1));
   }
   /** a falling pane meets the floor. The first one after a big collapse is the moment it all lands */
   floor(b, cx) {
     if (!this.ac) return; const p = this.pan(b.x, cx), k = Math.log(b.kg + 1), B = this.big;
-    if (B && this.now() < B.t) { this.big = null; const v = clamp(0.16 + B.n / 55, 0.25, 1); const to = this.hot; this.hit("bd", { r: B.land ? 0.72 : 0.95, g: v, w: 0.35, to }); this.hit("rk", { r: B.land ? 0.62 : 0.85, g: v * 0.7, w: 0.3, to }); this.hit("gl", { i: 5, r: 0.75, g: v * 0.7, to }); if (B.n > 18 || B.land) this.hit("cym", { r: B.land ? 0.8 : 1, g: v * 0.42, w: 0.4, to }); if (B.land) { this.hit("gong", { r: 0.8, g: 0.6, w: 0.5, to }); this.hit("bd", { r: 0.55, g: 0.9, t: 0.09, to }); } }
+    if (B && this.now() < B.t) { this.big = null; const v = clamp(B.v * 1.25, 0.35, 1.25), to = this.hot; this.hit("bd", { r: B.land ? 0.72 : 0.95, g: v, w: 0.35, to }); this.hit("rk", { r: B.land ? 0.62 : 0.85, g: v * 0.7, w: 0.3, to }); this.hit("gl", { i: 5, r: 0.75, g: v * 0.7, to }); const N = Math.min(18, 3 + (B.n / 5 | 0) + (B.land ? 6 : 0)); for (let i = 0; i < N; i++) { const q = i / N; this.hit(Math.random() < 0.7 ? "gf" : "gl", { r: rnd(0.6, 1.5) * (1 - q * 0.15), g: v * rnd(0.3, 0.6) * (1 - q * 0.8), t: 0.05 + (B.land ? 2.1 : 1.3) * q * q + rnd(0, 0.07), p: rnd(-0.8, 0.8), w: 0.35, to: this.glh }); } if (B.land) { this.hit("cym", { r: 0.8, g: 0.4, w: 0.4, to }); this.hit("gong", { r: 0.8, g: 0.6, w: 0.5, to }); this.hit("bd", { r: 0.55, g: 0.9, t: 0.09, to }); } }
     if (!this.may("fl", 0.03)) return; const m = b.snd === 1; this.hit(m ? "mt" : Math.random() < 0.6 ? "gf" : "gl", { r: clamp(1.5 - 0.2 * k, 0.55, 1.5) * (m ? 0.8 : 1), g: clamp(0.18 + 0.08 * k, 0.2, 0.55), p, w: 0.26, to: m ? this.fx : this.gls }); if (b.kg > 60 && this.may("fb", 0.12)) this.hit("bd", { r: 1.1, g: 0.4, d: 0.6 });
   }
   /** the feet give way */
   collapse(kg, n, land) {
-    if (!this.ac) return; const v = clamp(0.12 + n / 60, 0.2, 0.85), B = this.band, to = this.hot; this.big = { n, land, t: this.now() + 1.6 }; this.hit("gl", { i: 2, r: 0.85, g: v, to }); this.hit("gl", { r: 0.62, g: v * 0.8, t: 0.05, to }); this.hit("wd", { r: 0.6, g: v * 0.6, to }); this.hit("rk", { r: 1.1, g: v * 0.5, d: 0.6, to }); if (n > 14 || land) this.hit("tree", { r: land ? 0.8 : 1.25, g: 0.2, t: 0.1, w: 0.5, to });
-    if (B && !B.over && !land) { B.dress(this.now() + 0.25, 0.1); B.duck(this.now(), 0.25, 0.55, 0.6); }
+    if (!this.ac) return; const v = clamp(0.18 + n / 55 + kg / 4500, 0.28, 1), B = this.band, to = this.hot; this.big = { n, land, v, t: this.now() + 1.6 }; this.hit("gl", { i: 2, r: 0.85, g: v, to: this.glh }); this.hit("gl", { r: 0.52, g: v, t: 0.03, lp: 3800, to }); this.hit("gl", { r: rnd(0.95, 1.2), g: v * 0.55, t: 0.1, p: rnd(-0.6, 0.6), to: this.glh }); this.hit("wd", { r: 0.6, g: v * 0.6, to }); this.hit("rk", { r: 0.95, g: v * 0.65, d: 0.7, to }); this.hit("bd", { r: 1.25, g: v * 0.6, d: 0.45, to });
+    if (B && !B.over && !land) { B.dress(this.now() + 0.25, 0.1); B.duck(this.now(), 0.14, 0.5 + Math.min(0.5, n / 90), 0.55); }
   }
   sfx(n, o) {
     if (!this.ac) return; const F = SFX[n]; if (F) F.call(this, o || {}, this.pan((o && o.x) || 0, 0));
@@ -214,15 +215,15 @@ const SFX = {
   /* the hand */
   roll(o) { for (let i = 0; i < Math.min(8, o.n || 1); i++) this.hit("clv", { r: 1.45 - i * 0.05, g: 0.09 + i * 0.006, t: 0.05 + i * 0.052, w: 0.08 }); },
   lift(o) { this.hit("clv", { r: 0.95 + o.n * 0.16, g: 0.2, w: 0.08 }); this.run2(1 + o.n * 2, 1, 0.55); if (o.n > 1) this.hit("shs", { r: 0.9 + o.n * 0.2, g: 0.1 * o.n }); },
-  throw(o, p) { const w = o.id === "bowling" || o.id === "wrecking" || o.id === "globe"; if (this.may("th", 0.05)) this.hit("shs", { r: (w ? 0.8 : 1.25) - o.n * 0.08, g: 0.2 + o.n * 0.07, p: p * 0.4 }); if (w && this.may("tw", 0.1)) this.hit("tomm", { r: 0.75, g: 0.3 }); if (o.n > 1) this.hit("bd", { r: 1.55, g: 0.2 * o.n, d: 0.3 }); if (o.n > 2) this.hit("slap", { r: 0.8, g: 0.34 }); },
+  throw(o, p) { const w = o.id === "bowling" || o.id === "wrecking" || o.id === "globe"; if (this.may("th", 0.05)) { this.hit("clv", { r: w ? 0.5 : 0.72, g: 0.16 + o.n * 0.04, w: 0.05 }); this.hit("oce", { r: w ? 1.7 : 2.6, g: 0.3 + o.n * 0.1, a: 0.05, d: w ? 0.34 : 0.2, lp: w ? 900 : 1900, p: p * 0.4, w: 0.05 }); } if (w && this.may("tw", 0.1)) this.hit("tomm", { r: 0.75, g: 0.34 }); if (o.n > 1) this.hit("bd", { r: 1.55, g: 0.2 * o.n, d: 0.3 }); if (o.n > 2) this.hit("slap", { r: 0.8, g: 0.34 }); },
   catch() { this.hit("sclap", { r: 1.2, g: 0.24 }); },
-  crack(o, p) { if (this.may("cr", 0.045)) { this.hit("gh", { r: 1.35, g: 0.34, p }); this.hit("wbk", { r: 1.2, g: 0.16, p }); } },
+  crack(o, p) { if (this.may("cr", 0.045)) { this.hit("clv", { r: rnd(0.58, 0.68), g: 0.3, p, w: 0.08 }); this.hit("gh", { r: rnd(0.95, 1.25), g: 0.34, p }); this.hit("tomm", { r: 1.9, g: 0.14, d: 0.12, p, w: 0 }); } },
   /* glass complaining before it gives */
-  creak(o) { const v = clamp(0.25 + (o.kg || 0) / 900, 0.3, 0.8), B = this.band; this.hit("rub", { r: 0.8, r2: 1.05, g: v, d: 0.95, a: 0.12 }); this.hit("wineS", { r: 0.7, r2: 1.2, g: v * 0.3, d: 0.92, a: 0.3, w: 0.4 }); if (B && !B.over && B.m !== "shop") B.tone(this.now(), 520, 20, VOL[B.m] * 0.6, 1, 0.16); clearTimeout(this.op); if (this.clock == null) this.op = setTimeout(() => { if (B && !B.over) B.dress(this.now(), 0.1); }, 1500); },
+  creak(o) { const v = clamp(0.35 + (o.kg || 0) / 900, 0.4, 0.9), B = this.band; [0, 0.24, 0.43, 0.56, 0.66, 0.74, 0.8, 0.85, 0.89, 0.92].forEach((t, i) => { const q = i / 9; this.hit("gh", { r: rnd(1, 1.7) - q * 0.25, g: v * (0.18 + 0.4 * q), t, p: rnd(-0.5, 0.5), w: 0.25 }); if (i % 3 === 1) this.hit("gl", { r: rnd(1.4, 1.9), g: v * (0.1 + 0.16 * q), t: t + 0.01, d: 0.14, p: rnd(-0.5, 0.5), to: this.gls }); }); this.hit("wd", { r: 0.5, g: v * 0.4, t: 0.04 }); this.hit("wd", { r: 0.42, g: v * 0.55, t: 0.6 }); if (B && !B.over && B.m !== "shop") B.tone(this.now(), 520, 20, VOL[B.m] * 0.6, 1, 0.16); clearTimeout(this.op); if (this.clock == null) this.op = setTimeout(() => { if (B && !B.over) B.dress(this.now(), 0.1); }, 1500); },
   boom(o, p) { const to = this.hot; this.hit("bd", { r: 0.8, g: 0.8, w: 0.3, to }); this.hit("rk", { r: 0.9, g: 0.6, p, to }); this.hit("cym", { r: 0.7, g: 0.2, d: 0.9, to }); },
   splash(o, p) { if (this.may("sp", 0.1)) this.hit("oce", { r: 1.5, g: 0.45, p, d: 0.8 }); },
   zap(o, p) { if (this.may("zp", 0.06)) { this.hit("ratF", { r: 2.4, g: 0.34, d: 0.2, hp: 1900, p }); this.hit("anv", { r: 2.4, g: 0.1, d: 0.2, p }); } },
-  ray(o, p) { this.hit("fing", { r: 1.5, g: 0.26, p, w: 0.4 }); this.hit("tree", { r: 1.7, g: 0.13, d: 0.5, p }); },
+  ray(o, p) { this.hit("fing", { r: 1.5, g: 0.26, p, w: 0.4 }); this.hit("gh", { r: 2.1, g: 0.2, p, w: 0.3 }); },
   pok(o, p) { this.hit("caj", { r: 2.1, g: 0.3, p }); },
   tap(o, p) { if (this.may("tp", 0.05)) this.hit("wbk", { r: 0.8, g: 0.24, p }); },
   boing(o, p) { if (this.may("bo", 0.05)) this.hit("flex", { r: 1.15 + 0.1 * (o.n || 0), g: 0.3, d: 0.32, p }); },
