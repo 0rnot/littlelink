@@ -1,15 +1,15 @@
 /* 創造的破壊 // game.js — first-person glide, throw, break. Loop, stages, collisions, HUD, persistence. */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=38";
-import { Post } from "./post.js?v=38";
-import { World, HALL_H, HALL_W } from "./world.js?v=38";
-import { Glass } from "./glass.js?v=38";
-import { ShardClouds } from "./shatter.js?v=38";
-import { Balls, BALL_R } from "./balls.js?v=38";
-import { FX } from "./fx.js?v=38";
-import { Audio } from "./audio.js?v=38";
+import { STAGES } from "./palette.js?v=41";
+import { Post } from "./post.js?v=41";
+import { World, HALL_H, HALL_W } from "./world.js?v=41";
+import { Glass } from "./glass.js?v=41";
+import { ShardClouds, buildShardGeometry } from "./shatter.js?v=41";
+import { Balls, BALL_R } from "./balls.js?v=41";
+import { FX } from "./fx.js?v=41";
+import { Audio } from "./audio.js?v=41";
 import { Input } from "./input.js";
-import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=38";
+import { MODS, TRAITS, RAR, TOP, PANEL_DT, SLOTS, PSLOTS, COST1, COST5, PITY, rollRarity, rollItem, itemCard, badgeHTML, typeOf, valsOf, valAt, synergy, RELICS, relicCard, playGacha } from "./build.js?v=41";
 import { Path } from "./path.js";
 
 const KEY = "sozoteki";
@@ -58,8 +58,11 @@ function loadStats() {
   try { return Object.assign(base, JSON.parse(localStorage.getItem(KEY) || "{}")); }
   catch (e) { return base; }
 }
-const fmt = (n) => Math.round(n).toLocaleString("en-US");
+const NF = new Intl.NumberFormat("en-US"), fmt = (n) => NF.format(Math.round(n));
 const pad2 = (n) => String(n).padStart(2, "0");
+
+/** HUD text: an unchanged write still replaces the text node and dirties layout, every frame */
+const setText = (el, v) => { v = String(v); if (el.textContent !== v) el.textContent = v; };
 
 export class Game {
   constructor(stage) {
@@ -81,6 +84,7 @@ export class Game {
 
     /* renderer */
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
+    this.renderer.debug.checkShaderErrors = /[?&]cd=/.test(location.search);   // reading the logs back blocks on the GPU: tests only
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.9;
     this.maxPR = Math.min(window.devicePixelRatio || 1, isTouch ? 1.25 : 1.75);
@@ -150,6 +154,21 @@ export class Game {
     this.onResize = () => this.resize();
     window.addEventListener("resize", this.onResize);
     this.resize();
+    this.warmUp();
+  }
+
+  /** compile every material up front (in the background where the browser can), so the first gold pane,
+      fortress or shard cloud doesn't stall the frame it appears in */
+  warmUp() {
+    const g = this.glass, box = g.items[0].mesh.geometry, hold = new THREE.Group(); hold.visible = false;
+    for (const m of [g.glassMat, g.goldMat, g.bombMat, g.fortMat, g.bossMat, g.lockMat, g.keyMat]) hold.add(new THREE.Mesh(box, m));
+    const cloud = buildShardGeometry(1, 1, 0.09, 0, 0, [0, 0, -1], 6);   // the pool starts with empty geometry, which compiles differently
+    hold.add(new THREE.Mesh(cloud, this.shards.items[0].m.material));
+    this.scene.add(hold);
+    const R = this.renderer, was = R.getRenderTarget();
+    R.setRenderTarget(this.noPost ? null : this.post.composer.readBuffer);   // programs depend on where they draw to
+    R.compileAsync(this.scene, this.camera).catch((e) => console.warn("[SHATTER RUN] warm-up", e));
+    R.setRenderTarget(was); this.scene.remove(hold); cloud.dispose();
   }
 
   /* ---------- lifecycle ---------- */
@@ -893,19 +912,27 @@ export class Game {
     this.banner(`${RAR[p.r]} ${T.name} // ${!this.equipped(p.uid) ? "所持に追加（一時停止で装着）" : T.d(T.v[p.r], p.r)}`);
     this.renderHUD();
   }
-  banner(text) { const b = this.el.banner; b.textContent = text; b.classList.remove("show"); void b.offsetWidth; b.classList.add("show"); }
+  banner(text) { const b = this.el.banner; b.textContent = text; this.pulse(b, "show"); }
+  /** restart a CSS animation class. The reflow it needs is shared: one per frame (flushPulses), not one per call. */
+  pulse(el, cls, ...drop) { el.classList.remove(cls, ...drop); (this._pulses || (this._pulses = new Map())).set(el, cls); }
+  flushPulses() {
+    const P = this._pulses; if (!P || !P.size) return;
+    void this.stage.offsetWidth;
+    for (const [el, cls] of P) el.classList.add(cls);
+    P.clear();
+  }
   renderHUD() {
-    this.el.score.textContent = fmt(this.dist);
+    setText(this.el.score, fmt(this.dist));
     // score rolls up toward the real value (fast when far behind)
     if (this.scoreShown !== this.score) {
       const d = this.score - this.scoreShown;
       this.scoreShown = Math.abs(d) < 3 ? this.score : this.scoreShown + Math.ceil(d * 0.18);
-      if (this.el.pts) this.el.pts.textContent = fmt(this.scoreShown);
+      if (this.el.pts) setText(this.el.pts, fmt(this.scoreShown));
     }
     if (this.balls_ !== this.prevBalls) {
       // a throw costs 1 and should not look like damage: only gains and real losses (≥ 3) animate
       const d = this.balls_ - this.prevBalls;
-      if (d > 0 || d <= -3) { const bx = this.el.ballsBox; bx.classList.remove("gain", "loss"); void bx.offsetWidth; bx.classList.add(d > 0 ? "gain" : "loss"); }
+      if (d > 0 || d <= -3) { const bx = this.el.ballsBox; this.pulse(bx, d > 0 ? "gain" : "loss", "gain", "loss"); }
       this.prevBalls = this.balls_;
     }
     const cb = this.el.combo;
@@ -914,23 +941,23 @@ export class Game {
       if (on) {
         cb.classList.remove("drop"); cb.classList.add("on");
         cb.classList.toggle("t2", this.combo >= 25 && this.combo < 50); cb.classList.toggle("t3", this.combo >= 50 && this.combo < 100); cb.classList.toggle("t4", this.combo >= 100);
-        this.el.comboN.textContent = this.combo;
-        this.el.comboX.textContent = "SCORE ×" + this.comboMult() * (this.odT > 0 ? 2 : 1);
+        setText(this.el.comboN, this.combo);
+        setText(this.el.comboX, "SCORE ×" + this.comboMult() * (this.odT > 0 ? 2 : 1));
         this.el.comboBar.style.transform = `scaleX(${Math.max(0, Math.min(1, this.comboT / COMBO_WINDOW)).toFixed(3)})`;
       } else if (cb.classList.contains("on")) cb.classList.remove("on");
     }
     if (this.el.odBar) { this.el.odBar.style.width = (this.od * 100).toFixed(1) + "%"; this.el.od.classList.toggle("full", this.od >= 0.999 && this.odT <= 0); }
-    this.el.balls.textContent = this.balls_;
+    setText(this.el.balls, this.balls_);
     this.el.ballsBox.classList.toggle("low", this.balls_ <= 5);
     this.el.ballsBox.classList.toggle("zero", this.balls_ <= 0);
     const S = STAGES[this.stageIdx % STAGES.length];
-    this.el.wave.textContent = `STAGE ${pad2(this.stageIdx + 1)} // ${S.jp}`;
-    this.el.mult.textContent = "×" + this.multi;
+    setText(this.el.wave, `STAGE ${pad2(this.stageIdx + 1)} // ${S.jp}`);
+    setText(this.el.mult, "×" + this.multi);
     this.el.mult.classList.toggle("hot", this.multi > 1);
     const segs = this.el.streak.children;
     const inLevel = this.multi >= 3 ? 10 : this.streak % 10;
     for (let i = 0; i < segs.length; i++) segs[i].classList.toggle("on", i < inLevel);
-    this.el.glass.textContent = this.glassCount;
+    setText(this.el.glass, this.glassCount);
   }
   /** crack overlay: SVG polylines from a point near centre */
   crack(strength) {
@@ -951,7 +978,7 @@ export class Game {
     // rings
     paths += `<circle cx="${cx}" cy="${cy}" r="${(6 + strength * 3).toFixed(1)}"/><circle cx="${cx}" cy="${cy}" r="${(14 + strength * 6).toFixed(1)}" stroke-dasharray="4 7"/>`;
     c.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${paths}</svg>`;
-    c.classList.remove("show"); void c.offsetWidth; c.classList.add("show");
+    this.pulse(c, "show");
   }
 
   /* ---------- gameplay ---------- */
@@ -994,7 +1021,7 @@ export class Game {
       if (reduced) strength *= 0.35;
       el.style.setProperty("--hf", Math.min(0.55, strength * 0.45).toFixed(2));
       el.classList.toggle("tint", !!tint);
-      el.classList.remove("go"); void el.offsetWidth; el.classList.add("go");
+      this.pulse(el, "go");
     };
   }
   /** Aim so the ball meets the thing under the tap: ray from the camera through the tap finds the target
@@ -1063,7 +1090,7 @@ export class Game {
     if (this.combo >= 4) {
       const lost = Math.ceil(this.combo * (this.rk("calm") >= 0 ? this.pv("calm") : 0.5));
       this.combo -= lost;
-      const c = this.el.combo; if (c) { c.classList.remove("halve"); void c.offsetWidth; c.classList.add("halve"); }
+      const c = this.el.combo; if (c) this.pulse(c, "halve");
       this.fx.pop(b.p.x, b.p.y - 0.2, b.p.z, `COMBO −${lost}`, "miss");
     }
     if (!this.missTold) { this.missTold = true; this.banner("MISS // 何も割れない一投はコンボ半減"); }
@@ -1102,7 +1129,7 @@ export class Game {
       if (this.od >= 1) this.startOD();
     }
     if (!o.quiet) this.audio.chime(this.combo, this.odT > 0);
-    const n = this.el.comboN; if (n) { n.classList.remove("kick"); void n.offsetWidth; n.classList.add("kick"); }
+    const n = this.el.comboN; if (n) this.pulse(n, "kick");
     // milestones: NICE → GREAT → … then every +100 past the table
     const ms = MILESTONES[Math.min(this.msIdx, MILESTONES.length - 1)];
     const need = this.msIdx < MILESTONES.length ? ms[0] : MILESTONES[MILESTONES.length - 1][0] + 100 * (this.msIdx - MILESTONES.length + 1);
@@ -1122,7 +1149,7 @@ export class Game {
   praise(text, sub, color, level) {
     const el = this.el.praise; if (!el) return;
     el.innerHTML = `<b>${text}</b><small>${sub}</small>`; el.style.setProperty("--pc", color);
-    el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+    this.pulse(el, "show");
     this.audio.praise(level || 1);
     this.post.hit(0.35);
   }
@@ -1808,6 +1835,7 @@ export class Game {
       // vignette tint follows the palette a little
     }
     if (playing) { this.dist = -this.camZ; this.renderHUD(); }
+    this.flushPulses();
   }
 
   dispose() { this.setActive(false); window.removeEventListener("resize", this.onResize); this.renderer.dispose(); }

@@ -1,7 +1,7 @@
 /* 創造的破壊 // glass.js — the things you break: panes, crystals (pyramids), cubes.
    Pools + per-stage spawner + motion + swept collision helpers + break dispatch. */
 import * as THREE from "three";
-import { HALL_W, HALL_H } from "./world.js?v=38";
+import { HALL_W, HALL_H } from "./world.js?v=41";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -18,26 +18,28 @@ export class Glass {
     /* shared materials (palette-tinted each frame) */
     this.glassMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff, metalness: 0.0, roughness: 0.14, transparent: true, opacity: 0.26,
-      envMapIntensity: 0.4, side: THREE.DoubleSide, depthWrite: false,
+      envMapIntensity: 0.4, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true,
       clearcoat: 0.3, clearcoatRoughness: 0.12, specularIntensity: 0.6,
     });
     this.crystalMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff, metalness: 0.0, roughness: 0.1, transparent: true, opacity: 0.5,
-      envMapIntensity: 0.7, side: THREE.DoubleSide, depthWrite: false, emissive: 0xffffff, emissiveIntensity: 0.3,
+      envMapIntensity: 0.7, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true, emissive: 0xffffff, emissiveIntensity: 0.3,
     });
     this.edgeMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
     this.edgeMatC = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
     /* v5 specials: gold = JACKPOT (balls + score), bomb = takes everything within 5 m with it */
     this.goldMat = new THREE.MeshPhysicalMaterial({ color: 0xffd36a, metalness: 0.3, roughness: 0.2, transparent: true, opacity: 0.55,
-      emissive: 0xffb84a, emissiveIntensity: 0.9, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1 });
+      emissive: 0xffb84a, emissiveIntensity: 0.9, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true, clearcoat: 1 });
     this.bombMat = new THREE.MeshPhysicalMaterial({ color: 0xff5a3c, metalness: 0, roughness: 0.25, transparent: true, opacity: 0.45,
-      emissive: 0xff2b1a, emissiveIntensity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+      emissive: 0xff2b1a, emissiveIntensity: 0.8, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true });
     this.edgeGold = new THREE.LineBasicMaterial({ color: new THREE.Color(0xffe08a).multiplyScalar(2.4), transparent: true, opacity: 1 });
     this.edgeBomb = new THREE.LineBasicMaterial({ color: new THREE.Color(0xff4a2a).multiplyScalar(2.2), transparent: true, opacity: 1 });
     /* v8: FORTRESS (only the weak spot breaks it) and LOCK (a key on the corner opens it) */
+    // fort / boss plates write depth, so the batched edges and crystals behind them stay hidden. Only the near face
+    // is drawn then: the opacity is what the two faces used to add up to (0.86 → 0.98, 0.94 → 0.996)
     const std1 = (o) => Object.assign(new THREE.MeshStandardMaterial(o), { forceSinglePass: true });
-    this.fortMat = std1({ color: 0x6a7690, metalness: 0.75, roughness: 0.3, transparent: true, opacity: 0.86, envMapIntensity: 0.8, side: THREE.DoubleSide, depthWrite: false });
-    this.bossMat = std1({ color: 0x4a1424, metalness: 0.8, roughness: 0.32, transparent: true, opacity: 0.94, emissive: 0x3a0010, emissiveIntensity: 0.6, envMapIntensity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+    this.fortMat = std1({ color: 0x6a7690, metalness: 0.75, roughness: 0.3, transparent: true, opacity: 0.98, envMapIntensity: 0.8, side: THREE.DoubleSide, depthWrite: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    this.bossMat = std1({ color: 0x4a1424, metalness: 0.8, roughness: 0.32, transparent: true, opacity: 0.996, emissive: 0x3a0010, emissiveIntensity: 0.6, envMapIntensity: 0.9, side: THREE.DoubleSide, depthWrite: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     this.edgeFort = new THREE.LineBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.8), transparent: true, opacity: 1 });
     this.edgeBoss = new THREE.LineBasicMaterial({ color: new THREE.Color(0xff3a5a).multiplyScalar(2.2), transparent: true, opacity: 1 });
     this.lockMat = std1({ color: 0x5a2a8a, metalness: 0.4, roughness: 0.3, transparent: true, opacity: 0.6, emissive: 0x2a0a55, emissiveIntensity: 0.6, side: THREE.DoubleSide, depthWrite: false });
@@ -82,29 +84,93 @@ export class Glass {
         let inner = null;
         let crit = null;
         if (kind === "pane") { mesh = new THREE.Mesh(unitBox, this.glassMat); edges = new THREE.LineSegments(unitBoxEdges, this.edgeMat); inner = new THREE.LineSegments(unitBoxEdges, this.edgeMatC); inner.visible = false;
-          crit = new THREE.Group(); crit.add(new THREE.Mesh(critRing, this.critRingMat), new THREE.Mesh(critDot, this.critDotMat), new THREE.Mesh(critTick, this.critRingMat)); crit.visible = false; crit.renderOrder = 3; }
+          crit = new THREE.Group(); crit.visible = false; }   // a frame only: the marks are drawn by the batch
         else if (kind === "crystal") { mesh = new THREE.Mesh(pyr, this.crystalMat); edges = new THREE.LineSegments(pyrEdges, this.edgeMatC); }
         else if (kind === "metal") { mesh = new THREE.Mesh(unitBox, this.metalMat); edges = new THREE.LineSegments(unitBoxEdges, this.edgeMatM); }
         else if (kind === "turret") { mesh = new THREE.Mesh(turretGeo, this.metalMat); edges = new THREE.LineSegments(new THREE.EdgesGeometry(turretGeo), this.edgeMatM); const barrel = new THREE.Mesh(barrelGeo, this.metalMat); mesh.add(barrel); }
         else if (kind === "core") { mesh = new THREE.Mesh(coreGeo, this.coreMat); edges = new THREE.LineSegments(new THREE.EdgesGeometry(coreGeo), this.coreEdge); const r1 = new THREE.Mesh(coreRingGeo, this.coreEdge.clone ? new THREE.MeshBasicMaterial({ color: 0xffe2a8 }) : this.coreMat); const r2 = r1.clone(); r2.rotation.x = Math.PI / 2; mesh.add(r1, r2); }
         else if (kind === "orb") { mesh = new THREE.Mesh(orbGeo, this.crystalMat); edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(0.36, 0)), this.edgeMatC); }
         else { mesh = new THREE.Mesh(cube, this.crystalMat); edges = new THREE.LineSegments(cubeEdges, this.edgeMatC); }
-        g.add(mesh, edges); if (inner) g.add(inner); if (crit) g.add(crit); g.visible = false; scene.add(g);
+        // panes / crystals / cubes / plates: edges (and crystal bodies) are drawn by the batch, see buildBatch
+        const batched = kind === "pane" || kind === "crystal" || kind === "cube" || kind === "metal";
+        g.add(mesh); if (!batched) g.add(edges); if (crit) g.add(crit); g.visible = false; scene.add(g);
+        if (kind === "crystal" || kind === "cube") mesh.visible = false;
         this.items.push({ kind, g, mesh, edges, inner, crit, cu: 0, cv: 0, hasCrit: false, alive: false, hp: 1, armor: false, x: 0, y: 0, z: 1e9, w: 1, h: 1, t: 0.08, r: 0.7, must: false,
           motion: "static", amp: 0, freq: 1, ph: 0, pivot: 0, spin: 0, age: 0, missed: false, yaw: 0, fireT: 0, vx: 0, vy: 0, vz: 0 });
       }
     };
     mk("pane", 44); mk("crystal", 40); mk("cube", 24); mk("metal", 24); mk("turret", 6); mk("orb", 24); mk("core", 4);
+    this.buildBatch(scene, pyr, cube, critRing, critDot, critTick);
     this.lastCoreZ = 0;
     this.solids = [];
     this.crystalScale = 1; this.crystalBias = 0;
     this.critChance = 0.7;
   }
 
+  /* ---------- batching ----------
+     One object per edge set / mark / crystal cost ~200 draw calls a frame. They share a handful of looks, so:
+     all edges → one LineSegments (world-space, colour per vertex), weak spots → 2 instanced meshes,
+     crystals and cubes → 1 instanced mesh each. Filled right before drawing, when matrixWorld is fresh. */
+  buildBatch(scene, pyr, cube, critRing, critDot, critTick) {
+    let nv = 0;
+    for (const it of this.items) if (it.kind === "pane" || it.kind === "crystal" || it.kind === "cube" || it.kind === "metal") nv += it.edges.geometry.attributes.position.count * (it.inner ? 2 : 1);
+    const geo = new THREE.BufferGeometry();
+    this.ePos = new THREE.BufferAttribute(new Float32Array(nv * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.eCol = new THREE.BufferAttribute(new Float32Array(nv * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("position", this.ePos); geo.setAttribute("color", this.eCol);
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);   // rewritten every frame, never culled
+    this.edgeBatch = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true }));
+    this.edgeBatch.frustumCulled = false; this.edgeBatch.renderOrder = 2;
+    const inst = (g, mat, n, order) => { const m = new THREE.InstancedMesh(g, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.renderOrder = order; m.count = 0; return m; };
+    const count = (k) => this.items.reduce((n, i) => n + (i.kind === k ? 1 : 0), 0);
+    this.crystalBatch = inst(pyr, this.crystalMat, count("crystal"), 1);
+    this.cubeBatch = inst(cube, this.crystalMat, count("cube"), 1);
+    // ring + tick share a material: one geometry
+    const ring = new THREE.BufferGeometry(), a = critRing.attributes.position, b = critTick.attributes.position;
+    const pos = new Float32Array((a.count + b.count) * 3); pos.set(a.array, 0); pos.set(b.array, a.count * 3);
+    ring.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    ring.setIndex([...critRing.index.array, ...Array.from(critTick.index.array, (i) => i + a.count)]);
+    this.ringBatch = inst(ring, this.critRingMat, count("pane"), 0);
+    this.dotBatch = inst(critDot, this.critDotMat, count("pane"), 0);
+    this.dotBatch.instanceMatrix = this.ringBatch.instanceMatrix;
+    const marks = new THREE.Group(); marks.renderOrder = 3; marks.add(this.ringBatch, this.dotBatch);   // over everything else, as before
+    scene.add(this.edgeBatch, this.crystalBatch, this.cubeBatch, marks);
+    this._far = (p, q) => p.g.position.z - q.g.position.z;
+    this._cr = []; this._cu = [];
+    scene.onBeforeRender = (r, s, camera) => this.fillBatch(camera.position.z);
+  }
+  /** append one object's edges, in world space */
+  pushEdges(g, e, n) {
+    e.updateMatrix(); const m = this._mat.multiplyMatrices(g.matrixWorld, e.matrix).elements;
+    const src = e.geometry.attributes.position.array, P = this.ePos.array, K = this.eCol.array, c = e.material.color, o = e.material.opacity;
+    for (let i = 0; i < src.length; i += 3, n++) {
+      const x = src[i], y = src[i + 1], z = src[i + 2], p = n * 3, k = n * 4;
+      P[p] = m[0] * x + m[4] * y + m[8] * z + m[12]; P[p + 1] = m[1] * x + m[5] * y + m[9] * z + m[13]; P[p + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+      K[k] = c.r; K[k + 1] = c.g; K[k + 2] = c.b; K[k + 3] = o;
+    }
+    return n;
+  }
+  fillBatch(camZ) {
+    let n = 0, marks = 0; const cr = this._cr, cu = this._cu; cr.length = cu.length = 0;
+    for (const it of this.items) {
+      if (!it.alive || !it.g.visible || it.g.position.z > camZ + 4) continue;
+      if (it.kind === "crystal") cr.push(it); else if (it.kind === "cube") cu.push(it);
+      else if (it.kind !== "pane" && it.kind !== "metal") continue;
+      n = this.pushEdges(it.g, it.edges, n);
+      if (it.inner && it.inner.visible) n = this.pushEdges(it.g, it.inner, n);
+      if (it.crit && it.crit.visible) this.ringBatch.setMatrixAt(marks++, it.crit.matrixWorld);
+    }
+    const send = (attr, len) => { attr.clearUpdateRanges(); if (len) { attr.addUpdateRange(0, len); attr.needsUpdate = true; } };
+    this.edgeBatch.geometry.setDrawRange(0, n); this.edgeBatch.visible = n > 0; send(this.ePos, n * 3); send(this.eCol, n * 4);
+    this.ringBatch.count = this.dotBatch.count = marks; send(this.ringBatch.instanceMatrix, marks * 16);
+    const fill = (mesh, list) => { list.sort(this._far); for (let i = 0; i < list.length; i++) mesh.setMatrixAt(i, list[i].mesh.matrixWorld); mesh.count = list.length; send(mesh.instanceMatrix, list.length * 16); };
+    fill(this.crystalBatch, cr); fill(this.cubeBatch, cu);
+  }
+
   /** phones: physical (clearcoat) glass drawn twice per face is the single most expensive thing on screen.
       Swap to standard materials drawn in one pass. */
   useLite() {
-    const swap = (old, make) => { const m = make(); for (const it of this.items) if (it.mesh.material === old) it.mesh.material = m; old.dispose(); return m; };
+    const swap = (old, make) => { const m = make(); for (const it of this.items) if (it.mesh.material === old) it.mesh.material = m; for (const x of [this.crystalBatch, this.cubeBatch]) if (x.material === old) x.material = m; old.dispose(); return m; };
     const std = (o) => Object.assign(new THREE.MeshStandardMaterial(o), { forceSinglePass: true });
     this.glassMat = swap(this.glassMat, () => std({ color: 0xffffff, metalness: 0, roughness: 0.12, transparent: true, opacity: 0.3, envMapIntensity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
     this.crystalMat = swap(this.crystalMat, () => std({ color: 0xffffff, metalness: 0, roughness: 0.1, transparent: true, opacity: 0.55, envMapIntensity: 0.7, side: THREE.DoubleSide, depthWrite: false, emissive: 0xffffff, emissiveIntensity: 0.45 }));

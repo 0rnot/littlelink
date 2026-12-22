@@ -3,7 +3,7 @@
    v6 (2026-12-10): six themes (see palette.js). Floor / sky / ceiling crossfade by theme weights;
    architecture carries its theme per instance so rooms past the next gate already wear the next look. */
 import * as THREE from "three";
-import { STAGES, THEMES, themeIndex } from "./palette.js?v=38";
+import { STAGES, THEMES, themeIndex } from "./palette.js?v=41";
 
 export const HALL_W = 11;       // x ∈ [-5.5, 5.5]
 export const HALL_H = 7;
@@ -489,10 +489,10 @@ export class World {
     strip(pri, -8, 6, -6, 6, 1.2, 1.3); strip(sec, 8, 5, -4, 5, 1.0, 1.1);
     strip(new THREE.Color(0xffffff), 0, 12, 2, 4, 4, bright ? 1.4 : 0.9); strip(pri, 0, 4, 12, 10, 0.6, 0.8);
     strip(sec, -6, 2.5, 8, 3, 3, 0.7);
-    const tex = this.pmrem.fromScene(sc, 0.03).texture;
-    if (this.envTex) this.envTex.dispose();
-    this.envTex = tex; this.scene.environment = tex;
-    dome.geometry.dispose();
+    const rt = this.pmrem.fromScene(sc, 0.03);
+    if (this.envRT) this.envRT.dispose();   // the render target, not just its texture: otherwise every stage leaks one
+    this.envRT = rt; this.scene.environment = rt.texture;
+    sc.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
   }
   makePal(S) {
     const c = (h) => new THREE.Color(h);
