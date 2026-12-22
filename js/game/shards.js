@@ -2,7 +2,7 @@
    instance whose whole flight (burst → tumble → sucked into the player) runs in the vertex shader, so a
    60-tile collapse costs one buffer write and one draw call. */
 import * as THREE from "three";
-import { HEAD, TAIL, mat } from "./gpu.js?v=53";
+import { HEAD, TAIL, mat } from "./gpu.js?v=54";
 
 function prism() {
   // three corners × two faces; aW picks the corner, aS the face, aN the local normal hint
@@ -48,7 +48,7 @@ const FRAG = HEAD + /* glsl */`
     vec3 r = reflect(-v, n), E = env(r); float sp = pow(max(0., dot(r, normalize(vec3(-.35, .8, .5)))), 26.);
 #ifdef SOLID
     /* plaster, wood, tin: nothing to see through */
-    vec3 col = vC * (mix(uGround, uZen, n.y * .5 + .5) * .55 + uKey * (.16 + .4 * max(0., dot(n, normalize(vec3(-.35, .8, .5)))))) * (1. - .22 * vE) + sp * .05; float a = 1.;
+    vec3 col = vC * (mix(uGround, uZen, n.y * .5 + .5) * .55 + uKey * (.16 + .4 * max(0., dot(n, normalize(vec3(-.35, .8, .5))))) + uBright * (.26 + .1 * n.y)) * (1. - .22 * vE) + sp * .05; float a = 1.;
 #else
     /* thin clear glass: what is behind it, tinted and a little shifted; the cut edges are where the colour sits, and one bright line of light runs along them */
     vec3 fw = fwidth(vB) + 1e-5, q = vB / fw; float px = uRes.y / 900., big = 1. / max(fw.x, max(fw.y, fw.z)), ln = (1. - smoothstep(.5 * px, 1.7 * px, min(q.x, min(q.y, q.z)))) * (1. - vE) * smoothstep(3., 14., big / px), fr = .05 + .95 * pow(1. - nd, 4.);
@@ -107,6 +107,14 @@ export class Shards {
     if (!b.shp) { if (b.yaw || b.d > b.w * 1.5) this.pane(x, y, z, Math.min(b.w, 1.2), Math.max(0.12, Math.min(1.2, b.h > 0.3 ? b.h : b.d)), 0.1, b.a, 0, 0, b.r, b.gr, b.b, pw, q); else { this.pane(x, y, z, b.w, b.h, b.d, b.a, ix, iy, b.r, b.gr, b.b, pw, q); if (b.d > 0.4 && !o) this.pane(x, y, z - b.d / 2, b.w, b.h, 0.1, b.a, ix, iy, b.r, b.gr, b.b, pw, 0.2); } }
     else { const w = b.w * 0.8, h = Math.min(b.h, 1.6) * 0.85; this.pane(x, y, z + w * 0.3, w, h, 0.06, b.a, 0, 0, b.r, b.gr, b.b, pw, q); this.pane(x, y, z - w * 0.3, w, h, 0.06, b.a, 0, 0, b.r, b.gr, b.b, pw * 0.8, q * 0.6); }
     this.toward = 0;
+  }
+  /** a sheet of any size and direction: from corner o along u and v. The crack runs out from (x, y, z), and it goes piece by piece */
+  sheet(o, u, v, x, y, z, pw, cell, r, g, b) {
+    const U = Math.hypot(...u), V = Math.hypot(...v), nu = Math.max(1, Math.round(U / cell)), nv = Math.max(1, Math.round(V / cell)), a = U / nu * 0.52, c = V / nv * 0.52, n = [(u[1] * v[2] - u[2] * v[1]) / U / V, (u[2] * v[0] - u[0] * v[2]) / U / V, (u[0] * v[1] - u[1] * v[0]) / U / V], R = Math.random;
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) for (const k of [1, -1]) {
+      const s = (i + 0.5 - k * 0.17 + (R() - 0.5) * 0.3) / nu, t = (j + 0.5 - k * 0.17 + (R() - 0.5) * 0.3) / nv, X = o[0] + u[0] * s + v[0] * t, Y = Math.max(0.05, o[1] + u[1] * s + v[1] * t), Z = o[2] + u[2] * s + v[2] * t, dx = X - x, dy = Y - y, dz = Z - z, d = Math.hypot(dx, dy, dz) + 0.2, f = pw * (0.35 + 1.9 / (0.9 + d / cell * 0.6)), w = (R() < 0.45 ? 1 : -1) * f * (0.35 + R() * 0.7), l = 0.8 + R() * 0.5, e = f * 0.55 / d, q = 0.6 + R() * 0.5;
+      this.put(X, Y, Z, dx * e + n[0] * w + (R() - 0.5), dy * e + n[1] * w + R() * 1.2, dz * e + n[2] * w + (R() - 0.5), 1 + R() * 8, -a * k * q, -c * k * q, a * k * q, -c * k * (0.4 + R() * 0.6), -a * k * R(), c * k * q, R() * 0.5, 0.014, r * l, g * l, b * l, 1.5 + R() * 0.9, d * 0.011);
+    }
   }
   /** a burst of small splinters */
   burst(x, y, z, n, sp, size, r, g, b) {

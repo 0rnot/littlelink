@@ -1,7 +1,7 @@
 /* SHATTER RUN // balls.js — the balls you own: what each one does (numbers) and what each one looks like (one shader).
    A ball on screen is a flat quad that shades itself into a perfect sphere, so 90 of them cost less than one old mesh. */
 import * as THREE from "three";
-import { Inst, HEAD, TAIL, mat, U } from "./gpu.js?v=53";
+import { Inst, HEAD, TAIL, mat, U } from "./gpu.js?v=54";
 
 /* k: look, p: PWR per level, n/rad: the other number per level, r: radius, v: speed, g: gravity ×, price, rar: 0 common 1 uncommon 2 rare */
 export const BALLS = {

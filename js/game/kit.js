@@ -1,142 +1,159 @@
-/* SHATTER RUN // kit.js — the pieces the worlds are built from. Each piece is one merged mesh (position, normal, uv in metres,
-   colour + surface style) that world.js repeats down the lane. "side" pieces are built for x > 0 and mirrored for the other side. */
+/* SHATTER RUN // kit.js — tools for building the things that stand around, and for taking them apart.
+   A thing is one merged mesh (position, normal, uv in metres, colour + surface style). crush() cuts the same mesh into lumps with a
+   thickness, so whatever is hit comes apart into pieces of itself. props.js has the things, world.js puts them down. */
 import * as THREE from "three";
 
 /** surface styles, read by the world shader */
-export const M = { PLAIN: 0, GLOSS: 1, TILE: 2, PAPER: 3, MARBLE: 4, VELVET: 5, GLOW: 6, SIGN: 7, SHOP: 8, LEAF: 9, METAL: 10, SURFACE: 11, SPIN: 12, GRASS: 13, TOWER: 14, TINT: 15, CEIL: 16 };
+export const M = { PLAIN: 0, GLOSS: 1, TILE: 2, PAPER: 3, CORE: 4, VELVET: 5, GLOW: 6, SIGN: 7, SHOP: 8, LEAF: 9, METAL: 10, SURFACE: 11, SPIN: 12, GRASS: 13, TOWER: 14, TINT: 15, CEIL: 16, GUM: 17, PANE: 18, CLOUD: 19, BRICK: 20, WOOD: 21, FLUFF: 22 };
 export const DOOR = { w: 3.6, h: 5.7 };          // half width, height of the way through to the next world
-const _c = new THREE.Color(), PI = Math.PI;
+const _c = new THREE.Color(), PI = Math.PI, TAU = PI * 2;
+/** hash the world shader and the placer agree on */
+export const hsh = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 export class Kit {
-  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
+  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.b = []; this.bn = 0; this.f = [0]; this.log = []; }
+  /** a new solid begins here: what comes next is one piece of stuff */
+  part() { const n = this.p.length / 3; if (this.f[this.f.length - 1] !== n) this.f.push(n); return this; }
   ink(hex, st) { _c.set(hex); this.k = [_c.r, _c.g, _c.b, st || 0]; return this; }
-  v(x, y, z, nx, ny, nz, u, v) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.u.push(u, v); this.c.push(...this.k); return this.p.length / 3 - 1; }
+  /** from here on: a bit of its own when the thing breaks */
+  bit() { this.bn++; return this; }
+  v(x, y, z, nx, ny, nz, u, v) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.u.push(u, v); this.c.push(...this.k); this.b.push(this.bn); return this.p.length / 3 - 1; }
   /** four corners, counter-clockwise; uv given or in metres along the edges */
   quad(a, b, c, d, uv) {
-    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]; let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const l = Math.hypot(...n) || 1; n = n.map(q => q / l);
-    const w = Math.hypot(...e1), h = Math.hypot(...e2), U = uv || [[0, 0], [w, 0], [w, h], [0, h]], o = [a, b, c, d].map((q, k) => this.v(q[0], q[1], q[2], n[0], n[1], n[2], U[k][0], U[k][1])); this.i.push(o[0], o[1], o[2], o[0], o[2], o[3]); return this;
+    const e1 = sub(b, a), e2 = sub(d, a), n = unit(cross(e1, e2)), w = Math.hypot(...e1), h = Math.hypot(...e2), U = uv || [[0, 0], [w, 0], [w, h], [0, h]], o = [a, b, c, d].map((q, k) => this.v(q[0], q[1], q[2], n[0], n[1], n[2], U[k][0], U[k][1])); this.i.push(o[0], o[1], o[2], o[0], o[2], o[3]); return this;
   }
-  /** a box standing on y */
+  /** a sharp box standing on y */
   box(x, y, z, w, h, d, ry) {
+    this.part();
     const s = Math.sin(ry || 0), c = Math.cos(ry || 0), X = w / 2, Z = d / 2, P = (a, b, e) => [x + a * c + e * s, y + b, z - a * s + e * c];
     this.quad(P(-X, 0, Z), P(X, 0, Z), P(X, h, Z), P(-X, h, Z)); this.quad(P(X, 0, -Z), P(-X, 0, -Z), P(-X, h, -Z), P(X, h, -Z)); this.quad(P(X, 0, Z), P(X, 0, -Z), P(X, h, -Z), P(X, h, Z)); this.quad(P(-X, 0, -Z), P(-X, 0, Z), P(-X, h, Z), P(-X, h, -Z)); this.quad(P(-X, h, Z), P(X, h, Z), P(X, h, -Z), P(-X, h, -Z)); this.quad(P(-X, 0, -Z), P(X, 0, -Z), P(X, 0, Z), P(-X, 0, Z)); return this;
   }
+  /** a box with its edges taken off, so they catch the light. b = how much; rx ry rz turn it about its middle */
+  rbox(x, y, z, w, h, d, b, rx, ry, rz) {
+    this.part();
+    const H = [w / 2, h / 2, d / 2], m = this.mat(x, y + h / 2, z, rx, ry, rz), q = new THREE.Vector3(), nm = new THREE.Vector3(), id = {}; b = Math.min(b == null ? 0.03 : b, H[0] * 0.9, H[1] * 0.9, H[2] * 0.9);
+    const at = (sx, sy, sz, ax) => { const S = [sx, sy, sz], P = S.map((s, k) => s * (H[k] - (k === ax ? 0 : b))); const key = sx + "," + sy + "," + sz + "," + ax; if (id[key] != null) return id[key]; const u = ax === 0 ? P[2] : P[0], v = ax === 1 ? P[2] : P[1]; q.set(...P).applyMatrix4(m); nm.set(ax === 0 ? sx : 0, ax === 1 ? sy : 0, ax === 2 ? sz : 0).transformDirection(m); return (id[key] = this.v(q.x, q.y, q.z, nm.x, nm.y, nm.z, u, v)); };
+    const tri = (a, b2, c) => { const P = this.p, e = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], n = cross(sub(e(b2), e(a)), sub(e(c), e(a))), N = this.n; const o = (N[a * 3] + N[b2 * 3] + N[c * 3]) * n[0] + (N[a * 3 + 1] + N[b2 * 3 + 1] + N[c * 3 + 1]) * n[1] + (N[a * 3 + 2] + N[b2 * 3 + 2] + N[c * 3 + 2]) * n[2]; if (o < 0) this.i.push(a, c, b2); else this.i.push(a, b2, c); };
+    const four = (a, b2, c, e) => { tri(a, b2, c); tri(a, c, e); };
+    for (const s of [-1, 1]) { four(at(s, -1, -1, 0), at(s, 1, -1, 0), at(s, 1, 1, 0), at(s, -1, 1, 0)); four(at(-1, s, -1, 1), at(1, s, -1, 1), at(1, s, 1, 1), at(-1, s, 1, 1)); four(at(-1, -1, s, 2), at(1, -1, s, 2), at(1, 1, s, 2), at(-1, 1, s, 2)); }
+    for (const s of [-1, 1]) for (const t of [-1, 1]) { four(at(s, t, -1, 0), at(s, t, 1, 0), at(s, t, 1, 1), at(s, t, -1, 1)); four(at(s, -1, t, 0), at(s, 1, t, 0), at(s, 1, t, 2), at(s, -1, t, 2)); four(at(-1, s, t, 1), at(1, s, t, 1), at(1, s, t, 2), at(-1, s, t, 2)); for (const r of [-1, 1]) tri(at(s, t, r, 0), at(s, t, r, 1), at(s, t, r, 2)); }
+    return this;
+  }
   /** any three.js geometry, moved into place; uv from the biggest normal axis, in metres */
   geo(g, m) {
+    this.part();
     if (m) g.applyMatrix4(m); if (!g.attributes.normal) g.computeVertexNormals(); const P = g.attributes.position, N = g.attributes.normal, b = this.p.length / 3;
     for (let k = 0; k < P.count; k++) { const x = P.getX(k), y = P.getY(k), z = P.getZ(k), a = N.getX(k), q = N.getY(k), r = N.getZ(k), A = Math.abs(a), Q = Math.abs(q), R = Math.abs(r); const u = A >= Q && A >= R ? z : x, v = Q > A && Q > R ? z : y; this.v(x, y, z, a, q, r, u, v); }
     if (g.index) for (let k = 0; k < g.index.count; k++) this.i.push(b + g.index.getX(k)); else for (let k = 0; k < P.count; k++) this.i.push(b + k); g.dispose(); return this;
   }
   mat(x, y, z, rx, ry, rz, sx, sy, sz) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)), new THREE.Vector3(sx || 1, sy || sx || 1, sz || sx || 1)); }
-  cyl(x, y, z, r0, r1, h, seg, rx, rz) { return this.geo(new THREE.CylinderGeometry(r1, r0, h, seg || 10, 1).translate(0, h / 2, 0), this.mat(x, y, z, rx, 0, rz)); }
-  ball(x, y, z, r, d, sx, sy, sz) { return this.geo(new THREE.IcosahedronGeometry(r, d == null ? 2 : d), this.mat(x, y, z, 0, 0, 0, sx || 1, sy || 1, sz || 1)); }
-  lathe(x, y, z, pts, seg, a0, a1) { return this.geo(new THREE.LatheGeometry(pts.map(q => new THREE.Vector2(q[0], q[1])), seg || 14, a0 || 0, a1 || PI * 2), this.mat(x, y, z)); }
-  torus(x, y, z, R, r, a, b, arc, rx, ry, rz) { return this.geo(new THREE.TorusGeometry(R, r, a || 8, b || 24, arc || PI * 2), this.mat(x, y, z, rx, ry, rz)); }
-  tube(pts, r, seg, rad) { return this.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), seg || 16, r, rad || 8)); }
+  cyl(x, y, z, r0, r1, h, seg, rx, rz) { return this.geo(new THREE.CylinderGeometry(r1, r0, h, seg || 14, 1).translate(0, h / 2, 0), this.mat(x, y, z, rx, 0, rz)); }
+  ball(x, y, z, r, d, sx, sy, sz) { return this.geo(new THREE.IcosahedronGeometry(r, d == null ? 3 : d), this.mat(x, y, z, 0, 0, 0, sx || 1, sy || 1, sz || 1)); }
+  /** turned on a lathe: profile [[r, y], …] from the bottom up; edges sharper than ~40° stay sharp */
+  turn(x, y, z, pts, seg, a0, a1, m) {
+    this.part();
+    seg = seg || 18; a0 = a0 || 0; a1 = a1 == null ? TAU : a1; const L = pts.length, sn = []; for (let k = 0; k < L - 1; k++) { const dr = pts[k + 1][0] - pts[k][0], dy = pts[k + 1][1] - pts[k][1], l = Math.hypot(dr, dy) || 1; sn.push([dy / l, -dr / l]); }
+    const q = new THREE.Vector3(), nm = new THREE.Vector3(), M4 = this.mat(x, y, z); if (m) M4.multiply(m);
+    for (let k = 0; k < L - 1; k++) { const A = sn[k], pr = sn[k - 1], nx = sn[k + 1], mix = (o) => { if (!o || o[0] * A[0] + o[1] * A[1] < 0.76) return A; const a = A[0] + o[0], b = A[1] + o[1], l = Math.hypot(a, b) || 1; return [a / l, b / l]; }, N = [mix(pr), mix(nx)], row = [0, 1].map(e => Array.from({ length: seg + 1 }, (_, i) => { const t = a0 + (a1 - a0) * i / seg, c = Math.cos(t), s = Math.sin(t), P = pts[k + e]; q.set(P[0] * s, P[1], P[0] * c).applyMatrix4(M4); nm.set(N[e][0] * s, N[e][1], N[e][0] * c).transformDirection(M4); return this.v(q.x, q.y, q.z, nm.x, nm.y, nm.z, t * Math.max(0.05, P[0]), P[1]); })); for (let i = 0; i < seg; i++) { const a = row[0][i], b = row[0][i + 1], c = row[1][i + 1], d = row[1][i]; if (pts[k][0] > 1e-5) this.i.push(a, b, c); if (pts[k + 1][0] > 1e-5) this.i.push(a, c, d); } }
+    return this;
+  }
+  torus(x, y, z, R, r, a, b, arc, rx, ry, rz) { return this.geo(new THREE.TorusGeometry(R, r, a || 10, b || 32, arc || TAU), this.mat(x, y, z, rx, ry, rz)); }
+  tube(pts, r, seg, rad) { return this.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), seg || 20, r, rad || 10)); }
   /** a flat outline with an optional hole, pushed back by depth. outline in (x, y) */
-  plate(out, hole, depth, m) { const S = new THREE.Shape(out.map(q => new THREE.Vector2(q[0], q[1]))); if (hole) S.holes.push(new THREE.Path(hole.map(q => new THREE.Vector2(q[0], q[1])))); return this.geo(new THREE.ExtrudeGeometry(S, { depth, bevelEnabled: false }).toNonIndexed(), m); }
+  plate(out, hole, depth, m) { const S = new THREE.Shape(out.map(q => new THREE.Vector2(q[0], q[1]))); if (hole) S.holes.push(new THREE.Path(hole.map(q => new THREE.Vector2(q[0], q[1])))); return this.geo(new THREE.ExtrudeGeometry(S, { depth, bevelEnabled: false }), m); }
+  /** a skin over ribs that all have the same number of points. ring: the ribs close on themselves; cap: shut the ends; uz: u is always the way down the lane */
+  loft(R, ring, cap, uz) {
+    this.part();
+    const m = R.length, n = R[0].length, b = this.p.length / 3, N = Array.from({ length: m * n }, () => [0, 0, 0]), I = [], add = (i, f) => { N[i][0] += f[0]; N[i][1] += f[1]; N[i][2] += f[2]; }, P = (i) => R[(i / n) | 0][i % n];
+    for (let j = 0; j < m - 1; j++) for (let i = 0; i < (ring ? n : n - 1); i++) { const a = j * n + i, c = j * n + (i + 1) % n, d = a + n, e = c + n; for (const t of [[a, c, e], [a, e, d]]) { const f = cross(sub(P(t[1]), P(t[0])), sub(P(t[2]), P(t[0]))); if (Math.hypot(...f) < 1e-9) continue; I.push(...t); for (const q of t) add(q, f); } }
+    for (let i = 0; i < m * n; i++) { const p = P(i), f = unit(N[i]), A = f.map(Math.abs), side = A[0] >= A[1] && A[0] >= A[2]; this.v(p[0], p[1], p[2], f[0], f[1], f[2], uz ? -p[2] : side ? p[2] : p[0], A[1] > A[0] && A[1] > A[2] ? p[2] : p[1]); } for (const q of I) this.i.push(b + q);
+    if (cap) for (const [j, s] of [[0, -1], [m - 1, 1]]) { const r = R[j], c = r.reduce((a, q) => [a[0] + q[0] / n, a[1] + q[1] / n, a[2] + q[2] / n], [0, 0, 0]); for (let i = 0; i < n; i++) { const a = r[i], d = r[(i + 1) % n], T = s > 0 ? [c, a, d] : [c, d, a], f = unit(cross(sub(T[1], T[0]), sub(T[2], T[0]))), o = T.map(q => this.v(q[0], q[1], q[2], ...f, q[0], q[1])); this.i.push(...o); } }
+    return this;
+  }
   /** one drooping leaf: base, heading, length, width, droop */
   frond(x, y, z, a, len, w, up, droop, n) {
-    const N = n || 5, ca = Math.cos(a), sa = Math.sin(a); let px = x, py = y, pz = z, b = -1;
+    this.part();
+    const N = n || 5, ca = Math.cos(a), sa = Math.sin(a); let px, py, pz, b = -1;
     for (let k = 0; k <= N; k++) { const t = k / N, ww = w * Math.sin(PI * Math.min(1, 0.12 + t * 0.9)), r = len * t, h = up * r - droop * r * r / len; px = x + ca * r; pz = z + sa * r; py = y + h; const l = this.v(px - sa * ww, py - ww * 0.35, pz + ca * ww, -sa * 0.4, 0.9, ca * 0.4, 0, t), m = this.v(px, py, pz, 0, 1, 0, 0.5, t), q = this.v(px + sa * ww, py - ww * 0.35, pz - ca * ww, sa * 0.4, 0.9, -ca * 0.4, 1, t); if (b >= 0) this.i.push(b, b + 1, l, b + 1, m, l, b + 1, b + 2, m, b + 2, q, m); b = l; }
     return this;
   }
+  /** a feather leaf: a rib with a comb of leaflets on both sides (palms) */
+  feather(x, y, z, a, len, w, up, droop, n) {
+    this.part();
+    const ca = Math.cos(a), sa = Math.sin(a), at = (t) => { const r = len * t; return [x + ca * r, y + up * r - droop * r * r / len, z + sa * r]; }, dir = (t) => unit(sub(at(Math.min(1, t + 0.02)), at(Math.max(0, t - 0.02))));
+    for (let k = 0; k < n; k++) { const t = 0.1 + 0.88 * k / (n - 1), P = at(t), D = dir(t), W = w * Math.pow(Math.sin(PI * (0.1 + 0.83 * t)), 0.7), h = len / n * 0.62; for (const s of [-1, 1]) { const S = [-sa * s, 0, ca * s], tip = [P[0] + S[0] * W + D[0] * W * 0.75, P[1] + D[1] * W * 0.75 - W * (0.32 + 0.4 * t), P[2] + S[2] * W + D[2] * W * 0.75], n3 = unit([S[0] * 0.45, 0.85, S[2] * 0.45]); const o = [this.v(P[0] - D[0] * h, P[1] - D[1] * h, P[2] - D[2] * h, ...n3, 0.5, t * 0.7 + 0.1), this.v(P[0] + D[0] * h, P[1] + D[1] * h, P[2] + D[2] * h, ...n3, 0.5, t * 0.7 + 0.16), this.v(...tip, ...n3, s > 0 ? 1 : 0, t * 0.7 + 0.42)]; this.i.push(...o); } }
+    let b = -1; for (let k = 0; k <= 6; k++) { const t = k / 6, P = at(t), r = 0.045 * (1 - t * 0.75) * (len / 3), l = this.v(P[0] - sa * r, P[1], P[2] + ca * r, -sa * 0.5, 0.85, ca * 0.5, 0.35, 0.8), q = this.v(P[0] + sa * r, P[1], P[2] - ca * r, sa * 0.5, 0.85, -ca * 0.5, 0.65, 0.8); if (b >= 0) this.i.push(b, b + 1, l, b + 1, q, l); b = l; } return this;
+  }
+  /** a round crown of leaves: a dark heart with leaves stuck all over it */
+  crown(x, y, z, r, n, cols, seed, big = 1) {
+    this.part();
+    const k0 = this.k, u0 = this.u.length; this.ink(cols[0], M.FLUFF).ball(x, y, z, r * 0.84, big > 1 ? 1 : 2); for (let i = u0; i < this.u.length; i++) this.u[i] = -9;
+    for (let i = 0; i < n; i++) { const u = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + seed, s = Math.sqrt(1 - u * u), N = [Math.cos(a) * s, u, Math.sin(a) * s], h = hsh(i + seed * 31), R = r * (0.88 + 0.2 * h), P = [x + N[0] * R, y + N[1] * R, z + N[2] * R], t = unit(cross(N, [hsh(i * 3 + seed) - 0.5, hsh(i * 5 + seed) - 0.5, hsh(i * 7 + seed) - 0.5])), q = cross(N, t), l = r * (0.27 + 0.13 * h) * big, w = l * 0.82, lift = l * 0.5; this.ink(cols[1 + (h * 2.99 | 0)], M.FLUFF);
+      const c = (A, B, C) => this.v(P[0] + t[0] * A + q[0] * B + N[0] * C, P[1] + t[1] * A + q[1] * B + N[1] * C, P[2] + t[2] * A + q[2] * B + N[2] * C, ...N, 0.5 + A / l / 2, 0.5 + B / w / 2), o = [c(-l, -w, -lift * 0.3), c(l, -w, lift * 0.8), c(l, w, lift * 0.8), c(-l, w, -lift * 0.3)]; this.i.push(o[0], o[1], o[2], o[0], o[2], o[3]); }
+    this.k = k0; return this;
+  }
   build() {
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute("aC", new THREE.Float32BufferAttribute(this.c, 4)); g.setIndex(this.i); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute("aC", new THREE.Float32BufferAttribute(this.c, 4)); g.setIndex(this.i); g.parts = this.f; if (this.bn) g.bits = this.b; return g;
   }
 }
-const arc = (cx, cy, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, k) => { const a = a0 + (a1 - a0) * k / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
-/** the way through: a plate with a door-shaped hole. arched or square */
-function frame(k, th, depth, round, x1, y1) { const w = DOOR.w, h = DOOR.h, X = x1 || w + th, Y = y1 || h + th, hole = round ? [[-w, 0], [w, 0], [w, h - w * 0.62], ...arc(0, h - w * 0.62, w, 0, PI, 18).slice(1, -1).map(q => [q[0], (q[1] - (h - w * 0.62)) * 0.62 + h - w * 0.62]), [-w, h - w * 0.62]] : [[-w, 0], [w, 0], [w, h], [-w, h]]; const out = round && !x1 ? [[X, 0], [X, h - w * 0.62], ...arc(0, h - w * 0.62, X, 0, PI, 20).slice(1, -1).map(q => [q[0], (q[1] - (h - w * 0.62)) * 0.66 + h - w * 0.62]), [-X, h - w * 0.62], [-X, 0], [-w, 0], ...hole.slice(2).reverse(), [w, 0]] : [[X, 0], [X, Y], [-X, Y], [-X, 0], [-w, 0], ...hole.slice(2).reverse(), [w, 0]]; return k.plate(out, null, depth, k.mat(0, 0, -depth / 2)); }
-
-const side = (o) => Object.assign({ both: true }, o);       // one on each side, every L metres
-/** hash the world shader and the placer agree on */
-export const hsh = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
-
-/** theme → pieces. { L spacing, off phase, geo, at(k, side, h) → {x,y,z,yaw,s} or null, mir (shows in the floor), far (metres) } */
-export const PIECES = {
-  mall() {
-    const b = new Kit();
-    b.ink(0xc9c4b0, M.TILE).box(6.55, 0, 0, 0.8, 4.5, 0.8); b.ink(0x8f8a78).box(6.55, 0, 0, 0.92, 0.3, 0.92).box(6.55, 4.1, 0, 0.92, 0.4, 0.92);
-    b.ink(0x6f6a5c).box(6.8, 0, -4, 0.4, 0.42, 7.2);
-    b.ink(0x86a59c, M.SHOP).quad([6.95, 0.42, -7.6], [6.95, 0.42, -0.4], [6.95, 3.3, -0.4], [6.95, 3.3, -7.6]);
-    b.ink(0x2b3a3f, M.METAL); for (const z of [-0.45, -2.75, -5.25, -7.55]) b.box(6.88, 0.42, z, 0.1, 2.9, 0.09); b.box(6.88, 2.55, -4, 0.09, 0.08, 7.2);
-    b.ink(0x35504f).box(6.75, 3.3, -4, 0.55, 1.15, 7.3); b.ink(0xffffff, M.SIGN).quad([6.46, 3.42, -6.9], [6.46, 3.42, -1.1], [6.46, 4.34, -1.1], [6.46, 4.34, -6.9], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    b.ink(0xb9b39c).box(7.9, 4.5, -4, 3.6, 0.42, 8); b.ink(0x9a7b45, M.METAL).box(6.08, 4.55, -4, 0.06, 0.12, 8);
-    b.ink(0xc7c9bd, M.METAL).box(6.2, 5.82, -4, 0.1, 0.07, 8).box(6.2, 5.4, -4, 0.04, 0.04, 8).box(6.2, 5.15, -4, 0.04, 0.04, 8); for (const z of [-1, -3, -5, -7]) b.box(6.2, 4.9, z, 0.06, 0.95, 0.06);
-    b.ink(0x5f7f78, M.SHOP).quad([9.4, 4.92, -7.7], [9.4, 4.92, -0.3], [9.4, 7.5, -0.3], [9.4, 7.5, -7.7]); b.ink(0x2f4644).box(9.5, 7.5, -4, 0.5, 1.1, 8).box(9.5, 4.9, 0, 0.6, 2.7, 0.6);
-    b.ink(0xffffff, M.SIGN).quad([9.24, 7.62, -6.4], [9.24, 7.62, -1.6], [9.24, 8.45, -1.6], [9.24, 8.45, -6.4], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    b.ink(0x9fa694).box(8.2, 8.6, -4, 3, 0.35, 8);
-    const A = arc(0, 4.6, 7.9, 0.545, PI / 2, 7); for (let k = 0; k < 7; k++) { const p = A[k], q = A[k + 1]; b.ink(0xd7f5e6, M.SURFACE).quad([p[0], p[1], 0], [p[0], p[1], -8], [q[0], q[1], -8], [q[0], q[1], 0], [[p[0], 0], [p[0], 8], [q[0], 8], [q[0], 0]]); b.ink(0x3f5a58, M.METAL); for (const z of [0, -4]) { const o = 0.16; b.quad([p[0], p[1] - o, z + 0.09], [q[0], q[1] - o, z + 0.09], [q[0], q[1], z + 0.09], [p[0], p[1], z + 0.09]); b.quad([p[0], p[1] - o, z - 0.09], [p[0], p[1] - o, z + 0.09], [q[0], q[1] - o, z + 0.09], [q[0], q[1] - o, z - 0.09]); } }
-    const w = new Kit(); w.ink(0x7d7f6e).box(0, 0, 0, 1.3, 0.62, 1.3); w.ink(0x6a5a3a).box(0, 0.5, 0, 1.1, 0.14, 1.1); w.ink(0x5f6b3a, M.LEAF); for (let k = 0; k < 9; k++) { const a = k * 2.4, r = 0.18 + (k % 3) * 0.13; w.frond(Math.cos(a) * r, 0.6, Math.sin(a) * r, a, 0.9 + (k % 4) * 0.25, 0.13, 3.1 + (k % 3) * 0.7, 0.9, 7); }
-    const h = new Kit(); h.ink(0xffffff, M.SIGN).quad([-2.6, 0, 0], [2.6, 0, 0], [2.6, 1.15, 0], [-2.6, 1.15, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]); h.ink(0x2b3a3f).box(0, -0.12, -0.12, 5.5, 1.4, 0.18); h.ink(0x3f5a58, M.METAL).box(-2, 1.2, -0.1, 0.04, 3, 0.04).box(2, 1.2, -0.1, 0.04, 3, 0.04);
-    return { floor: 0.26, list: [side({ L: 8, geo: b, at: () => ({ x: 0, y: 0, z: 0 }) }), side({ L: 16, off: 4, geo: w, at: (k, s, r) => (r < 0.75 ? { x: s * 5.75, y: 0, z: 0, yaw: r * 6, s: 0.85 + r * 0.4 } : null) }), { L: 56, off: 30, geo: h, at: () => ({ x: 0, y: 7.4, z: 0 }) }] };
-  },
-  aero() {
-    const h = new Kit(); h.ink(0xf7fbff, M.GLOSS).torus(0, -0.6, 0, 8.6, 0.17, 10, 44, PI); h.ink(0x54c5f5, M.GLOSS).torus(0, -0.6, 0.02, 8.28, 0.06, 8, 44, PI);
-    const t = new Kit(); t.ink(0xe9dfcf).cyl(0, 0, 0, 0.2, 0.13, 2.1, 8); t.ink(0x4fb53c, M.GRASS).ball(0, 3.1, 0, 1.5, 3).ball(0.95, 2.6, 0.3, 0.95, 2).ball(-0.9, 2.7, -0.25, 1.0, 2).ball(0.2, 4.1, 0.1, 0.95, 2);
-    const g = new Kit(); g.ink(0x5fb845, M.GRASS).ball(0, 0, 0, 1, 5, 1.5, 0.42, 1);
-    const c = new Kit(); c.ink(0xbfe3f5, M.TOWER); c.box(0, 0, 0, 13, 78, 13).box(17, 0, 6, 10, 52, 10).box(-16, 0, 3, 11, 61, 11, 0.4); c.cyl(3, 0, -22, 9, 5, 96, 20); c.ink(0xffffff, M.GLOSS).ball(3, 97, -22, 5.2, 3, 1, 0.7, 1);
-    const w = new Kit(); w.ink(0xf4f8fb, M.GLOSS).cyl(0, 0, 0, 0.5, 0.26, 22, 12); w.ball(0, 22, 0.3, 0.62, 2, 1, 1, 1.5); w.ink(0xffffff, M.SPIN); for (let k = 0; k < 3; k++) { const a = k * 2.0944, sx = Math.cos(a), sy = Math.sin(a), L = 9.5, q = [[-sy * 0.12, sx * 0.12], [sx * L * 0.25 - sy * 0.62, sy * L * 0.25 + sx * 0.62], [sx * L, sy * L], [sx * L * 0.2 + sy * 0.18, sy * L * 0.2 - sx * 0.18]]; const o = q.map(e => w.v(e[0], 22 + e[1], 1.15, 0, 0.3, 0.95, 0, 22)); w.i.push(o[0], o[1], o[2], o[0], o[2], o[3]); }
-    const a = new Kit(); const pro = [[0.05, 0], [1.1, 1.6], [2.9, 4.4], [3.5, 6.6], [3.2, 8.6], [2, 10], [0, 10.6]], cols = [0xffffff, 0xff7a3d, 0xffffff, 0x35b7f0]; for (let k = 0; k < 16; k++) a.ink(cols[k % 4], M.GLOSS).lathe(0, 0, 0, pro, 1, k * PI / 8, PI / 8); a.ink(0x8a5a35).box(0, -2.6, 0, 1.1, 0.9, 1.1); a.ink(0xddd2c0).box(0.5, -1.7, 0.5, 0.03, 1.9, 0.03).box(-0.5, -1.7, 0.5, 0.03, 1.9, 0.03).box(0.5, -1.7, -0.5, 0.03, 1.9, 0.03).box(-0.5, -1.7, -0.5, 0.03, 1.9, 0.03);
-    return { floor: 0.24, list: [{ L: 20, off: 6, geo: h, mir: 0, far: 190, at: () => ({ x: 0, y: 0, z: 0 }) }, side({ L: 13, geo: t, far: 170, at: (k, s, r) => ({ x: s * (11 + r * 22), y: 0, z: -r * 9, yaw: r * 6, s: 0.8 + hsh(k + s * 3.3) * 0.75 }) }), side({ L: 46, off: 12, geo: g, far: 270, mir: 0, at: (k, s, r) => ({ x: s * (58 + r * 40), y: -2, z: -r * 20, s: 28 + r * 20 }) }), side({ L: 84, off: 40, geo: c, far: 280, mir: 0, at: (k, s, r) => ({ x: s * (95 + r * 55), y: -4, z: -r * 30, yaw: r * 1.4, s: 0.75 + r * 0.45 }) }), side({ L: 58, off: 25, geo: w, far: 260, mir: 0, at: (k, s, r) => (r < 0.7 ? { x: s * (34 + r * 26), y: 3, z: 0, yaw: -s * 0.35, s: 0.95 } : null) }), side({ L: 150, off: 70, geo: a, far: 270, mir: 0, at: (k, s, r) => (r < 0.75 ? { x: s * (24 + r * 26), y: 19 + r * 14, z: 0, yaw: r * 6, s: 0.9 } : null) })] };
-  },
-  dream() {
-    const d = new Kit(); d.ink(0xfffaf4).box(-0.68, 0, 0, 0.16, 2.6, 0.24).box(0.68, 0, 0, 0.16, 2.6, 0.24).box(0, 2.6, 0, 1.72, 0.2, 0.28); d.ink(0xffffff, M.TINT).box(0, 0.02, 0, 1.2, 2.56, 0.08); for (const y of [0.25, 1.42]) for (const x of [-0.3, 0.3]) d.box(x, y, 0.05, 0.42, 0.92, 0.03); d.ink(0xe0b04a, M.METAL).ball(0.47, 1.22, 0.12, 0.055, 2);
-    const s = new Kit(); s.ink(0xfffaf4); for (let k = 0; k < 11; k++) s.box(k * 0.42, k * 0.24, 0, 0.44, 0.24, 1.7); s.ink(0xf3cfe0); for (let k = 0; k < 11; k++) s.box(k * 0.42, k * 0.24 + 0.24, 0, 0.44, 0.025, 1.0); s.ink(0xe0b04a, M.METAL).box(2.1, 1.85, 0.8, 0.05, 0.05, 0.05);
-    const l = new Kit(); l.ink(0x4d5a78, M.GLOSS).lathe(0, 0, 0, [[0.24, 0], [0.22, 0.14], [0.09, 0.3], [0.055, 0.9], [0.05, 3.2], [0.11, 3.28], [0.05, 3.36], [0.05, 3.5]], 10); l.ink(0xfff3cf, M.GLOW).ball(0, 3.78, 0, 0.3, 3);
-    const p = new Kit(); p.ink(0xffffff, M.TINT); const L = [[0, 0.3], [0.7, 0.34], [2.6, 1.7], [3.2, 2.05], [3.6, 2.05]]; for (let k = 0; k < 4; k++) { const a = L[k], b = L[k + 1]; for (const [z0, z1, h] of [[-0.42, 0.42, 0], [-0.48, -0.42, 0.24], [0.42, 0.48, 0.24]]) p.quad([a[0], a[1] + h, z1], [b[0], b[1] + h, z1], [b[0], b[1] + h, z0], [a[0], a[1] + h, z0]); p.quad([a[0], a[1] - 0.05, 0.48], [b[0], b[1] - 0.05, 0.48], [b[0], b[1] + 0.24, 0.48], [a[0], a[1] + 0.24, 0.48]); p.quad([a[0], a[1] - 0.05, -0.48], [a[0], a[1] + 0.24, -0.48], [b[0], b[1] + 0.24, -0.48], [b[0], b[1] - 0.05, -0.48]); } p.ink(0xfffaf4, M.GLOSS); for (const z of [-0.45, 0.45]) p.cyl(3.55, 0, z, 0.05, 0.05, 2.9, 8).cyl(4.35, 0, z, 0.05, 0.05, 2.9, 8, 0, 0.12); for (let k = 0; k < 6; k++) p.box(4.3 - k * 0.05, 0.3 + k * 0.32, 0, 0.05, 0.05, 0.9);
-    const w = new Kit(); w.ink(0xfffaf4).plate([[-1.1, 0], [1.1, 0], [1.1, 2.6], [-1.1, 2.6]], [[-0.95, 0.15], [-0.95, 2.45], [0.95, 2.45], [0.95, 0.15]], 0.16, w.mat(0, 0, -0.08)).box(0, 0.15, 0, 0.07, 2.3, 0.07).box(0, 1.25, 0, 1.9, 0.07, 0.07).box(0, -0.1, 0.06, 2.4, 0.1, 0.34); w.ink(0xffd9e6, M.VELVET); for (const q of [-1, 1]) for (let k = 0; k < 6; k++) { const x0 = q * (0.45 + k * 0.12), x1 = q * (0.45 + (k + 1) * 0.12), z0 = 0.16 + (k % 2) * 0.07, z1 = 0.16 + ((k + 1) % 2) * 0.07; w.quad([x0, 0.1, z0], [x1, 0.05, z1], [x1, 2.55, z1], [x0, 2.55, z0]); }
-    return { floor: 0.14, list: [side({ L: 15, geo: d, mir: 1, far: 150, at: (k, s, r) => ({ x: s * (7.6 + r * 9), y: hsh(k * 1.7 + s) < 0.24 ? 2 + r * 4 : 0, z: -r * 8, yaw: (r - 0.5) * 1.3, s: 1 + hsh(k + 5.5 + s) * 0.35 }) }), side({ L: 34, off: 9, geo: s, mir: 1, far: 170, at: (k, q, r) => ({ x: q * (10 + r * 8), y: r < 0.4 ? 1.2 + r * 6 : 0, z: 0, yaw: r * 6.2, s: 1.1 }) }), side({ L: 30, off: 14, geo: l, mir: 1, far: 160, at: (k, q) => ({ x: q * 7, y: 0, z: 0, s: 1.15 }) }), side({ L: 58, off: 33, geo: p, mir: 1, far: 160, at: (k, q, r) => (r < 0.7 ? { x: q * (10 + r * 4), y: 0, z: 0, yaw: r * 5, s: 1.15 } : null) }), side({ L: 42, off: 21, geo: w, mir: 1, far: 170, at: (k, q, r) => (r < 0.75 ? { x: q * (8.5 + r * 9), y: 2 + r * 5, z: 0, yaw: -q * 0.4, s: 1.2 } : null) })] };
-  },
-  pool() {
-    const b = new Kit(), W = 6, H = 7.4, r = 1.75; b.ink(0xf1f6f2, M.TILE).plate([[0, 0], [W, 0], [W, H], [0, H]].map(q => [q[0], q[1]]), [[3 + r, 0.001], [3 + r, 2.9], ...arc(3, 2.9, r, 0, PI, 14).slice(1, -1), [3 - r, 2.9], [3 - r, 0.001]].reverse(), 0.7, new THREE.Matrix4().makeRotationY(PI / 2).setPosition(6.3, 0, 0));
-    b.ink(0xe6efec, M.TILE).quad([12.4, 0, -6], [12.4, 0, 0], [12.4, H, 0], [12.4, H, -6]).quad([6.3, H, 0], [6.3, H, -6], [12.4, H, -6], [12.4, H, 0]); b.ink(0xfff9e8, M.GLOW).plate([[-0.9, 0], [0.9, 0], [0.9, 2.2], ...arc(0, 2.2, 0.9, 0, PI, 10).slice(1, -1), [-0.9, 2.2]], null, 0.05, new THREE.Matrix4().makeRotationY(-PI / 2).setPosition(12.35, 1.5, -3));
-    b.ink(0xeaf3f0, M.TILE).plate([[0, 0], [6.3, 0], [6.3, 6], [0, 6]], [[0, 1.75], [0, 4.25], ...arc(0, 3, 1.25, PI / 2, -PI / 2, 12).slice(1, -1)], 0.5, new THREE.Matrix4().makeRotationX(-PI / 2).setPosition(0, H, 0)); b.ink(0xfffdf2, M.GLOW).geo(new THREE.CircleGeometry(1.35, 14, -PI / 2, PI), new THREE.Matrix4().makeRotationX(PI / 2).setPosition(0, H + 0.5, -3));
-    b.ink(0x8fcfd2, M.TILE).box(6.2, 0, -0.62, 0.25, 0.34, 1.25).box(6.2, 0, -5.38, 0.25, 0.34, 1.25);
-    const f = new Kit(); for (let k = 0; k < 8; k++) f.ink(k % 2 ? 0xffffff : 0xf0493a, M.GLOSS).torus(0, 0.1, 0, 0.42, 0.14, 8, 6, PI / 4, PI / 2, 0, 0).p.length; const f2 = new Kit(); for (let k = 0; k < 8; k++) { f2.ink(k % 2 ? 0xffffff : 0xf0493a, M.GLOSS); f2.geo(new THREE.TorusGeometry(0.42, 0.14, 8, 5, PI / 4).rotateZ(k * PI / 4), f2.mat(0, 0.1, 0, PI / 2)); }
-    const l = new Kit(); l.ink(0xe8eef0, M.METAL); for (const z of [-0.3, 0.3]) l.tube([[0.5, 0, z], [0.5, 1.2, z], [0.42, 1.55, z], [0.2, 1.7, z], [-0.05, 1.6, z], [-0.1, 1.2, z], [-0.1, 0, z]], 0.035, 20, 7); for (let k = 0; k < 3; k++) l.box(-0.1, 0.25 + k * 0.32, 0, 0.09, 0.03, 0.6);
-    const t = new Kit(); t.ink(0xff6f5c, M.GLOSS).tube([[7, 6.2, 1.4], [5.4, 5.9, 1.2], [4.9, 5.0, -0.4], [5.6, 3.9, -2.2], [6.2, 2.7, -3.2], [5.6, 1.5, -2.6], [4.9, 0.6, -1.2], [4.4, 0.2, 0.2]], 0.52, 40, 14); t.ink(0xffffff, M.GLOSS); 
-    const u = new Kit(); u.ink(0xffd21f, M.GLOSS).ball(0, 0.2, 0, 0.36, 3, 0.85, 0.72, 1.12).ball(0, 0.58, 0.2, 0.22, 3); u.ink(0xff7a1f, M.GLOSS).ball(0, 0.55, 0.45, 0.09, 1, 1.1, 0.5, 1.2); u.ink(0x1b1b1b).ball(0.1, 0.65, 0.37, 0.03, 1).ball(-0.1, 0.65, 0.37, 0.03, 1);
-    return { floor: 0.42, list: [side({ L: 6, geo: b, mir: 1, far: 130, at: () => ({ x: 0, y: 0, z: 0 }) }), side({ L: 21, off: 5, geo: f2, mir: 1, at: (k, s, r) => (r < 0.6 ? { x: s * (5 + r), y: 0, z: 0, yaw: r * 6, bob: 1 } : null) }), side({ L: 42, off: 12, geo: l, mir: 1, at: (k, s, r) => (r < 0.6 ? { x: s * 5.75, y: 0, z: 0, yaw: s > 0 ? PI : 0 } : null) }), side({ L: 66, off: 38, geo: t, mir: 1, side: true, at: (k, s, r) => (r < 0.6 ? { x: 0, y: 0, z: 0 } : null) }), side({ L: 48, off: 27, geo: u, mir: 1, at: (k, s, r) => (r < 0.55 ? { x: s * (4.7 + r), y: 0, z: 0, yaw: r * 9, bob: 1 } : null) })] };
-  },
-  vapor() {
-    const p = new Kit(), path = [[0, 0, 0], [0.12, 1.8, 0], [0.4, 3.6, 0.05], [0.85, 5.3, 0.1], [1.4, 6.8, 0.1]]; p.ink(0xc9a288).geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path.map(q => new THREE.Vector3(...q))), 14, 0.15, 8)); p.cyl(0, 0, 0, 0.3, 0.16, 0.5, 9); p.ink(0x4fa878, M.LEAF); for (let k = 0; k < 11; k++) p.frond(1.4, 6.8, 0.1, k * 0.571 + (k % 2) * 0.2, 2.7 + (k % 3) * 0.35, 0.34, 0.35 + (k % 3) * 0.3, 1.05 + (k % 2) * 0.25, 7); p.ink(0x6a4a34).ball(1.35, 6.62, 0.2, 0.17, 1).ball(1.52, 6.6, 0, 0.16, 1).ball(1.3, 6.6, -0.1, 0.15, 1);
-    const g = new Kit(); g.ink(0xfbeef2, M.GLOSS); g.box(7.3, 0, 0, 0.14, 0.78, 0.14).box(7.22, 0.42, -3, 0.06, 0.34, 6).box(7.3, 0.74, -3, 0.16, 0.05, 6);
-    const l = new Kit(); l.ink(0xe9dbe4, M.GLOSS).tube([[7.6, 0, 0], [7.6, 3, 0], [7.5, 5.4, 0], [6.9, 6.7, 0], [5.8, 7.1, 0]], 0.075, 22, 8); l.ink(0xffe2b0, M.GLOW).ball(5.7, 7.02, 0, 0.24, 2, 1.5, 0.5, 0.9);
-    const c = new Kit(); c.ink(0xc98fb0, M.TOWER).box(0, 0, 0, 15, 46, 13).box(18, 0, 4, 11, 66, 11).box(-19, 0, -3, 13, 34, 12).box(36, 0, -4, 15, 41, 12).box(-34, 0, 6, 10, 54, 10);
-    const s = new Kit(); s.ink(0xf3e3ea, M.GLOSS).box(0, 0, -0.1, 0.26, 7.4, 0.26).box(0.9, 0, -0.1, 0.26, 7.4, 0.26); s.ink(0x37305c).box(0.1, 4.5, 0, 4.6, 1.7, 0.34); s.ink(0xffffff, M.SIGN).quad([-2.1, 4.62, 0.18], [2.3, 4.62, 0.18], [2.3, 6.08, 0.18], [-2.1, 6.08, 0.18], [[0, 0], [1, 0], [1, 1], [0, 1]]); s.ink(0xff6fa5, M.GLOW).box(0.1, 6.24, 0, 4.6, 0.09, 0.3).box(0.1, 4.4, 0, 4.6, 0.09, 0.3);
-    const v = new Kit(); const B = [[-2.3, 0.32], [-2.35, 0.7], [-2.1, 0.86], [-0.95, 0.94], [-0.42, 1.36], [-0.34, 1.36], [-0.72, 0.96], [0.9, 0.96], [2.2, 0.9], [2.42, 0.74], [2.4, 0.34], [1.9, 0.28], ...arc(1.42, 0.32, 0.4, 0, PI, 8), [1, 0.26], [-0.95, 0.26], ...arc(-1.42, 0.32, 0.4, 0, PI, 8), [-1.9, 0.28]]; v.ink(0xffffff, M.TINT).plate(B, null, 1.7, v.mat(0, 0, -0.85)); v.ink(0x1c1a22); for (const x of [-1.42, 1.42]) for (const z of [-0.78, 0.78]) v.cyl(x, 0.34, z - 0.1, 0.34, 0.34, 0.2, 14, PI / 2); v.ink(0xf4f4f4, M.METAL); for (const x of [-1.42, 1.42]) for (const z of [0.89]) v.cyl(x, 0.34, z, 0.17, 0.17, 0.02, 12, PI / 2); v.box(0, 0.5, 0.86, 3.4, 0.05, 0.02); v.ink(0x7a3040).box(0.05, 0.8, 0, 1.4, 0.32, 1.4); v.ink(0xfff6d8, M.GLOW).box(-2.34, 0.55, 0.55, 0.05, 0.14, 0.3).box(-2.34, 0.55, -0.55, 0.05, 0.14, 0.3); v.ink(0xff3a4a, M.GLOW).box(2.42, 0.6, 0.6, 0.04, 0.12, 0.4).box(2.42, 0.6, -0.6, 0.04, 0.12, 0.4);
-    return { floor: 0.2, list: [side({ L: 12, off: 3, geo: p, mir: 1, far: 210, at: (k, s, r) => ({ x: s * (9 + r * 1.6), y: 0, z: -r * 4, yaw: r * 6, s: 0.95 + r * 0.35 }) }), side({ L: 6, geo: g, mir: 1, far: 130, at: () => ({ x: 0, y: 0, z: 0 }) }), side({ L: 36, off: 18, geo: l, mir: 1, far: 190, at: () => ({ x: 0, y: 0, z: 0 }) }), side({ L: 96, off: 20, geo: c, mir: 1, far: 280, at: (k, s, r) => ({ x: s * (165 + r * 60), y: -1, z: -r * 20, s: 0.75 + r * 0.4 }) }), side({ L: 74, off: 48, geo: s, mir: 1, far: 190, at: (k, s, r) => ((k + (s > 0 ? 1 : 0)) % 2 ? { x: s * 10.6, y: 0, z: 0, yaw: -s * 0.25 } : null) }), side({ L: 44, off: 26, geo: v, mir: 1, far: 150, at: (k, s, r) => (r < 0.5 ? { x: s * 6.05, y: 0, z: 0, yaw: PI / 2, s: 1 } : null) })] };
-  },
-  back() {
-    const H = 7.4, a = new Kit(); a.ink(0xecdf9c, M.PAPER).quad([6.2, 0, -6], [6.2, 0, 0], [6.2, H, 0], [6.2, H, -6]); a.ink(0xb9a96a).box(6.17, 0, -3, 0.06, 0.17, 6).box(6.17, H - 0.1, -3, 0.08, 0.1, 6); a.ink(0xe9e2c4).box(6.18, 0.34, -1.9, 0.03, 0.2, 0.13);
-    const o = new Kit(); o.ink(0xecdf9c, M.PAPER).quad([13.4, 0, -6], [13.4, 0, 0], [13.4, H, 0], [13.4, H, -6]).quad([13.4, 0, -0.02], [6.2, 0, -0.02], [6.2, H, -0.02], [13.4, H, -0.02]).quad([6.2, 0, -5.98], [13.4, 0, -5.98], [13.4, H, -5.98], [6.2, H, -5.98]); o.box(6.45, 0, -0.35, 0.5, H, 0.7).box(6.45, 0, -5.65, 0.5, H, 0.7).box(6.45, 5.2, -3, 0.5, H - 5.2, 5); o.ink(0xb9a96a).box(13.36, 0, -3, 0.06, 0.17, 6);
-    const c = new Kit(); c.ink(0xe2dab4, M.CEIL).quad([0, H, 0], [0, H, -6], [13.4, H, -6], [13.4, H, 0], [[0, 0], [0, 6], [13.4, 6], [13.4, 0]]);
-    const e = new Kit(); e.ink(0x2f6f3f).box(0, 0, 0, 1.15, 0.42, 0.09); e.ink(0xffffff, M.SIGN).quad([-0.52, 0.04, 0.05], [0.52, 0.04, 0.05], [0.52, 0.38, 0.05], [-0.52, 0.38, 0.05], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    const h = new Kit(); h.ink(0xb97f4a).box(0, 0.44, 0, 0.44, 0.05, 0.44).box(0, 0.62, -0.2, 0.42, 0.34, 0.04); h.ink(0x3a3a3a, M.METAL); for (const x of [-0.18, 0.18]) h.box(x, 0, 0.18, 0.035, 0.44, 0.035).box(x, 0, -0.2, 0.035, 0.95, 0.035);
-    const open = (k, s) => hsh(k * 3.1 + s * 7.7) < 0.24;
-    return { floor: 0, list: [side({ L: 6, geo: a, far: 120, at: (k, s) => (open(k, s) ? null : { x: 0, y: 0, z: 0 }) }), side({ L: 6, geo: o, far: 120, at: (k, s) => (open(k, s) ? { x: 0, y: 0, z: 0 } : null) }), side({ L: 6, geo: c, far: 120, at: () => ({ x: 0, y: 0, z: 0 }) }), { L: 54, off: 22, geo: e, at: (k, s, r) => ({ x: r < 0.5 ? 4.6 : -4.6, y: 6.7, z: 0 }) }, side({ L: 48, off: 34, geo: h, at: (k, s, r) => (r < 0.5 ? { x: s * 5.5, y: 0, z: 0, yaw: r * 8, s: 1.1 } : null) })] };
-  },
-  stage() {
-    const v = new Kit(), H = 9.6; v.ink(0xa3161c, M.VELVET); const N = 26; for (let k = 0; k < N; k++) { const f = (q) => { const t = q / N * 8; return [6.7 + Math.sin(t * 5.5) * 0.17 + Math.sin(t * 13 + 1) * 0.05, -t, Math.cos(t * 5.5)]; }, a = f(k), b = f(k + 1); const na = [-1, 0, a[2] * 0.85], nb = [-1, 0, b[2] * 0.85], la = Math.hypot(...na), lb = Math.hypot(...nb); const q = [v.v(b[0], 0.22, b[1], nb[0] / lb, 0, nb[2] / lb, -b[1], 0), v.v(a[0], 0.22, a[1], na[0] / la, 0, na[2] / la, -a[1], 0), v.v(a[0], H, a[1], na[0] / la, 0, na[2] / la, -a[1], H), v.v(b[0], H, b[1], nb[0] / lb, 0, nb[2] / lb, -b[1], H)]; v.i.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
-    v.ink(0xd8ab4c, M.METAL).box(6.66, 0.12, -4, 0.36, 0.13, 8); v.ink(0x8a1016, M.VELVET); for (let k = 0; k < 2; k++) { const z0 = -k * 4, n = 8; for (let j = 0; j < n; j++) { const t0 = j / n, t1 = (j + 1) / n, d0 = Math.sin(t0 * PI) * 1.1, d1 = Math.sin(t1 * PI) * 1.1; v.quad([6.35, H - 1.1 - d1, z0 - t1 * 4], [6.35, H - 1.1 - d0, z0 - t0 * 4], [6.5, H, z0 - t0 * 4], [6.5, H, z0 - t1 * 4]); v.k = [0.66, 0.42, 0.1, M.METAL]; v.quad([6.33, H - 1.24 - d1, z0 - t1 * 4], [6.33, H - 1.24 - d0, z0 - t0 * 4], [6.34, H - 1.08 - d0, z0 - t0 * 4], [6.34, H - 1.08 - d1, z0 - t1 * 4]); v.ink(0x8a1016, M.VELVET); } }
-    v.ink(0x1a0c0c).quad([0, H + 1.6, 0], [0, H + 1.6, -8], [6.9, H, -8], [6.9, H, 0]); v.ink(0x7a5a24, M.METAL).box(3.4, H + 0.55, 0, 7, 0.12, 0.16);
-    const b = new Kit(); b.ink(0xd8ab4c, M.METAL).box(6.45, 0, 2.6, 0.55, 9.6, 0.4).box(6.45, 0, -2.6, 0.55, 9.6, 0.4); b.ink(0xefe2c4).lathe(6.6, 3.6, 0, [[0, -0.7], [0.5, -0.55], [1.5, 0], [1.9, 0.12], [1.9, 0.75], [1.78, 0.86], [1.7, 0.86], [1.7, 0.1], [0, 0.1]], 16, PI, PI); b.ink(0xd8ab4c, M.METAL).lathe(6.6, 3.6, 0, [[1.92, 0.1], [2.02, 0.16], [1.92, 0.24]], 16, PI, PI).lathe(6.6, 3.6, 0, [[1.92, 0.74], [2.0, 0.82], [1.9, 0.9], [1.7, 0.9]], 16, PI, PI); b.ink(0x2a0a0c).quad([6.62, 3.7, -2], [6.62, 3.7, 2], [6.62, 6.6, 2], [6.62, 6.6, -2]); b.ink(0xffd99a, M.GLOW).ball(6.3, 5.6, 0, 0.13, 2).ball(6.3, 5.4, 0.3, 0.1, 2).ball(6.3, 5.4, -0.3, 0.1, 2); b.ink(0x7a1218, M.VELVET).quad([6.5, 3.8, -2.3], [6.5, 3.8, -1.4], [6.5, 6.9, -0.5], [6.5, 6.9, -2.3]).quad([6.5, 3.8, 1.4], [6.5, 3.8, 2.3], [6.5, 6.9, 2.3], [6.5, 6.9, 0.5]);
-    const f = new Kit(); f.ink(0xc9a24a, M.METAL).geo(new THREE.SphereGeometry(0.26, 10, 6, 0, PI, 0, PI / 2), f.mat(0, 0, 0, 0, -PI / 2)); f.ink(0xffe2ac, M.GLOW).ball(-0.06, 0.1, 0, 0.09, 1);
-    const c = new Kit(); c.ink(0xd8ab4c, M.METAL).cyl(0, 0, 0, 0.03, 0.03, 2.2, 6).torus(0, 0, 0, 1.3, 0.05, 6, 28, PI * 2, PI / 2).torus(0, 0.55, 0, 0.75, 0.045, 6, 22, PI * 2, PI / 2); c.ink(0xffe6b8, M.GLOW); for (let k = 0; k < 12; k++) { const a = k / 12 * PI * 2; c.ball(Math.cos(a) * 1.3, 0.14, Math.sin(a) * 1.3, 0.075, 1); } for (let k = 0; k < 7; k++) { const a = k / 7 * PI * 2; c.ball(Math.cos(a) * 0.75, 0.68, Math.sin(a) * 0.75, 0.065, 1); } c.ink(0xffffff, M.GLOSS); for (let k = 0; k < 18; k++) { const a = k / 18 * PI * 2; c.geo(new THREE.OctahedronGeometry(0.075), c.mat(Math.cos(a) * 1.3, -0.17, Math.sin(a) * 1.3, 0, 0, 0, 1, 1.8, 1)); }
-    return { floor: 0.36, list: [side({ L: 8, geo: v, mir: 1, far: 130, at: () => ({ x: 0, y: 0, z: 0 }) }), side({ L: 32, off: 12, geo: b, mir: 1, far: 130, at: () => ({ x: 0, y: 0, z: 0 }) }), side({ L: 3, geo: f, mir: 1, far: 70, at: (k, s) => ({ x: s * 5.95, y: 0, z: 0 , yaw: 0 }), side: true }), { L: 32, off: 28, geo: c, mir: 1, far: 130, at: () => ({ x: 0, y: 8.2, z: 0, s: 1.25 }) }] };
-  },
+/* Every part remembers how it was made, so that a plainer one can be made for far away and for the image in the floor. */
+const PLAIN = {
+  rbox: (k, [x, y, z, w, h, d, b, rx, ry, rz]) => k.geo(new THREE.BoxGeometry(w, h, d), k.mat(x, y + h / 2, z, rx, ry, rz)),
+  ball: (k, [x, y, z, r, d, ...o]) => k.ball(x, y, z, r, Math.min(d == null ? 3 : d, r < 0.14 ? 0 : r < 0.4 ? 1 : 2), ...o),
+  cyl: (k, [x, y, z, r0, r1, h, n, ...o]) => { const r = Math.max(r0, r1); return k.cyl(x, y, z, r0, r1, h, Math.min(n || 14, r < 0.06 ? 3 : r < 0.2 ? 6 : r < 0.6 ? 10 : 16), ...o); },
+  turn: (k, [x, y, z, pts, n, ...o]) => { const R = Math.max(...pts.map(q => q[0])), min = Math.max(0.05, R * 0.14); let l = pts[0]; const P = pts.filter((q, i) => { if (i && i < pts.length - 1 && Math.hypot(q[0] - l[0], q[1] - l[1]) < min) return false; l = q; return true; }); return k.turn(x, y, z, P, Math.min(n || 18, Math.round(6 + R * 8)), ...o); },
+  torus: (k, [x, y, z, R, r, a, b, A, ...o]) => k.torus(x, y, z, R, r, r < 0.07 ? 3 : 5, Math.min(b || 32, Math.max(5, Math.round((R * 10 + 6) * (A || TAU) / TAU))), A, ...o),
+  tube: (k, [pts, r, n, m]) => k.tube(pts, r, n < 3 ? n : Math.ceil((n || 20) / 2), Math.min(m || 10, r < 0.06 ? 3 : r < 0.2 ? 5 : 10)),
+  loft: (k, [R, ring, cap, uz]) => { const th = (L, s, end) => L.filter((_, i) => i % s === 0 || (end && i === L.length - 1)), n = R[0].length, m = R.length, a = n > 40 ? 3 : n > 12 ? 2 : 1, b = m > 20 ? 3 : m > 12 ? 2 : 1; return k.loft(th(R, b, true).map(q => th(q, a, !ring)), ring, cap, uz); },
+  crown: (k, [x, y, z, r, n, cols, seed]) => k.crown(x, y, z, r, Math.round(n * 0.45), cols, seed, 1.4),
+  feather: (k, [x, y, z, a, len, w, up, droop, n]) => k.feather(x, y, z, a, len, w, up, droop, Math.ceil(n * 0.55)),
+  frond: (k, [x, y, z, a, len, w, up, droop]) => k.frond(x, y, z, a, len, w, up, droop, 3),
 };
-/** the way out of each world, seen from inside it */
-/** gates with an arch for a top */
-export const ROUND = ["aero", "pool", "vapor", "stage"];
-export const GATES = {
-  mall() { const k = new Kit(); k.ink(0x2b3a3f, M.METAL); frame(k, 0.34, 0.5); k.ink(0xc9c4b0, M.TILE).box(-DOOR.w - 0.9, 0, 0, 1.1, 7, 0.9).box(DOOR.w + 0.9, 0, 0, 1.1, 7, 0.9).box(0, DOOR.h + 0.34, 0, DOOR.w * 2 + 2.9, 1.25, 0.9); k.ink(0xffffff, M.SIGN).quad([-1.6, DOOR.h + 0.5, 0.47], [1.6, DOOR.h + 0.5, 0.47], [1.6, DOOR.h + 1.45, 0.47], [-1.6, DOOR.h + 1.45, 0.47], [[0, 0], [1, 0], [1, 1], [0, 1]]); return k; },
-  aero() { const k = new Kit(); k.ink(0xf7fbff, M.GLOSS); frame(k, 0.5, 0.7, true); return k; },
-  dream() { const k = new Kit(); k.ink(0xfffaf4); frame(k, 0.42, 0.7); k.box(0, DOOR.h + 0.42, 0, DOOR.w * 2 + 1.5, 0.3, 1); k.ink(0xff9fc4); k.box(DOOR.w + 0.55, 0.04, 3.4, 0.22, DOOR.h - 0.08, 6.6, -0.16); k.ink(0xe0b04a, M.METAL).ball(DOOR.w + 0.9, 2.5, 6.0, 0.2, 2); return k; },
-  pool() { const k = new Kit(); k.ink(0xf1f6f2, M.TILE); frame(k, 0, 0.8, true, 6.5, 7.6); return k; },
-  vapor() { const k = new Kit(); k.ink(0xe8c9cf); frame(k, 0, 1.4, true, 9.5, 8.2); k.ink(0xfbeef2); k.box(0, 8.2, 0, 19.6, 0.4, 1.8); k.ink(0xffe2b0, M.GLOW).box(-DOOR.w - 0.5, 3, 0.74, 0.18, 0.5, 0.1).box(DOOR.w + 0.5, 3, 0.74, 0.18, 0.5, 0.1); return k; },
-  back() { const k = new Kit(); k.ink(0xecdf9c, M.PAPER); frame(k, 0, 0.5, false, 6.4, 7.5); k.ink(0xa3161c, M.VELVET); for (const s of [-1, 1]) for (let j = 0; j < 7; j++) { const x0 = s * (DOOR.w - 0.9 + j * 0.2), x1 = s * (DOOR.w - 0.9 + (j + 1) * 0.2), z0 = 0.4 + (j % 2) * 0.14, z1 = 0.4 + ((j + 1) % 2) * 0.14; k.quad([x0, 0.05, z0], [x1, 0.05, z1], [x1, DOOR.h + 0.2, z1], [x0, DOOR.h + 0.2, z0]); } k.ink(0xd8ab4c, M.METAL).box(0, DOOR.h + 0.15, 0.5, DOOR.w * 2 + 1.6, 0.12, 0.12); return k; },
-  stage() { const k = new Kit(); k.ink(0xd8ab4c, M.METAL); frame(k, 0.5, 0.7, true); return k; },
+const total = (L, a, b) => { let s = 0; for (let i = a; i < b; i++) s += L[i]; return s; };
+for (const n of ["quad", "box", "rbox", "geo", "cyl", "ball", "turn", "torus", "tube", "plate", "loft", "frond", "feather", "crown"]) { const f = Kit.prototype[n]; Kit.prototype[n] = function (...a) { if (this.deep) return f.apply(this, a); const e = { n, a, k: this.k, v: this.p.length / 3, i: this.i.length }; this.deep = 1; f.apply(this, a); this.deep = 0; e.v1 = this.p.length / 3; e.i1 = this.i.length; e.s = total(this.u, e.v * 2, e.v1 * 2); this.log.push(e); return this; }; }
+/** the plainer one (only: just these kinds of part). What was put together by hand, or changed afterwards, is copied (a fluffy thing keeps one in `sparse` of its hairs) */
+Kit.prototype.low = function (only) {
+  const q = new Kit(), copy = (v, v1, i, i1, k) => { const b = q.p.length / 3 - v; for (const [n, w] of [["p", 3], ["n", 3], ["u", 2], ["c", 4], ["b", 1]]) for (let e = v * w; e < v1 * w; e++) q[n].push(this[n][e]); for (let e = i; e < i1; e += 3) if (!k || (e / 3) % k === 0) q.i.push(this.i[e] + b, this.i[e + 1] + b, this.i[e + 2] + b); }; let v = 0, i = 0;
+  for (const e of this.log) { if (e.v > v) copy(v, e.v, i, e.i, only ? 0 : this.sparse); if (PLAIN[e.n] && (!only || only.includes(e.n)) && Math.abs(total(this.u, e.v * 2, e.v1 * 2) - e.s) < 1e-6) { q.k = e.k; PLAIN[e.n](q, e.a); } else copy(e.v, e.v1, e.i, e.i1); v = e.v1; i = e.i1; }
+  if (this.p.length / 3 > v) copy(v, this.p.length / 3, i, this.i.length, only ? 0 : this.sparse); return q;
 };
+/** points on an ellipse arc */
+export const arc = (cx, cy, r, a0, a1, n, ry) => Array.from({ length: n + 1 }, (_, k) => { const a = a0 + (a1 - a0) * k / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * (ry || r)]; });
+
+/** Take a mesh apart. What is too big is cut, the triangles are gathered into lumps about `cell` metres across, and every lump gets a back
+    and sides of the raw stuff (`core`), at most `thick` deep, never deeper than the thing itself. aG = the middle of the lump, and a number of
+    its own. skip: styles to leave out. guts: a kit of small whole things (bit() between them) that were inside all along.
+    A generator, so that it can be done a few milliseconds at a time */
+const FLAT = new Set([M.LEAF, M.VELVET, M.GLOW, M.SPIN, M.SIGN, M.FLUFF, M.CLOUD, M.GUM]);
+export function* crushing(g, cell, thick, core, skip, guts) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv.array, C = g.attributes.aC.array, I = g.index.array, bits = g.bits, parts = g.parts || [0], nv0 = P.length / 3, W = 12; let step = 0;
+  /* corners in rows of 12 (place, normal, uv, colour, style); vp: which solid each belongs to */
+  let V = new Float32Array(Math.max(nv0 * 3, 3000) * W), nv = nv0; const vp = Array.from({ length: nv0 }, () => 0); for (let k = 0, i = 0; i < nv0; i++) { while (k + 1 < parts.length && parts[k + 1] <= i) k++; vp[i] = k; const o = i * W; V[o] = P[i * 3]; V[o + 1] = P[i * 3 + 1]; V[o + 2] = P[i * 3 + 2]; V[o + 3] = N[i * 3]; V[o + 4] = N[i * 3 + 1]; V[o + 5] = N[i * 3 + 2]; V[o + 6] = U[i * 2]; V[o + 7] = U[i * 2 + 1]; V[o + 8] = C[i * 4]; V[o + 9] = C[i * 4 + 1]; V[o + 10] = C[i * 4 + 2]; V[o + 11] = C[i * 4 + 3]; }
+  const d2 = (a, b) => { a *= W; b *= W; const x = V[a] - V[b], y = V[a + 1] - V[b + 1], z = V[a + 2] - V[b + 2]; return x * x + y * y + z * z; }, areaOf = (a, b, c) => { a *= W; b *= W; c *= W; const x = V[b] - V[a], y = V[b + 1] - V[a + 1], z = V[b + 2] - V[a + 2], u = V[c] - V[a], v = V[c + 1] - V[a + 1], w = V[c + 2] - V[a + 2]; return Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u) / 2; };
+  const S = []; let area = 0; for (let i = 0; i < I.length; i += 3) { if (skip && skip.includes(C[I[i] * 4 + 3])) continue; area += areaOf(I[i], I[i + 1], I[i + 2]); S.push(I[i], I[i + 1], I[i + 2]); } yield;
+  /* cut: always across the longest side, at the same place for both neighbours */
+  const T = [], lim = Math.max(cell * 0.95, Math.sqrt(area / 420)) ** 2, mids = new Map();
+  const half = (a, b) => { const oa = a * W, ob = b * W; if ((V[oa] - V[ob] || V[oa + 1] - V[ob + 1] || V[oa + 2] - V[ob + 2]) > 0) return half(b, a); const key = a * 1e6 + b; let m = mids.get(key); if (m != null) return m; if ((nv + 1) * W > V.length) { const n = new Float32Array(V.length * 2); n.set(V); V = n; } m = nv++; const o = m * W, k = 0.36 + 0.28 * hsh(V[oa] * 3.1 + V[ob + 1] * 7.7 + V[oa + 2] * 1.3 + V[ob]); for (let j = 0; j < 11; j++) V[o + j] = V[oa + j] + (V[ob + j] - V[oa + j]) * k; V[o + 11] = V[oa + 11]; vp[m] = vp[a]; mids.set(key, m); return m; };
+  const cut = (a, b, c, dep) => { const x = d2(a, b), y = d2(b, c), z = d2(c, a), m = Math.max(x, y, z); if (m < lim || dep > 9) { T.push(a, b, c); return; } if (m === y) { const t = a; a = b; b = c; c = t; } else if (m === z) { const t = c; c = b; b = a; a = t; } const h = half(a, b); cut(a, h, c, dep + 1); cut(h, b, c, dep + 1); };
+  if (bits) for (const i of S) T.push(i); else for (let i = 0; i < S.length; i += 3) { cut(S[i], S[i + 1], S[i + 2], 0); if (++step % 60 === 0) yield; } yield;
+  /* gather */
+  const n = T.length / 3, id = new Int32Array(n), mx = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = T[i * 3] * W, b = T[i * 3 + 1] * W, c = T[i * 3 + 2] * W; for (let j = 0; j < 3; j++) mx[i * 3 + j] = (V[a + j] + V[b + j] + V[c + j]) / 3; } let L = 0;
+  if (bits) { const mp = new Map(); for (let i = 0; i < n; i++) { const e = bits[T[i * 3]]; let q = mp.get(e); if (q == null) mp.set(e, (q = L++)); id[i] = q; } }
+  else { const far = (cell * 0.9) ** 2, st = 1 + ((n * 0.618) | 0) | 1, sd = []; for (let k = 0, i = 0; k < n && sd.length < 390; k++, i = (i + st) % n) { const x = mx[i * 3], y = mx[i * 3 + 1], z = mx[i * 3 + 2]; let ok = true; for (let e = 0; e < sd.length; e += 3) if ((sd[e] - x) ** 2 + (sd[e + 1] - y) ** 2 + (sd[e + 2] - z) ** 2 < far) { ok = false; break; } if (ok) sd.push(x, y, z); if (k % 400 === 399) yield; } L = sd.length / 3; for (let i = 0; i < n; i++) { const x = mx[i * 3], y = mx[i * 3 + 1], z = mx[i * 3 + 2]; let b = 0, bd = 1e9; for (let e = 0; e < sd.length; e += 3) { const q = (sd[e] - x) ** 2 + (sd[e + 1] - y) ** 2 + (sd[e + 2] - z) ** 2; if (q < bd) { bd = q; b = e / 3; } } id[i] = b; if (i % 400 === 399) yield; } }
+  const G = new Float32Array(L * 4); for (let i = 0; i < n; i++) { const w = areaOf(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]) + 1e-7, q = id[i] * 4; for (let j = 0; j < 3; j++) G[q + j] += mx[i * 3 + j] * w; G[q + 3] += w; } for (let k = 0; k < L; k++) { const q = k * 4; for (let j = 0; j < 3; j++) G[q + j] /= G[q + 3] || 1; G[q + 3] = hsh(k * 1.93 + 0.7); } yield;
+  /* how deep the stuff can be here: not through to the other side of the same solid */
+  const deep = new Map(), depth = (v) => { const o = v * W, p = vp[v], a = Math.round(V[o + 3] * 6), b = Math.round(V[o + 4] * 6), c = Math.round(V[o + 5] * 6), key = p * 4096 + (a + 6) * 256 + (b + 6) * 16 + c + 6; let t = deep.get(key); if (t != null) return t; const i0 = parts[p], i1 = p + 1 < parts.length ? parts[p + 1] : nv0, st = Math.max(1, Math.floor((i1 - i0) / 60)), l = Math.hypot(a, b, c) || 1; let lo = 1e9, hi = -1e9; for (let i = i0; i < i1; i += st) { const q = (P[i * 3] * a + P[i * 3 + 1] * b + P[i * 3 + 2] * c) / l; if (q < lo) lo = q; if (q > hi) hi = q; } t = hi - lo > 0.004 ? Math.min(thick, (hi - lo) * 0.4) : thick; deep.set(key, t); return t; };
+  let cap = Math.max(1200, n * 5), nn = 0; let A = { position: [3], normal: [3], uv: [2], aC: [4], aG: [4] }; for (const k in A) A[k][1] = new Float32Array(cap * A[k][0]); const ix = []; _c.set(core == null ? 0xcfc8ba : core); const K = [_c.r, _c.g, _c.b, M.CORE];
+  const put = (x, y, z, a, b, c, u, v, k, ko, l) => { if (nn >= cap) { cap *= 2; for (const e in A) { const q = new Float32Array(cap * A[e][0]); q.set(A[e][1]); A[e][1] = q; } } const p = A.position[1], m = A.normal[1], w = A.uv[1], c4 = A.aC[1], g4 = A.aG[1], i = nn * 3, j = nn * 4; p[i] = x; p[i + 1] = y; p[i + 2] = z; m[i] = a; m[i + 1] = b; m[i + 2] = c; w[nn * 2] = u; w[nn * 2 + 1] = v; for (let e = 0; e < 4; e++) { c4[j + e] = k[ko + e]; g4[j + e] = G[l * 4 + e]; } return nn++; };
+  const seen = new Map(), pos = new Map(), E = new Map(), pid = (v) => { const o = v * W, k = (Math.round(V[o] * 400) + 65536) * 17179869184 + (Math.round(V[o + 1] * 400) + 65536) * 131072 + Math.round(V[o + 2] * 400) + 65536; let q = pos.get(k); if (q == null) pos.set(k, (q = pos.size)); return q; };
+  for (let i = 0; i < n; i++) {
+    const l = id[i], t = [T[i * 3], T[i * 3 + 1], T[i * 3 + 2]], solid = thick && !FLAT.has(V[t[0] * W + 11]), F = t.map(v => { const k = v * 1024 + l; let q = seen.get(k); if (q == null) { const o = v * W; q = put(V[o], V[o + 1], V[o + 2], V[o + 3], V[o + 4], V[o + 5], V[o + 6], V[o + 7], V, o + 8, l); if (solid) { const e = depth(v) / (Math.hypot(V[o + 3], V[o + 4], V[o + 5]) || 1); put(V[o] - V[o + 3] * e, V[o + 1] - V[o + 4] * e, V[o + 2] - V[o + 5] * e, -V[o + 3], -V[o + 4], -V[o + 5], V[o + 6], V[o + 7], K, 0, l); } seen.set(k, q); } return q; });
+    ix.push(F[0], F[1], F[2]); if (solid) { ix.push(F[0] + 1, F[2] + 1, F[1] + 1); const p = t.map(pid); for (let e = 0; e < 3; e++) { const a = p[e], b = p[(e + 1) % 3], k = (l * 1048576 + Math.min(a, b)) * 1048576 + Math.max(a, b), o = E.get(k); if (o) o[0]++; else E.set(k, [1, F[e], F[(e + 1) % 3], l, F[(e + 2) % 3]]); } }
+    if (i % 120 === 119) yield;
+  } yield;
+  const inset = Math.min(0.06, cell * 0.014); for (const [k, a, b, l, m] of E.values()) if (k === 1) { const p = A.position[1], q = (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], x = q(a), y = q(b), z = q(a + 1), w = q(b + 1), f = unit(cross(sub(y, x), sub(z, x))), u = A.uv[1], i3 = sub(q(m), x), side = i3[0] * f[0] + i3[1] * f[1] + i3[2] * f[2] > 0 ? inset : -inset, r = [[x, a], [z, a], [w, b], [y, b]].map(([c, i]) => put(c[0] + f[0] * side, c[1] + f[1] * side, c[2] + f[2] * side, f[0], f[1], f[2], u[i * 2], u[i * 2 + 1], K, 0, l)); ix.push(r[0], r[1], r[2], r[0], r[2], r[3]); if (++step % 200 === 0) yield; }
+  const out = new THREE.BufferGeometry(); let J = Object.fromEntries(Object.entries(A).map(([k, [s, a]]) => [k, [s, a.slice(0, nn * s)]]));
+  if (guts) { const g2 = guts.build(), n2 = g2.attributes.position.count, b2 = g2.bits, X = new Map(), q2 = new Float32Array(n2 * 4), p2 = g2.attributes.position.array; for (let i = 0; i < n2; i++) { const e = X.get(b2[i]) || [0, 0, 0, 0]; for (let j = 0; j < 3; j++) e[j] += p2[i * 3 + j]; e[3]++; X.set(b2[i], e); } for (let i = 0; i < n2; i++) { const e = X.get(b2[i]); for (let j = 0; j < 3; j++) q2[i * 4 + j] = e[j] / e[3]; q2[i * 4 + 3] = hsh(b2[i] * 2.37 + 0.3); } g2.setAttribute("aG", new THREE.BufferAttribute(q2, 4)); for (const k in J) { const a = J[k][1], b = g2.attributes[k].array, c = new Float32Array(a.length + b.length); c.set(a); c.set(b, a.length); J[k][1] = c; } for (const i of g2.index.array) ix.push(i + nn); }
+  for (const k in J) out.setAttribute(k, new THREE.BufferAttribute(J[k][1], J[k][0])); out.setIndex(ix); out.lumps = L; return out;
+}

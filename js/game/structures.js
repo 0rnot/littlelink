@@ -1,6 +1,6 @@
 /* SHATTER RUN // structures.js — the glass things of each world, and the one big thing at the end of it.
    Every builder puts tiles into one group (a few use two). `foot` tiles hold the rest up; blocks.js works out what falls. */
-import { T, SH } from "./blocks.js?v=53";
+import { T, SH } from "./blocks.js?v=54";
 const R = (a, b) => a + Math.random() * (b - a), I = (n) => Math.random() * n | 0, side = () => (Math.random() < 0.5 ? -1 : 1), PI = Math.PI, TAU = PI * 2;
 
 /* S: { B, z, hp: strength of a foot, col(t): glass colour 0..1, fr, fr2: frame colours, lamp, lamp2 } */
@@ -199,8 +199,8 @@ export function rushRow(S, w, k) {
 }
 /** something small on its own by the road: nobody has to break it */
 export function trinket(S, w) {
-  const s = side(), x = s * R(2.2, 4), g = S.B.group(x, 0, S.z, { lone: true, shade: 0.3 }), h = R(0.7, 1.2), v = I(4);
-  S.B.add(g, 0, h / 2, 0, 0.6, h, 0.6, { c: S.fr, t: T.FRAME, hp: 1e6, stat: 1, snd: 1 });
+  const s = side(), x = s * R(2.2, 4), g = S.B.group(x, 0, S.z, { prop: true, shade: 0.3 }), h = R(0.7, 1.2), v = I(4), f = (y, a, b, o) => S.B.add(g, 0, y + b / 2, 0, a, b, a, Object.assign({ c: S.fr, t: T.FRAME, snd: 1 }, o));
+  f(0, 0.74, 0.12, { anc: 1 }); f(0.12, 0.54, h - 0.22, { hp: 2 }); f(h - 0.1, 0.72, 0.1);
   if (v === 0) S.B.add(g, 0, h + 0.55, 0, 0.5, 1.1, 0.5, { c: S.col(Math.random()), s: SH.BOTTLE, snd: 2 }); else if (v === 1) S.B.add(g, 0, h + 0.5, 0, 0.7, 1, 0.7, { c: S.col(Math.random()), s: SH.GOBLET, snd: 2 }); else if (v === 2) S.B.add(g, 0, h + 0.42, 0, 0.8, 0.8, 0.8, { c: S.lamp, t: T.LAMP, s: SH.BALL, snd: 2 }); else S.B.add(g, 0, h + 0.5, 0, 0.7, 0.95, 0.3, { c: S.col(Math.random()), snd: 0 });
-  if (Math.random() < 0.35) g.tiles[1].coin = 1; return g;
+  if (Math.random() < 0.35) g.tiles[3].coin = 1; return S.B.link(g);
 }

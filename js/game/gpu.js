@@ -16,22 +16,31 @@ export class Inst {
     g.instanceCount = 0;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   }
-  mesh(mat, order) { const m = new THREE.Mesh(this.geo, mat); m.frustumCulled = false; m.renderOrder = order; return m; }
-  begin() { this.n = 0; }
-  end() { this.geo.instanceCount = this.n; for (const at of this._at) { at.clearUpdateRanges(); if (this.n) { at.addUpdateRange(0, this.n * at.itemSize); at.needsUpdate = true; } } }
+  /** part: a second count, n2, for drawing only the first of them (and in a plainer shape, see plain) */
+  mesh(mat, order, part) { let g = this.geo; if (part) { g = this.geo2 = this.geo2 || Object.assign(new THREE.InstancedBufferGeometry(), { boundingSphere: this.geo.boundingSphere }); if (!g.index) { g.setIndex(this.geo.index); for (const k in this.geo.attributes) g.setAttribute(k, this.geo.attributes[k]); g.instanceCount = 0; } } const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = order; return m; }
+  /** the second count draws this shape instead */
+  plain(low) { const g = this.geo2; if (g) { g.setIndex(low.index); for (const k in low.attributes) g.setAttribute(k, low.attributes[k]); } }
+  begin() { this.n = this.n2 = 0; }
+  end() { this.geo.instanceCount = this.n; if (this.geo2) this.geo2.instanceCount = this.n2; for (const at of this._at) { at.clearUpdateRanges(); if (this.n) { at.addUpdateRange(0, this.n * at.itemSize); at.needsUpdate = true; } } }
 }
 
 /** uniforms every material shares (same objects, set once per frame) */
+/** broken glass, worked out once and kept: r how far it is to the crack between two splinters (half metres), g a number for every splinter. Repeats every six splinters */
+function crackMap(n = 256, N = 6) {
+  const h = (k) => { const s = Math.sin(k * 127.1 + 74.7) * 43758.5453; return s - Math.floor(s); }, P = Array.from({ length: N * N }, (_, k) => [h(k), h(k + 311), h(k + 617)]), out = new Uint8Array(n * n * 2); let o = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = (i + 0.5) / n * N, v = (j + 0.5) / n * N, I = Math.floor(u), J = Math.floor(v); let a = 9, b = 9, id = 0; for (let y = J - 1; y < J + 2; y++) for (let x = I - 1; x < I + 2; x++) { const p = P[((y + N) % N) * N + (x + N) % N], X = x + p[0] - u, Y = y + p[1] - v, d = X * X + Y * Y; if (d < a) { b = a; a = d; id = p[2]; } else if (d < b) b = d; } out[o++] = Math.min(255, (Math.sqrt(b) - Math.sqrt(a)) * 510); out[o++] = id * 255; }
+  const t = new THREE.DataTexture(out, n, n, THREE.RGFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
 export const U = {
   uTime: { value: 0 }, uCam: { value: new THREE.Vector3() },
   uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
   uAcc: { value: new THREE.Color() }, uAcc2: { value: new THREE.Color() },
   uFever: { value: 0 }, uBeat: { value: 0 }, uTheme: { value: 0 }, uFogD: { value: 118 }, uBright: { value: 0 }, uFall: { value: 1 },
   /* the world without glass, half size: what you see through a pane (post.js fills it) */
-  uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uRefr: { value: 0 }, uKey: { value: new THREE.Color(1, 1, 1) },
+  uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uRefr: { value: 0 }, uKey: { value: new THREE.Color(1, 1, 1) }, tCrack: { value: crackMap() },
 };
 export const HEAD = /* glsl */`
-  uniform float uTime, uFever, uBeat, uTheme, uFogD, uBright, uFall, uRefr; uniform vec3 uCam, uZen, uHor, uGround, uAcc, uAcc2, uKey; uniform vec2 uRes; uniform sampler2D uBack;
+  uniform float uTime, uFever, uBeat, uTheme, uFogD, uBright, uFall, uRefr; uniform vec3 uCam, uZen, uHor, uGround, uAcc, uAcc2, uKey; uniform vec2 uRes; uniform sampler2D uBack, tCrack;
   float h11(float p){ p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
   float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec3 rainbow(float t){ return .5 + .5 * cos(6.2832 * (vec3(0., .33, .67) + t)); }

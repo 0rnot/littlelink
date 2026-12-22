@@ -147,7 +147,7 @@
     let last = 0;
     function tick(t) {
       raf = requestAnimationFrame(tick);
-      if (t - last < 50) return; // ~20fps is plenty; save battery
+      if (t - last < 50 || document.body.classList.contains("game-on")) return; // ~20fps is plenty; save battery. Nobody sees it behind the game
       last = t;
       ctx.fillStyle = "rgba(5,5,5,0.18)";
       ctx.fillRect(0, 0, W, H);

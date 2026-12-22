@@ -2,11 +2,11 @@
    A tune is a handful of loops (songs.js, bank.js) that share one clock. A change of mood swaps or filters them on the beat, so the
    same record goes from "down the corridor" to "in your face" and back. Every other sound is a recording of a real thing.
    Panes that break play the chord of the moment, on the beat, climbing for as long as you keep going. */
-import { BANK, LOOPS } from "./bank.js?v=53";
-import { SONGS } from "./songs.js?v=53";
+import { BANK, LOOPS } from "./bank.js?v=54";
+import { SONGS } from "./songs.js?v=54";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), AHEAD = 0.14;
-const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=53", import.meta.url).href;
+const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=54", import.meta.url).href;
 
 /* attack, release, 1 = as long as it is written (blown, bowed) / 0 = rings until it is over (struck, plucked) */
 const ENV = { mal: [0.001, 0, 0], piano: [0.001, 0.2, 1], stb: [0.004, 0.35, 1], led: [0.02, 0.3, 1] };
@@ -180,6 +180,14 @@ export class Audio {
     if (B && this.now() < B.t) { this.big = null; const v = clamp(B.v * 1.25, 0.35, 1.25), to = this.hot; this.hit("bd", { r: B.land ? 0.72 : 0.95, g: v, w: 0.35, to }); this.hit("rk", { r: B.land ? 0.62 : 0.85, g: v * 0.7, w: 0.3, to }); this.hit("gl", { i: 5, r: 0.75, g: v * 0.7, to }); const N = Math.min(18, 3 + (B.n / 5 | 0) + (B.land ? 6 : 0)); for (let i = 0; i < N; i++) { const q = i / N; this.hit(Math.random() < 0.7 ? "gf" : "gl", { r: rnd(0.6, 1.5) * (1 - q * 0.15), g: v * rnd(0.3, 0.6) * (1 - q * 0.8), t: 0.05 + (B.land ? 2.1 : 1.3) * q * q + rnd(0, 0.07), p: rnd(-0.8, 0.8), w: 0.35, to: this.glh }); } if (B.land) { this.hit("cym", { r: 0.8, g: 0.4, w: 0.4, to }); this.hit("gong", { r: 0.8, g: 0.6, w: 0.5, to }); this.hit("bd", { r: 0.55, g: 0.9, t: 0.09, to }); } }
     if (!this.may("fl", 0.03)) return; const m = b.snd === 1; this.hit(m ? "mt" : Math.random() < 0.6 ? "gf" : "gl", { r: clamp(1.5 - 0.2 * k, 0.55, 1.5) * (m ? 0.8 : 1), g: clamp(0.18 + 0.08 * k, 0.2, 0.55), p, w: 0.26, to: m ? this.fx : this.gls }); if (b.kg > 60 && this.may("fb", 0.12)) this.hit("bd", { r: 1.1, g: 0.4, d: 0.6 });
   }
+  /** a piece of the place itself. st: what it is made of; kg 0: only dented */
+  wreck(st, kg, x, cx, far) {
+    const F = WRECK[st]; if (!this.ac || !F || !this.may("w" + st + (kg ? 1 : 0), kg ? 0.05 : 0.04)) return; const k = Math.log(kg + 1), q = clamp(1.15 - (far || 0) / 160, 0.3, 1); F.call(this, this.pan(x, cx), clamp(0.2 + 0.075 * k, 0.24, 0.78) * q, clamp(1.45 - 0.13 * k, 0.55, 1.45), kg > 0, k);
+  }
+  /** something tall arrives at the floor */
+  thud(st, kg, x, cx, far) {
+    if (!this.ac || !this.may("thd", 0.07)) return; const p = this.pan(x, cx), k = Math.log(kg + 1), v = clamp(0.1 + 0.09 * k, 0.15, 0.85) * clamp(1.15 - (far || 0) / 160, 0.3, 1), r = clamp(1.5 - 0.13 * k, 0.55, 1.4); this.hit("bd", { r, g: v * 0.8, d: 1.2, p }); if (st === "metal" || st === "lamp" || st === "car" || st === "cabinet") { this.hit("mt", { r: r * 0.75, g: v * 0.7, p }); this.hit("anv", { r: r * 0.8, g: v * 0.12, p }); } else if (st === "leaf" || st === "wood") { this.hit("shr", { r: 0.7, g: v * 0.5, p }); this.hit("wd", { r: r * 0.7, g: v * 0.6, p }); } else this.hit("rk", { r, g: v * 0.7, p });
+  }
   /** the feet give way */
   collapse(kg, n, land) {
     if (!this.ac) return; const v = clamp(0.18 + n / 55 + kg / 4500, 0.28, 1), B = this.band, to = this.hot; this.big = { n, land, v, t: this.now() + 1.6 }; this.hit("gl", { i: 2, r: 0.85, g: v, to: this.glh }); this.hit("gl", { r: 0.52, g: v, t: 0.03, lp: 3800, to }); this.hit("gl", { r: rnd(0.95, 1.2), g: v * 0.55, t: 0.1, p: rnd(-0.6, 0.6), to: this.glh }); this.hit("wd", { r: 0.6, g: v * 0.6, to }); this.hit("rk", { r: 0.95, g: v * 0.65, d: 0.7, to }); this.hit("bd", { r: 1.25, g: v * 0.6, d: 0.45, to });
@@ -190,6 +198,31 @@ export class Audio {
   }
 }
 
+/** p pan, v how loud, r how big (low = big), b broken (or only dented), k log kg */
+const WRECK = {
+  glass(p, v, r, b) { if (!b) { this.hit("gh", { r: 1.1, g: v, p }); return; } this.hit("gl", { r: r * 0.95, g: v * 1.05, p, to: this.gls }); this.hit("tomm", { r: r * 1.3, g: v * 0.5, d: 0.2, p }); for (let i = 0; i < 3; i++) this.hit(i ? "gf" : "gl", { r: rnd(1, 1.5), g: v * (0.45 - i * 0.1), p, t: 0.12 + i * 0.16 + rnd(0, 0.05), to: this.gls }); },
+  crystal(p, v, r, b) { this.hit("gh", { r: 1.7, g: v, p }); if (!b) return; this.hit("tree", { r: 1.3, g: v * 0.6, p, w: 0.4 }); for (let i = 0; i < 5; i++) this.hit(i & 1 ? "gf" : "gl", { r: rnd(1.2, 1.7), g: v * 0.5, p, t: i * 0.09 + rnd(0, 0.04), to: this.gls }); },
+  lamp(p, v, r, b) { this.hit("gh", { r: 1.5, g: v, p }); if (!b) return; this.hit("gl", { r: 1.45, g: v * 0.8, p, to: this.gls }); this.hit("mt", { r: 1.2, g: v * 0.4, p }); this.hit("ratF", { r: 2.6, g: v * 0.3, d: 0.09, hp: 2600, p, t: 0.03 }); },
+  gum(p, v, r, b) { this.hit("gl", { r: 1.2, g: v, p, to: this.gls }); if (!b) return; for (let i = 0; i < 9; i++) this.hit(i % 3 ? "clv" : "wbk", { r: rnd(0.9, 1.7), g: v * (0.42 - i * 0.03), p: clamp(p + rnd(-0.3, 0.3), -0.9, 0.9), t: 0.06 + i * 0.055 + rnd(0, 0.03), w: 0.08 }); this.hit("hbell", { r: 1.4, g: v * 0.5, p, t: 0.05 }); },
+  metal(p, v, r, b) { this.hit("mt", { r: r * (b ? 0.9 : 1.3), g: v * (b ? 1 : 0.6), p }); if (b) { this.hit("anv", { r: r * 0.9, g: v * 0.16, p }); this.hit("mt", { r: r * 1.3, g: v * 0.45, p, t: 0.13 }); this.hit("mt", { r: r * 1.5, g: v * 0.25, p, t: 0.27 }); } },
+  tile(p, v, r, b) { this.hit("gh", { r: 0.75, g: v * 0.9, p }); this.hit("caj", { r: 1.2, g: v * 0.6, p }); if (b) { this.hit("rk", { r: r * 1.15, g: v * 0.7, p }); for (let i = 0; i < 4; i++) this.hit("clv", { r: rnd(1.2, 2), g: v * 0.2, p, t: 0.12 + i * 0.07 + rnd(0, 0.04), w: 0.06 }); } },
+  stone(p, v, r, b) { this.hit("caj", { r: 0.8, g: v * 0.8, p }); if (b) { this.hit("rk", { r, g: v, p }); this.hit("bd", { r: 1.3, g: v * 0.5, d: 0.5, p }); } else this.hit("clv", { r: 0.7, g: v * 0.5, p }); },
+  pot(p, v, r, b) { this.hit("gh", { r: 0.85, g: v, p }); if (b) { this.hit("rk", { r: 1.5, g: v * 0.7, d: 0.4, p }); this.hit("shr", { r: 0.8, g: v * 0.5, p, t: 0.05 }); } },
+  wood(p, v, r, b) { this.hit("wd", { r: r * (b ? 0.95 : 1.4), g: v, p }); if (b) { this.hit("log", { r: r * 1.1, g: v * 0.6, p }); this.hit("sclap", { r: 0.8, g: v * 0.6, p, t: 0.02 }); this.hit("wd", { r: r * 1.35, g: v * 0.4, p, t: 0.14 }); } },
+  plastic(p, v, r, b) { this.hit("caj", { r: 1.6, g: v * 0.9, p }); if (b) { this.hit("sclap", { r: 0.7, g: v * 0.5, p }); this.hit("log", { r: 1.5, g: v * 0.4, p, t: 0.09 }); } },
+  leaf(p, v, r, b) { this.hit("shs", { r: 0.75, g: v * 0.8, p }); if (b) { this.hit("shr", { r: 0.85, g: v * 0.6, p, t: 0.03 }); this.hit("wd", { r: 0.8, g: v * 0.7, p }); this.hit("shs", { r: 0.6, g: v * 0.4, p, t: 0.2 }); } },
+  turf(p, v) { this.hit("tomm", { r: 0.8, g: v * 0.8, p }); this.hit("shs", { r: 0.6, g: v * 0.5, p }); },
+  carpet(p, v) { this.hit("tomm", { r: 0.7, g: v * 0.7, d: 0.2, p }); },
+  tower(p, v, r, b, k) { this.hit("gl", { r: 0.7, g: v * 0.8, p, to: this.gls }); this.hit("rk", { r: 0.6, g: v, p, w: 0.35 }); this.hit("bd", { r: 0.7, g: v * 0.9, p, w: 0.35 }); if (b) for (let i = 0; i < 6; i++) this.hit(i & 1 ? "rk" : "gf", { r: rnd(0.55, 1), g: v * (0.6 - i * 0.06), p, t: 0.2 + i * 0.2 + rnd(0, 0.08), w: 0.35 }); },
+  pop(p, v) { for (let i = 0; i < 3; i++) this.hit("sclap", { r: 1.35 + i * 0.2, g: 0.42 - i * 0.05, p, t: i * 0.06, w: 0.1 }); },
+  puff(p, v) { this.hit("shs", { r: 0.55, g: v * 0.9, p, w: 0.3 }); this.hit("cym", { r: 1.4, g: 0.05, d: 0.5, p, w: 0.4 }); },
+  duck(p, v, r, b) { this.hit("rub", { i: 0, r: 2.6, r2: 3.4, g: v * 0.9, d: 0.13, p }); if (b) { this.hit("rub", { i: 1, r: 3, r2: 1.9, g: v * 0.8, d: 0.22, p, t: 0.15 }); this.hit("caj", { r: 1.7, g: v * 0.6, p }); } },
+  car(p, v, r, b) { this.hit("mt", { r: 0.7, g: v, p }); if (b) { this.hit("gl", { r: 1, g: v * 0.9, p, to: this.gls }); this.hit("bd", { r: 1, g: v * 0.7, d: 0.7, p }); this.hit("mt", { r: 0.9, g: v * 0.6, p, t: 0.16 }); this.hit("mt", { r: 1.4, g: v * 0.4, p, t: 0.34 }); for (let i = 0; i < 6; i++) this.hit("hbell", { r: i & 1 ? 0.62 : 0.78, g: 0.07, d: 0.18, p, t: 0.5 + i * 0.17, w: 0.3 }); } },
+  plaster(p, v, r, b) { this.hit("caj", { r: 0.7, g: v * 0.9, p }); if (b) { this.hit("rk", { r: r * 0.95, g: v * 0.85, p, lp: 3400 }); this.hit("shr", { r: 0.6, g: v * 0.45, p, t: 0.12 }); this.hit("bd", { r: 1.2, g: v * 0.45, d: 0.5, p }); } },
+  panel(p, v, r, b) { this.hit("caj", { r: 1, g: v * 0.7, p }); if (b) { this.hit("shs", { r: 0.7, g: v * 0.5, p, t: 0.02 }); this.hit("caj", { r: 0.75, g: v * 0.7, p, t: 0.62 }); } },
+  cabinet(p, v, r, b) { this.hit("mt", { r: 0.62, g: v, p, lp: 3000 }); this.hit("caj", { r: 0.6, g: v * 0.7, p }); if (b) { this.hit("rat", { r: 0.8, g: v * 0.4, d: 0.25, p, t: 0.08 }); this.hit("mt", { r: 0.75, g: v * 0.6, p, t: 0.2, lp: 3600 }); } },
+  cloth(p, v, r, b) { this.hit("slap", { r: 0.8, g: v * 0.5, p }); if (b) { this.hit("ratF", { r: 1.5, g: v * 0.3, d: 0.3, p, lp: 5000 }); this.hit("shs", { r: 0.45, g: v * 0.9, p, t: 0.05, w: 0.25 }); this.hit("shr", { r: 0.5, g: v * 0.6, p, t: 0.35, w: 0.25 }); this.hit("bd", { r: 1.2, g: v * 0.3, d: 0.5, p, t: 0.75 }); } }
+};
 const SFX = {
   /* the hand */
   roll(o) { for (let i = 0; i < Math.min(8, o.n || 1); i++) this.hit("clv", { r: 1.45 - i * 0.05, g: 0.09 + i * 0.006, t: 0.05 + i * 0.052, w: 0.08 }); },
@@ -210,6 +243,8 @@ const SFX = {
   wood(o, p) { this.hit("wd", { r: 1.2, g: 0.34, p }); },
   floor(o, p) { if (this.may("fr", 0.06)) this.hit("log", { r: 1.3 - (o.r || 0.2), g: 0.13, p }); },
   puff(o, p) { this.hit("shs", { r: 0.8, g: 0.3, p }); },
+  pop1(o, p) { if (this.may("p1", 0.05)) this.hit("sclap", { r: 1.9, g: 0.12, p, w: 0.2 }); },
+  plip(o, p) { if (this.may("pl", 0.06)) { this.hit("oce", { r: 1.9, g: 0.4, d: 0.5, p }); this.hit("log", { r: 1.7, g: 0.12, p }); } },
   clack(o) { if (this.may("ck", 0.04)) this.hit("clv", { r: rnd(1.4, 1.6), g: 0.045 + 0.01 * Math.min(4, o.n || 1), w: 0.05 }); },
   swell(o) { this.hit("swell", { r: clamp(2.5 / (o.d || 2.5), 0.75, 1.6), g: 0.5, w: 0.3, to: this.hot }); },
   /* money */

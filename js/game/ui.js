@@ -1,10 +1,10 @@
 /* SHATTER RUN // ui.js — everything printed. In play the print belongs to the world you are in (a mall directory, enamel plates,
    a car radio…); the workbench is always the same green cutting mat. Words are English, one explaining line is Japanese. */
-import { WORLDS, BALL_T, STICKER_T, TOY_T, EXTRA_T, RARITY, BAG_T, W, HINT, SHOP_HINT, TUNES } from "./text.js?v=53";
-import { BALLS } from "./balls.js?v=53";
-import { STICKERS, STICKER_COL, TOYS, BAGS, MULT, ball, slotsOf, describe, stockOne, capsule, pick } from "./rack.js?v=53";
-import { ToyPics, Gacha } from "./toys.js?v=53";
-import { STAGES } from "./palette.js?v=53";
+import { WORLDS, BALL_T, STICKER_T, TOY_T, EXTRA_T, RARITY, BAG_T, W, HINT, SHOP_HINT, TUNES } from "./text.js?v=54";
+import { BALLS } from "./balls.js?v=54";
+import { STICKERS, STICKER_COL, TOYS, BAGS, MULT, ball, slotsOf, describe, stockOne, capsule, pick } from "./rack.js?v=54";
+import { ToyPics, Gacha } from "./toys.js?v=54";
+import { STAGES } from "./palette.js?v=54";
 
 const $ = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }, num = (n) => Math.round(n).toLocaleString("en-US");
 const ICON = { pause: '<svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z"/></svg>', snd: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2"/></svg>', off: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>' };

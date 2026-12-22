@@ -1,7 +1,7 @@
 /* SHATTER RUN // post.js — draw the world, copy it (so glass can bend it), draw the glass, a little glow, one last pass. */
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { U } from "./gpu.js?v=53";
+import { U } from "./gpu.js?v=54";
 
 const HF = (o) => new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: false, ...o }), MIP = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
 const quad = (uniforms, fragmentShader) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader }));
@@ -13,7 +13,7 @@ class Glow {
     this.pick = quad({ t: { value: null }, px: { value: this.px } }, "varying vec2 vUv; uniform sampler2D t; uniform vec2 px; vec3 q(vec2 o){ vec3 c = min(texture2D(t, vUv + o * px).rgb, vec3(6.)); return c * smoothstep(.95, 1.2, dot(c, vec3(.3, .6, .1))); } void main(){ gl_FragColor = vec4(.25 * (q(vec2(-1.)) + q(vec2(1.)) + q(vec2(1., -1.)) + q(vec2(-1., 1.))), 1.); }");
     this.wide = quad({ t: { value: this.a.texture }, px: { value: this.px } }, "varying vec2 vUv; uniform sampler2D t; uniform vec2 px; vec3 q(float l){ vec2 o = px * 4. * exp2(l); return .28 * textureLod(t, vUv, l).rgb + .18 * (textureLod(t, vUv + o, l).rgb + textureLod(t, vUv - o, l).rgb + textureLod(t, vUv + vec2(o.x, -o.y), l).rgb + textureLod(t, vUv + vec2(-o.x, o.y), l).rgb); } void main(){ gl_FragColor = vec4(q(.6) + q(2.) + q(3.) + q(4.) + q(5.), 1.); }");
   }
-  setSize(w, h) { const a = Math.max(8, w >> 2), b = Math.max(8, h >> 2); this.a.setSize(a, b); this.b.setSize(a, b); this.px.set(1 / w, 1 / h); }
+  setSize(w, h) { const a = Math.max(8, w >> 2), b = Math.max(8, h >> 2); this.a.setSize(a, b); this.b.setSize(a >> 1, b >> 1); this.px.set(1 / w, 1 / h); }
   render(R, src) { this.pick.material.uniforms.t.value = src; R.setRenderTarget(this.a); this.pick.render(R); R.setRenderTarget(this.b); this.wide.render(R); }
 }
 

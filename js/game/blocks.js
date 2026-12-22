@@ -3,7 +3,7 @@
    what is left creaks, then comes down: tiles fall for real and break on the floor. A leaning thing knocks its neighbour over.
    Drawn as five instanced shapes (box, tube, ball, goblet, bottle), each once more upside down as the floor reflection. */
 import * as THREE from "three";
-import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=53";
+import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=54";
 
 /** GLASS thin, THICK a foot (frosted, bolted), FRAME paint/metal/wood, LAMP lit from inside, MIRROR, WATER, BRASS */
 export const T = { GLASS: 0, THICK: 1, FRAME: 2, LAMP: 3, MIRROR: 4, WATER: 5, BRASS: 6 };
@@ -15,8 +15,16 @@ const GEO = () => [
   new THREE.BoxGeometry(1, 1, 1),
   new THREE.CylinderGeometry(0.5, 0.5, 1, 24, 1),
   new THREE.IcosahedronGeometry(0.5, 5),
-  lathe([[0, -0.5], [0.32, -0.5], [0.3, -0.47], [0.045, -0.43], [0.04, -0.08], [0.16, 0], [0.4, 0.2], [0.5, 0.5], [0.46, 0.5], [0.36, 0.2], [0, 0.05]], 24),
-  lathe([[0, -0.5], [0.46, -0.5], [0.5, -0.44], [0.5, 0.1], [0.42, 0.22], [0.2, 0.33], [0.17, 0.46], [0.21, 0.47], [0.21, 0.5], [0, 0.5]], 24),
+  lathe([[0, -0.5], [0.32, -0.49], [0.2, -0.462], [0.09, -0.44], [0.045, -0.38], [0.036, -0.16], [0.05, -0.09], [0.1, -0.045], [0.21, 0.02], [0.32, 0.11], [0.41, 0.22], [0.465, 0.34], [0.5, 0.5], [0.47, 0.5], [0.425, 0.31], [0.36, 0.2], [0.24, 0.1], [0, 0.045]], 28),
+  lathe([[0, -0.5], [0.44, -0.5], [0.48, -0.488], [0.5, -0.46], [0.5, 0.08], [0.49, 0.15], [0.45, 0.215], [0.37, 0.27], [0.27, 0.31], [0.2, 0.35], [0.175, 0.4], [0.17, 0.455], [0.2, 0.462], [0.21, 0.475], [0.21, 0.492], [0.19, 0.5], [0, 0.5]], 30),
+];
+/* the same five for when they are small on the screen, and for the image in the floor */
+const LOW = () => [
+  new THREE.BoxGeometry(1, 1, 1),
+  new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1),
+  new THREE.IcosahedronGeometry(0.5, 2),
+  lathe([[0, -0.5], [0.32, -0.49], [0.2, -0.462], [0.045, -0.4], [0.036, -0.16], [0.1, -0.045], [0.32, 0.11], [0.465, 0.34], [0.5, 0.5], [0.425, 0.31], [0.26, 0.11], [0, 0.045]], 16),
+  lathe([[0, -0.5], [0.44, -0.5], [0.5, -0.46], [0.5, 0.08], [0.45, 0.215], [0.2, 0.35], [0.17, 0.455], [0.21, 0.475], [0.19, 0.5], [0, 0.5]], 16),
 ];
 
 const VERT = HEAD + /* glsl */`
@@ -33,9 +41,7 @@ const VERT = HEAD + /* glsl */`
 /* shared by the flat and the round shapes: glass is what is behind it, bent and tinted, plus what it reflects */
 const LIT = HEAD + /* glsl */`
   uniform float uMir; varying vec3 vL, vN, vW, vC, vS; varying vec4 vF; varying float vT;
-  float cracks(vec2 p){ vec2 i = floor(p), f = fract(p); float a = 9., b = 9.;
-    for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(x, y), o = vec2(h21(i + g), h21(i + g + 31.)); float d = length(g + o - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
-    return smoothstep(.07, .0, b - a); }
+  float cracks(vec2 p){ return smoothstep(.07, .0, texture2D(tCrack, p / 6.).r * .5); }
   vec3 env(vec3 r){ vec3 e = mix(uHor, uZen, smoothstep(.0, .75, r.y)); return mix(uGround, e, smoothstep(-.22, .06, r.y)); }
   vec3 behind(vec2 bend, float blur){ vec2 uv = gl_FragCoord.xy / uRes + bend; return textureLod(uBack, clamp(uv, .002, .998), blur).rgb; }
   vec4 done(vec3 col, float a){
@@ -44,11 +50,12 @@ const LIT = HEAD + /* glsl */`
     if (uMir > .5) a *= .36 * exp(vW.y * .2);
     return vec4(col, a); }
   /* n normal, v to the eye, e metres to the rim, bn outward direction of the nearest rim, q face uv in metres */
+  float gA = 1.;   // less than one where the surface turns within a pixel (the lip of a glass): no glitter there
   vec4 body(vec3 n, vec3 v, float e, vec2 bn, vec2 q, float face){
-    float d = max(1., uCam.z - vW.z), nd = abs(dot(n, v)), fr = .05 + .95 * pow(1. - nd, 4.); vec3 r = reflect(-v, n), E = env(r);
-    vec3 key = normalize(vec3(-.35, .8, .5)); float sp = pow(max(0., dot(r, key)), 60.);
+    float d = max(1., uCam.z - vW.z), nd = abs(dot(n, v)), fr = .05 + .95 * pow(1. - nd, 4.) * gA; vec3 r = reflect(-v, n), E = env(r);
+    vec3 key = normalize(vec3(-.35, .8, .5)); float sp = pow(max(0., dot(r, key)), 60.) * gA;
     vec3 c = vC, col; float a, T = vT; vec2 vn = (viewMatrix * vec4(n, 0.)).xy; float mp = 1.2 * d / uRes.y;   // metres a pixel: a rim never gets thinner than one
-    float rim = smoothstep(.05 + mp * 1.4, .012 + mp * .5, e), bev = smoothstep(1.3, .2, abs(e - .062 - mp * 2.) / max(.012, mp)), cr = vF.x > .01 ? cracks(q * (1.4 + vF.x * 2.2) + vF.z * 40.) * smoothstep(0., .3, vF.x) : 0.;
+    float rim = smoothstep(.05 + mp * 1.4, .012 + mp * .5, e) * (.35 + .65 * gA), bev = smoothstep(1.3, .2, abs(e - .062 - mp * 2.) / max(.012, mp)), cr = vF.x > .01 ? cracks(q * (1.4 + vF.x * 2.2) + vF.z * 40.) * smoothstep(0., .3, vF.x) : 0.;
     if (T > 1.5 && T < 2.5 || T > 5.5) {                 // paint, wood, metal, brass: opaque and matt
       float up = .62 + .38 * max(0., n.y) - .16 * max(0., -n.y) + .1 * n.x;
       col = c * up * mix(uHor * .75 + .3, vec3(1.), uBright); if (T > 5.5) col = c * (.35 + .5 * up) + E * c * .7 + sp * vec3(1.4, 1.1, .7); a = 1.; col += sp * .15 - rim * .06 * c;
@@ -79,7 +86,7 @@ const FLAT_F = LIT + /* glsl */`
     vec2 e2 = dim * .5 - abs(q); float e = min(e2.x, e2.y); vec2 bn = e2.x < e2.y ? vec2(sign(q.x), 0.) : vec2(0., sign(q.y));
     vec4 c = body(normalize(vN), normalize(uCam - vW), e, bn, q, face); gl_FragColor = done(c.rgb, c.a); ` + TAIL + `}`;
 const ROUND_F = LIT + /* glsl */`
-  void main(){ vec3 n = normalize(vN), v = normalize(uCam - vW); if (dot(n, v) < 0.) n = -n; float nd = dot(n, v);
+  void main(){ vec3 n = normalize(vN), v = normalize(uCam - vW); if (dot(n, v) < 0.) n = -n; float nd = dot(n, v); gA = 1. - .85 * smoothstep(.22, .8, length(fwidth(vN)));
     vec4 c = body(n, v, mix(.0, .3, smoothstep(.05, .42, nd)), normalize((viewMatrix * vec4(n, 0.)).xy + 1e-4), vL.xy * vS.xy * 1.3 + vL.z, 0.); gl_FragColor = done(c.rgb, c.a); ` + TAIL + `}`;
 /* coins and capsule tokens held inside a pane */
 const COIN_F = LIT + /* glsl */`
@@ -101,9 +108,9 @@ export class Blocks {
   constructor(scene, max) {
     this.max = max; this.groups = []; this.count = 0; this.dirty = [];
     const at = { iP: 4, iS: 4, iC: 4, iF: 4 }, caps = [max, 260, 420, 220, 220];
-    this.I = GEO().map((g, i) => new Inst(g, caps[i], at));
-    this.mirs = []; const mk = (I, fs, mir, order) => { const m = I.mesh(mat({ vertexShader: VERT, fragmentShader: fs }, { uMir: { value: mir } }), order); m.layers.set(mir ? 0 : 1); scene.add(m); if (mir) this.mirs.push(m); };
-    this.I.forEach((I, i) => { mk(I, i ? ROUND_F : FLAT_F, 1, 1); mk(I, i ? ROUND_F : FLAT_F, 0, 5); });
+    const low = LOW(); this.I = GEO().map((g, i) => new Inst(g, caps[i], at)); this.J = low.map((g, i) => (i ? new Inst(g, caps[i], at) : null));
+    this.mirs = []; const mk = (I, fs, mir, order) => { const m = I.mesh(mat({ vertexShader: VERT, fragmentShader: fs }, { uMir: { value: mir } }), order, !!mir); m.layers.set(mir ? 0 : 1); scene.add(m); if (mir) this.mirs.push(m); };
+    for (const [L, o] of [[this.J, 4.99], [this.I, 5]]) L.forEach((I, i) => { if (!I) return; mk(I, i ? ROUND_F : FLAT_F, 1, 1); mk(I, i ? ROUND_F : FLAT_F, 0, o); I.plain(low[i]); });
     this.coin = new Inst(new THREE.CylinderGeometry(0.5, 0.5, 0.16, 20).rotateX(Math.PI / 2), 80, at); mk(this.coin, COIN_F, 0, 4);
     this.sh = new Inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 40, { iP: 4, iS: 2 }); const sm = this.sh.mesh(mat({ vertexShader: SHADOW_V, fragmentShader: SHADOW_F }), 3); sm.layers.set(0); scene.add(sm);
     this.num = new Inst(new THREE.PlaneGeometry(1, 1), 64, { iP: 4, iK: 4 }); const nm = this.num.mesh(mat({ vertexShader: NUM_V, fragmentShader: NUM_F }, { uNum: { value: numbers() } }), 6); nm.layers.set(1); scene.add(nm); this.hand = 0; this.wetK = 2;
@@ -208,7 +215,7 @@ export class Blocks {
   /** kg still standing (0 = the whole thing is down or on its way) */
   standing(g) { let k = 0; for (const b of g.tiles) if (!b.dead && !b.free && !b.stat) k += b.kg; return k; }
   draw(camZ, t) {
-    const G = this.groups, I = this.I, C = this.coin, S = this.sh, M = this.num; for (const i of I) i.begin(); C.begin(); S.begin(); M.begin();
+    const G = this.groups, I = this.I, J = this.J, C = this.coin, S = this.sh, M = this.num, all = [...I, ...J.slice(1)]; for (const i of all) i.begin(); C.begin(); S.begin(); M.begin();
     if (G.length > 1) G.sort((a, b) => (a.z + a.dz0) - (b.z + b.dz0));
     for (const g of G) {
       const gd = camZ - (g.z + g.dz1); if (gd > SHOW + 6) continue;
@@ -216,7 +223,7 @@ export class Blocks {
       if (S.n < S.max && !g.lone && g.tiles.length) { const k = S.n++, p = k * 4; S.a.iP[p] = g.x + (g.minX + g.maxX) / 2; S.a.iP[p + 1] = (g.maxX - g.minX) * 1.15; S.a.iP[p + 2] = g.z + (g.dz0 + g.dz1) / 2 + 0.2; S.a.iP[p + 3] = (g.dz1 - g.dz0) + 1.6; S.a.iS[k * 2] = 0; S.a.iS[k * 2 + 1] = (g.shade == null ? 0.4 : g.shade) * (this.shadeK == null ? 1 : this.shadeK); }
       for (const b of g.tiles) {
         if (b.dead) continue; const d = camZ - b.z; if (d < -1.5 || d > SHOW) continue;
-        const N = I[b.shp]; if (N.n >= N.max) continue; const p = N.n++ * 4, P = N.a.iP, Z = N.a.iS, Q = N.a.iC, F = N.a.iF;
+        const N = (b.shp && Math.max(b.w, b.h) < d * 0.13 ? J : I)[b.shp]; if (N.n >= N.max) continue; const p = N.n++ * 4, P = N.a.iP, Z = N.a.iS, Q = N.a.iC, F = N.a.iF;
         let ap = (SHOW - d) / 14; ap = ap > 1 ? 1 : ap; const sk = b.shake ? Math.sin(t * 70 + b.seed * 40) * 0.018 * b.shake : 0;
         P[p] = b.x + sk; P[p + 1] = b.y; P[p + 2] = b.z; P[p + 3] = b.a; Z[p] = b.w; Z[p + 1] = b.h; Z[p + 2] = b.d; Z[p + 3] = ap;
         const w = b.wet > 0 ? 0.72 : 1; Q[p] = b.r * w; Q[p + 1] = b.gr * w; Q[p + 2] = b.b; Q[p + 3] = b.type;
@@ -225,7 +232,7 @@ export class Blocks {
         if (b.coin && C.n < C.max) { const c = C.n++ * 4, A = C.a, cap = b.coin === 2; A.iP[c] = b.x; A.iP[c + 1] = b.y; A.iP[c + 2] = b.z; A.iP[c + 3] = 0; const r = cap ? 0.5 : 0.44; A.iS[c] = r; A.iS[c + 1] = r; A.iS[c + 2] = cap ? 2.2 : 0.6; A.iS[c + 3] = ap; A.iC[c] = cap ? 0.95 : 1; A.iC[c + 1] = cap ? 0.25 : 0.72; A.iC[c + 2] = cap ? 0.2 : 0.2; A.iC[c + 3] = 0; A.iF[c] = 0; A.iF[c + 1] = 0; A.iF[c + 2] = 0; A.iF[c + 3] = t * 2.2 + b.seed * 6; }
       }
     }
-    for (const i of I) i.end(); C.end(); S.end(); M.end();
+    for (const i of all) { i.n2 = i.n; i.end(); } C.end(); S.end(); M.end();
   }
   /** tiles a moving ball crosses between two points, near first */
   sweep(x0, y0, z0, x1, y1, z1, R, out) {
