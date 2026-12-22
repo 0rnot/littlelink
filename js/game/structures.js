@@ -1,6 +1,6 @@
 /* SHATTER RUN // structures.js — the glass things of each world, and the one big thing at the end of it.
    Every builder puts tiles into one group (a few use two). `foot` tiles hold the rest up; blocks.js works out what falls. */
-import { T, SH } from "./blocks.js?v=54";
+import { T, SH } from "./blocks.js?v=55";
 const R = (a, b) => a + Math.random() * (b - a), I = (n) => Math.random() * n | 0, side = () => (Math.random() < 0.5 ? -1 : 1), PI = Math.PI, TAU = PI * 2;
 
 /* S: { B, z, hp: strength of a foot, col(t): glass colour 0..1, fr, fr2: frame colours, lamp, lamp2 } */

@@ -1,27 +1,28 @@
 /* SHATTER RUN // game.js — a rack of balls, a row of glass things on legs. One thing = one frame, as in bowling.
    Loud only means something next to quiet: every world is quiet → frames → free for all → quiet → the big one → the bench. (2026-12-22) */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=54";
-import { Post } from "./post.js?v=54";
-import { World, GRADE } from "./world.js?v=54";
-import { U, Beams } from "./gpu.js?v=54";
-import { Blocks, T, SH, SHOW } from "./blocks.js?v=54";
-import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=54";
-import { Shards } from "./shards.js?v=54";
-import { BALLS, Spheres, Portraits } from "./balls.js?v=54";
-import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=54";
-import { Throws } from "./throws.js?v=54";
-import { Rail } from "./rail.js?v=54";
-import { Audio } from "./audio.js?v=54";
-import { Input } from "./input.js?v=54";
-import { UI } from "./ui.js?v=54";
-import { Bot } from "./bot.js?v=54";
-import { STREAK, W as WORD } from "./text.js?v=54";
+import { STAGES } from "./palette.js?v=55";
+import { Post } from "./post.js?v=55";
+import { World, GRADE } from "./world.js?v=55";
+import { U, Beams } from "./gpu.js?v=55";
+import { Blocks, T, SH, SHOW } from "./blocks.js?v=55";
+import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=55";
+import { Shards } from "./shards.js?v=55";
+import { BALLS, Spheres, Portraits } from "./balls.js?v=55";
+import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=55";
+import { Throws } from "./throws.js?v=55";
+import { Rail } from "./rail.js?v=55";
+import { Audio } from "./audio.js?v=55";
+import { Input } from "./input.js?v=55";
+import { UI } from "./ui.js?v=55";
+import { Bot } from "./bot.js?v=55";
+import { STREAK, TIP, W as WORD } from "./text.js?v=55";
 
 const Q = location.search, has = (k) => new RegExp("[?&]" + k).test(Q), arg = (k, d) => { const m = new RegExp("[?&]" + k + "=([^&]+)").exec(Q); return m ? m[1] : d; };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, isTouch = matchMedia("(hover: none)").matches;
 const CAM_Y = 2.3, HP0 = 4, RELOAD = 1.5, LOAD = 0.3, FOOT_HP = [2, 3, 4, 5, 7, 9, 12];
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), ease = (a, b, k) => a + (b - a) * Math.min(1, k);
+const NONE = [];
 const load = (k, d) => { try { return Object.assign(d, JSON.parse(localStorage.getItem(k) || "{}")); } catch (e) { return d; } };
 const rgb = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
 
@@ -35,20 +36,20 @@ export class Game {
   constructor(stage) {
     this.stage = stage; this.canvas = stage.querySelector("#cd-canvas");
     this.stats = load("sozoteki", { best: 0, runs: 0, kills: 0, wave: 0, bestScore: 0, bestCombo: 0 });   // the site's other tab reads this
-    this.rec = load("srun-v3", { kg: 0, world: 0, clears: 0, strikes: 0, streak: 0, seen: {}, runs: 0, hint: 0 });
+    this.rec = load("srun-v3", { kg: 0, world: 0, clears: 0, strikes: 0, streak: 0, seen: {}, runs: 0, tip: {} });
     const R = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: "high-performance", stencil: false });
     R.debug.checkShaderErrors = has("cd="); R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1; R.setClearColor(0, 1);
     this.lite = (isTouch || has("lite")) && !has("full"); const dp = Math.min(window.devicePixelRatio || 1, this.lite ? 1.5 : 1.75); this.QL = dp > 1.55 ? [[dp, 0], [1.5, 0], [1.25, 0], [1, 0], [0.8, 0]] : this.lite ? [[dp, 0], [dp * 0.85, 0], [dp * 0.7, 0]] : [[dp, 4], [dp * 0.86, 4], [dp * 0.78, 4], [dp * 0.7, 2], [dp * 0.6, 0]]; this.ql = arg("q", "") ? +arg("q", "0") : clamp(this.rec.q | 0, 0, this.QL.length - 1); this.okN = this.badN = 0;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 420); this.cam = new THREE.Vector3(0, CAM_Y, 0); this._v = new THREE.Vector3(); this._d = new THREE.Vector3();
     this.world = new World(this.scene, R); this.world.lite = this.lite; this.blocks = new Blocks(this.scene, 1100); this.shards = new Shards(this.scene, this.lite ? 2600 : 5200); this.chips = new Shards(this.scene, this.lite ? 500 : 1000, true); this.fillN = 0;
     this.balls = new Spheres(this.scene, 110, 7, 1); this.beams = new Beams(this.scene, 260); this.beams.m.layers.set(1); this.rail = new Rail(); this.portraits = new Portraits(R);
-    this.post = new Post(R, this.scene, this.camera, { reduced }); this.world.rt = () => this.post.rt; this.rack = new Rack(); this.throws = new Throws(this); this.audio = new Audio(); this.input = new Input(stage); this.ui = new UI(this, stage); this.rail.el = this.ui.e.pwr;
+    this.post = new Post(R, this.scene, this.camera, { reduced }); this.world.rt = () => this.post.rt; this.rack = new Rack(); this.throws = new Throws(this); this.audio = new Audio(); this.input = new Input(stage); this.ui = new UI(this, stage); this.rail.el = this.ui.e.rail;
     this.noPost = has("nopost"); this.state = "title"; this.active = false; this.raf = 0; this.last = 0; this.time = 0; this.t = 0; this.god = has("god"); this.bot = arg("auto", "") ? new Bot(this, arg("auto", ""), arg("build", "smart")) : null; this.queue = []; this.loaded = []; this.ret = new Map();
     this.blocks.onSmash = (b) => this.smash(b); this.blocks.onCreak = (g, comp, kg) => this.creak(g, kg); this.blocks.onDrop = (g, comp, tip, kg, n) => this.dropping(g, tip, kg, n);
     const I = this.input; I.downCb = () => this.down(); I.upCb = () => this.release(); I.pocketCb = () => this.usePocket(); I.pauseCb = () => { if (this.state === "play" || this.state === "pause") this.pause(); }; I.muteCb = () => this.mute(); I.anyCb = () => this.audio.resume();
     document.addEventListener("mutechange", () => { this.audio.applyMute(); this.ui.mute(); }); window.addEventListener("resize", this.onResize = () => this.resize()); this.resize(); this.reset(); this.toTitle();
     if (has("cd=") && !has("cd=title")) { this.begin(arg("bag", "marbles")); const k = /skip:(\d+)/.exec(Q); if (k) this.skip = +k[1]; }
-    this.world.cam = this.camera; this.world.rest = () => { const f = this.cur, z = this.cam.z; return this.state !== "play" ? 3 : this.inFree || (f && !f.done && z - (f.front || f.z) < (f.land ? 104 : 32)) ? 0 : this.after || z - this.gateZ < 420 ? 2 : 1; }; const all = (S) => { const L = []; S.traverse(o => { if (o.isMesh) L.push(o); }); return L; }; this.world.brew(all(this.rail.S), true, true); setTimeout(() => { const L = all(this.scene), far = (o) => o.material.defines && o.material.defines.TH != null; this.world.brew(L.filter(o => !far(o)), true); this.world.brew(L.filter(far)); }, 300); if (this.state === "title") this.ready(1, 3000);
+    this.world.cam = this.camera; this.world.rest = () => { const f = this.cur, z = this.cam.z; return this.state !== "play" ? 3 : this.inFree || (f && !f.done && z - (f.front || f.z) < (f.land ? 104 : 32)) ? 0 : this.after || z - this.gateZ < 420 ? 2 : 1; }; const all = (S) => { const L = []; S.traverse(o => { if (o.isMesh) L.push(o); }); return L; }; this.world.brew(all(this.rail.S), true, true); setTimeout(() => { const L = all(this.scene), far = (o) => o.material.defines && o.material.defines.TH != null; this.world.brew(L.filter(o => !far(o)), true); this.world.brew(L.filter(far)); this.world.prep(this.wi); }, 300); if (this.state === "title") this.ready(1, 3000);
   }
   /** build a world to come while nothing much is going on: making its shaders can stop the picture for a moment */
   ready(i, ms) { clearTimeout(this.rdT); this.rdT = setTimeout(() => this.world.prep(i % 7), ms); }
@@ -60,12 +61,12 @@ export class Game {
     else { if (this.state === "play") this.pause(); this.audio.stop(); if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; } }
   }
   resize() {
-    const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; this.w = w; this.h = h; const [pr, aa] = this.QL[this.ql]; this.pr = pr; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.fov0 = w / h < 0.75 ? 72 : 58; this.camera.fov = this.fov0; this.camera.updateProjectionMatrix(); this.post.setSize(w, h, pr, aa); this.rail.resize(w, h, w / h < 0.75 ? 14 : 0); this.railDirty = true;
+    const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; this.w = w; this.h = h; const [pr, aa] = this.QL[this.ql]; this.pr = pr; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.fov0 = w / h < 0.75 ? 72 : 58; this.camera.fov = this.fov0; this.camera.updateProjectionMatrix(); this.blocks.numK = (h > w ? 19 : clamp(h * 0.026, 17, 25)) / (h / 2 / Math.tan(this.fov0 * Math.PI / 360)); this.post.setSize(w, h, pr, aa); this.rail.resize(w, h, w / h < 0.75 ? 14 : 0); this.railDirty = true;
   }
 
   /* ================= a run ================= */
   reset() {
-    this.w0 = 0; this.wi = 0; this.kg = 0; this.coins = 0; this.maxHp = HP0; this.hp = HP0; this.tokens = 0; this.card = []; this.streak = 0; this.bestStreak = 0; this.strikes = 0; this.frames = []; this.frees = []; this.trin = []; this.cur = null; this.speed = 7; this.slowT = 0; this.slowK = 1; this.shake = 0; this.stopT = 0; this.wrecks = 0; this.hushT = 0; this.reloadT = 0; this.inv = 0; this.drops = []; this.freeN = 0; this.chargeT = 0; this.held = false; this.queue.length = 0; this.loaded.length = 0; this.gateZ = null; this.after = 0; this.runT = 0; this.stay = 0; this.lastHit = null; this.thrownIn = 0; this.shop = null;
+    this.w0 = 0; this.wi = 0; this.kg = 0; this.coins = 0; this.maxHp = HP0; this.hp = HP0; this.tokens = 0; this.card = []; this.streak = 0; this.bestStreak = 0; this.strikes = 0; this.frames = []; this.frees = []; this.trin = []; this.cur = null; this.speed = 7; this.slowT = 0; this.slowK = 1; this.shake = 0; this.stopT = 0; this.wrecks = 0; this.hushT = 0; this.reloadT = 0; this.inv = 0; this.drops = []; this.freeN = 0; this.chargeT = 0; this.held = false; this.queue.length = 0; this.loaded.length = 0; this.gateZ = null; this.after = 0; this.runT = 0; this.stay = 0; this.lastHit = null; this.thrownIn = 0; this.shop = null; this.aimed = this.inHand = null; this.teach = false; this.blocks.aim = this.blocks.point = null;
     this.throws.clear(); this.blocks.clear(); this.shards.clear(); this.chips.clear(); this.rack = new Rack();
   }
   toTitle() { this.state = "title"; this.reset(); this.world.title = true; this.world.setStage(0); this.world.reset(0); this.world.snap(); this.cam.set(0, CAM_Y, 0); this.ui.title(); this.audio.play(0, "calm"); this.titleGlass(); }
@@ -83,7 +84,7 @@ export class Game {
   begin(bag) {
     const B = BAGS[bag] || BAGS.marbles; this.reset(); this.bag = bag; const ids = B.slots || Array.from({ length: 5 }, () => pick(Object.keys(BALLS).filter(k => BALLS[k].rar < 2 && k !== "egg"))); this.rack.slots = ids.map(i => ball(i)); this.coins = B.coins; this.rec.runs++; this.stats.runs++;
     const w = +arg("world", 0), give = arg("give", ""), toys = arg("toys", ""); if (give) this.rack.slots = give.split(",").map(s => { const [id, lv, st] = s.split(":"); return ball(id, +lv || 0, st); }); if (toys) this.rack.toys = toys.split(","); if (give) this.rack.cap = Math.max(5, this.rack.used); if (has("coins=")) this.coins = +arg("coins", 0);
-    for (const b of this.rack.slots) this.rec.seen[b.id] = 1; this.world.title = false; this.world.setStage(w % 7); this.world.reset(0); this.world.snap(); this.cam.set(0, CAM_Y, 0); this.state = "play"; this.ready(w + 1, 30); this.ui.run(); this.enter(w, 4); this.refill(true); if (has("bench")) { this.gateZ = this.cam.z - 14; this.openBench(); }
+    for (const b of this.rack.slots) this.rec.seen[b.id] = 1; this.world.title = false; this.world.setStage(w % 7); this.world.reset(0); this.world.snap(); this.cam.set(0, CAM_Y, 0); this.state = "play"; this.ready(w + 1, 30); this.ui.run(); this.enter(w, 4); this.teach = !this.rec.tip.num; this.tip("aim"); this.refill(true); if (has("bench")) { this.gateZ = this.cam.z - 14; this.openBench(); }
   }
   /** numbers a builder needs for world n */
   ctx(n, z) {
@@ -108,13 +109,19 @@ export class Game {
     if (this.state === "title") { this.titleHit(); return; } if (this.state !== "play") return;
     this.held = true; this.chargeT = 0; if (this.inFree) return; if (this.queue.length && !this.loaded.length) this.lift();
   }
-  lift() { const e = this.queue.shift(); this.loaded.push(e); this.audio.sfx("lift", { n: this.loaded.length }); this.railDirty = true; this.ui.charge(this.loaded); }
+  lift() { const e = this.queue.shift(); this.loaded.push(e); this.audio.sfx("lift", { n: this.loaded.length }); this.railDirty = true; }
   release() {
-    if (this.state === "title") return; const was = this.held; this.held = false; if (this.state !== "play") { this.queue.unshift(...this.loaded); this.loaded.length = 0; return; } if (this.inFree) return; if (was && this.loaded.length) this.fire(this.loaded.splice(0)); this.ui.charge(null);
+    if (this.state === "title") return; const was = this.held; this.held = false; if (this.state !== "play") { this.queue.unshift(...this.loaded); this.loaded.length = 0; return; } if (this.inFree) return; if (was && this.loaded.length) this.fire(this.loaded.splice(0));
   }
   usePocket() { if (this.state !== "play" || this.pocketUsed || !this.rack.pocket || this.rack.pocket.id === "egg") return; const e = this.rack.evalPocket(this.coins); this.pocketUsed = true; if (this.loaded.length && this.loaded.length < this.max()) this.loaded.push(e); else this.queue.unshift(e); this.audio.sfx("lift", { n: 2 }); this.railDirty = true; }
   aimNow() {
     const p = this.input.lastPt, c = this.camera; c.updateMatrixWorld(); const d = this._d.set(p.x, p.y, 0.5).unproject(c).sub(c.position).normalize(); if (d.z > -0.15) d.z = -0.15; const P = c.position, F = 330; let h = this.blocks.ray(P, d, 92, isTouch ? 1.4 : 0.8); const s = this.state === "play" ? this.world.trace(P.x, P.y, P.z, P.x + d.x * F, P.y + d.y * F, P.z + d.z * F, isTouch ? 0.3 : 0.12) : null, ts = s ? Math.max(3, s.t * F) : 1e9, fl = d.y < -0.02 ? (P.y - 0.2) / -d.y : 1e9; if (h && h.t > Math.min(ts, fl) + 1.5) h = null; const t = h ? h.t : Math.min(ts, fl) < F ? Math.min(ts, fl) : 46, A = this.throws.aim; A.set(c.position.x + d.x * t, c.position.y + d.y * t, c.position.z + d.z * t); this.aimed = h ? h.b : null; return A;
+  }
+  /** which leg you point at, and whether what you hold is enough for it (pointing at none: for any leg of this frame) */
+  look(play) {
+    const B = this.blocks, f = this.cur; if (!play || this.inFree) { B.aim = null; this.ui.hand(null); return; } if (!isTouch || this.held) this.aimNow(); else this.aimed = null; const a = this.aimed; B.aim = a && a.sup && !a.free && !a.dead ? a : null; let ok = false;
+    if (B.point && (B.point.dead || B.point.free)) B.point = null; if (!B.point && this.teach && f && f.built && !f.done && this.cam.z - f.z < 48) { let bd = 1e9; for (const g of f.g) for (const b of g.tiles) { const d = Math.abs(b.x - this.cam.x); if (b.sup && !b.dead && !b.free && d < bd) { bd = d; B.point = b; } } }
+    if (B.aim) ok = B.hand >= B.need(a); else if (f && f.g && !f.done) for (const g of f.g) for (const b of g.tiles) if (b.sup && !b.dead && !b.free && this.cam.z - b.z < 64 && B.hand >= B.need(b)) { ok = true; break; } this.ui.hand(this.inHand, ok);
   }
   hand(front) { const [x, y] = front, v = this._v.set(x / this.w * 2 - 1, y / this.h * 2 - 1, 0.5).unproject(this.camera).sub(this.camera.position).normalize(), k = 2.5 / -v.z; return { x: this.camera.position.x + v.x * k, y: this.camera.position.y + v.y * k, z: this.camera.position.z - 2.5 }; }
   fire(ents) {
@@ -140,7 +147,7 @@ export class Game {
   breakTile(b, ix, iy, pw, x) {
     if (b.dead) return; const near = this.cam.z - b.z; this.shards.tile(b, ix, iy, pw, near < 9 ? 0.35 : 0.7); if (b.coin) this.coin(b); this.weigh(b); this.audio.glass(b, pw, this.cam.x); if (pw > 1.4) this.shake = Math.max(this.shake, Math.min(0.32, pw * 0.1)); this.blocks.kill(b, x == null ? b.x : x); this.stats.kills++; if (b.g === this.titleG) this.titleHit(true);
   }
-  crackTile(b, d) { this.audio.sfx("crack", { x: b.x, n: d }); this.shards.burst(b.x, b.y, b.z + b.ez, 5, 3, 0.05, b.r, b.gr, b.b); }
+  crackTile(b, d) { if (b.sup && !this.inFree && this.state === "play") this.tip("num"); this.audio.sfx("crack", { x: b.x, n: d }); this.shards.burst(b.x, b.y, b.z + b.ez, 5, 3, 0.05, b.r, b.gr, b.b); }
   /** a piece of the place itself has been hit. o: what world.wreck says about it */
   wrecked(o, x, y, z, p, ev) {
     const S = STUFF[o.st] || STUFF.stone, W = this.world, zn = o.e.zone, far = this.cam.z - z, near = clamp(1.3 - far / 80, 0.3, 1.1), grow = clamp(o.big / 4, 1, 7), c = o.core, bits = S[0] ? this.chips : this.shards, full = o.broke || o.again, u = full ? 1 : 0.35; if (far < 60) W.scare(x, y, z, full ? 4 : 1.5);
@@ -183,20 +190,21 @@ export class Game {
     if (f.land) { this.wave(f, f.z); this.landT = 0; this.after = 1; this.audio.mood("after"); this.post.bars = 0; } this.endFrame(f);
   }
   endFrame(f) {
-    this.card[this.card.length - 1].m[f.i] = f.mark; this.ret.clear(); this.cur = this.frames.find(q => !q.done) || null; const H = this.rack.tickEggs(); if (H.length) { this.audio.sfx("hatch"); for (const b of H) this.rec.seen[b.id] = 1; }
-    if (!this.loaded.length) this.refill(true); this.ui.card(); if (this.rec.hint < 4) this.hintNext();
+    this.teach = false; this.blocks.point = null; this.card[this.card.length - 1].m[f.i] = f.mark; this.ret.clear(); this.cur = this.frames.find(q => !q.done) || null; const H = this.rack.tickEggs(); if (H.length) { this.audio.sfx("hatch"); for (const b of H) this.rec.seen[b.id] = 1; }
+    if (!this.loaded.length) this.refill(true); this.ui.card(); if (!this.ui.telling) for (const k of ["num", "hold", "strike", "coin", "all"]) if (this.tip(k)) break;
   }
   foul(f) {
     f.done = true; f.mark = "F"; this.streak = this.audio.heat = 0; for (const g of f.g) { const L = g.tiles.filter(b => !b.dead && !b.free && !b.stat); for (const b of L) if (Math.abs(b.z - this.cam.z) < 3 && Math.hypot(b.x - this.cam.x, b.y - CAM_Y) < 2.4) this.breakTile(b, 0, 0, 1.6); g.linked = false; this.blocks.drop(g, L.filter(b => !b.dead), 0, 0); g.ev = null; }
-    this.audio.sfx("foul"); this.shake = 1; this.post.hit(1); this.post.hurt(); this.speed = 2; this.slowFor(0.5, 0.4); if (!this.god) this.hp--; this.ui.pop(WORD.foul, null, "foul"); this.ui.hp(); if (f.land) { this.after = 1; this.audio.mood("after"); this.post.bars = 0; } if (this.hp <= 0) { this.die(); return; } this.endFrame(f);
+    this.audio.sfx("foul"); this.tip("foul"); this.shake = 1; this.post.hit(1); this.post.hurt(); this.speed = 2; this.slowFor(0.5, 0.4); if (!this.god) this.hp--; this.ui.pop(WORD.foul, null, "foul"); this.ui.hp(); if (f.land) { this.after = 1; this.audio.mood("after"); this.post.bars = 0; } if (this.hp <= 0) { this.die(); return; } this.endFrame(f);
   }
   openFrame(f) { f.done = true; f.mark = "-"; this.streak = this.audio.heat = 0; this.ui.pop(WORD.open, null, "dim"); if (f.land) { this.after = 1; this.post.bars = 0; } this.endFrame(f); }
-  hintNext() { this.ui.hint(this.rec.hint++); this.save(); }
+  /** explain something, the first time only */
+  tip(k) { const T = this.rec.tip; if (T[k] || !TIP[k]) return false; T[k] = 1; this.ui.hint(Array.isArray(TIP[k]) ? TIP[k][isTouch ? 1 : 0] : TIP[k], /num|free|foul|pocket/.test(k)); this.save(); return true; }
   die() { this.state = "dying"; this.deadT = 0; this.audio.mood("dead"); this.finish(false); }
   finish(clear) { const r = this.rec, best = this.kg > r.kg; this.result = { kg: this.kg, best, clear, world: this.w0, prev: r.kg }; r.kg = Math.max(r.kg, this.kg); r.world = Math.max(r.world, this.w0 + (clear ? 1 : 0)); r.strikes += this.strikes; r.streak = Math.max(r.streak, this.bestStreak); if (clear) r.clears++; this.stats.best = Math.max(this.stats.best, Math.round(-this.cam.z)); this.stats.wave = Math.max(this.stats.wave || 0, this.w0 + 1); this.stats.bestScore = Math.max(this.stats.bestScore || 0, Math.round(this.kg)); this.save(); }
   /* the bench: between worlds */
   openBench() { this.ready(this.wi + 2, 700); this.state = "bench"; this.speed = 0; this.release(); this.after = 0; let c = 0; for (const b of [...this.rack.slots, this.rack.pocket]) if (b && b.id === "gold") c += BALLS.gold.n[b.lv]; if (this.rack.has("cat")) c += 4; if (c) this.gain(c); if (this.rack.has("bandage") && this.hp < this.maxHp) { this.hp++; this.ui.hp(); } this.queue.length = 0; this.loaded.length = 0; this.audio.mood("shop"); this.ui.bench(); this.railDirty = true; }
-  closeBench() { this.state = "play"; this.speed = 5; this.audio.door((this.wi + 1) % 7, Math.floor((this.w0 + 1) / 7)); this.refill(true); this.ui.run(true); }
+  closeBench() { this.state = "play"; this.speed = 5; this.audio.door((this.wi + 1) % 7, Math.floor((this.w0 + 1) / 7)); this.refill(true); this.ui.run(true); if (this.rack.pocket) this.tip("pocket"); }
   cleared() { this.state = "clear"; this.finish(true); this.audio.mood("shop"); this.ui.result(true, this.result); }
   encore() { this.state = "bench"; this.openBench(); }
   pause() { if (this.state === "play") { this.release(); this.state = "pause"; this.audio.pause(true); this.ui.pause(true); } else if (this.state === "pause") { this.state = "play"; this.audio.pause(false); this.ui.pause(false); this.last = performance.now(); } }
@@ -225,7 +233,7 @@ export class Game {
     /* camera: leans to where you look, drops back a little while you load */
     this.shake = Math.max(0, this.shake - dt * 1.9); this.kickZ = Math.max(0, (this.kickZ || 0) - dt * 0.6); const sh = this.shake * this.shake * (reduced ? 0.2 : 1), p = this.input.lastPt, tx = play ? clamp(p.x, -1, 1) * 0.95 : 0; c.x = ease(c.x, tx, dt * 1.8); c.y = CAM_Y + Math.sin(c.z * 1.35) * 0.028 + (play ? p.y * 0.12 : 0);
     const K = this.camera; K.position.set(c.x + rnd(-1, 1) * sh * 0.17, c.y + rnd(-1, 1) * sh * 0.17, c.z + this.kickZ); K.rotation.set(0.035 + (play ? p.y * 0.025 : 0), -c.x * 0.018, (c.x - tx) * 0.022 + rnd(-1, 1) * sh * 0.014); const fov = this.fov0 + (play ? (this.inFree ? 13 : (this.speed - 8) * 0.35) - this.loaded.length * 1.6 - (this.quiet ? 5 : 0) : 0); if (Math.abs(K.fov - fov) > 0.05) { K.fov = ease(K.fov, fov, dt * 3.5); K.updateProjectionMatrix(); }
-    this.looks(dt); if (this.railDirty) { this.railDirty = false; const pk = this.rack.pocket && !this.pocketUsed ? this.rack.evalPocket(this.coins) : null; this.rail.sync(this.queue, this.loaded, pk); this.ui.rail(this.queue, pk); const L = this.loaded.length ? this.loaded : this.queue.slice(0, 1); let p = 0; for (const e of L) p += e.p; this.blocks.hand = Math.ceil(p * MULT[Math.min(4, L.length)] - 1e-6); this.blocks.wetK = this.rack.has("duck") ? 3 : 2; } const cl = this.rail.update(dt, this.loaded.length > 1 ? this.loaded.length * 0.5 : 0); if (cl && play) this.audio.sfx("clack", { n: cl });
+    this.looks(dt); if (this.railDirty) { this.railDirty = false; const pk = this.rack.pocket && !this.pocketUsed ? this.rack.evalPocket(this.coins) : null; this.rail.sync(this.queue, this.loaded, pk); this.ui.rail(this.queue, this.loaded, pk); const L = this.loaded.length ? this.loaded : this.queue.slice(0, 1); let p = 0, q = false; for (const e of L) { p += e.p; if (e.roll) q = true; } this.blocks.hand = Math.ceil(p * MULT[Math.min(4, L.length)] - 1e-6); this.inHand = L.length ? { p: this.blocks.hand, n: L.length, q } : null; this.lookT = 0; this.blocks.wetK = this.rack.has("duck") ? 3 : 2; } if ((this.lookT = (this.lookT || 0) - dt) <= 0) { this.lookT = 0.07; this.look(play); } this.blocks.only = this.state === "title" ? null : (this.cur && this.cur.g) || NONE; const cl = this.rail.update(dt, this.loaded.length > 1 ? this.loaded.length * 0.5 : 0); if (cl && play) this.audio.sfx("clack", { n: cl });
     if (this.gacha && this.gacha.on) this.gacha.update(dt); if (this.shards.wet !== this.world.mirror) { this.shards.wet = this.chips.wet = this.world.mirror; for (const m of this.blocks.mirs) m.visible = this.world.mirror; } this.blocks.draw(c.z, this.t); this.balls.begin(); this.beams.begin(); this.throws.draw(this.balls, this.beams); this.balls.end(); this.beams.end(); this.shards.flush(); this.chips.flush(); this.post.update(dt, this.t); this.ui.update(dt);
   }
   step(sd, dt) {
@@ -234,7 +242,7 @@ export class Game {
     for (let i = this.trin.length - 1; i >= 0; i--) if (z - this.trin[i].z < far) { trinket(this.ctx(this.trin[i].n, this.trin[i].z), this.wi); this.trin.splice(i, 1); } for (let i = this.frees.length - 1; i >= 0; i--) if (z - this.frees[i].z < far) { const r = this.frees[i]; const g = rushRow(this.ctx(r.n, r.z), r.n % 7, r.k); if (r.k % 6 === 3) for (const b of g.tiles.slice(0, 1)) b.coin = 1; this.frees.splice(i, 1); }
     /* which part of the wave are we in */
     const F = this.free; if (F && !F.sw && this.frames[2] && this.frames[2].done && (z - F.z0 - 14) < this.speed * 2.3) { F.sw = 1; this.audio.sfx("swell", { d: (z - F.z0 - 14) / Math.max(5, this.speed) }); }
-    const inFree = !!F && z < F.z0 + 14 && z > F.z1; if (inFree !== !!this.inFree) { this.inFree = inFree; if (inFree) { this.loaded.length = 0; this.freeN = 0; this.refill(); this.ui.pop(WORD.free, null, "free"); this.audio.mood("free"); this.post.hit(0.5); this.fireT = 0; } else { const n = Math.floor(this.freeN / 14); if (n) this.gain(n); this.ui.freeEnd(this.freeN, n); this.refill(true); this.audio.mood("calm"); } this.ui.charge(null); }
+    const inFree = !!F && z < F.z0 + 14 && z > F.z1; if (inFree !== !!this.inFree) { this.inFree = inFree; if (inFree) { this.loaded.length = 0; this.freeN = 0; this.refill(); this.ui.pop(WORD.free, null, "free"); this.tip("free"); this.audio.mood("free"); this.post.hit(0.5); this.fireT = 0; } else { const n = Math.floor(this.freeN / 14); if (n) this.gain(n); this.ui.freeEnd(this.freeN, n); this.refill(true); this.audio.mood("calm"); } }
     const d = f ? z - (f.front || f.z) : 99; this.quiet = !!(f && f.land && !f.done && d < 100 && !f.began); const near = f && !f.done && d < 72; let v;
     if (this.inFree) v = 19; else if (this.after) v = this.gateZ != null ? clamp((z - this.gateZ - 15) * 0.55, 0.6, 7) : 6; else if (f && f.land) { v = d > 74 ? 11 : d > 13 ? 5.4 : 2.7; if (d < 104) { if (!f.hush) { f.hush = true; this.audio.mood("hush"); this.post.bars = 1; this.post.dark = 0.5; } } if (f.began && this.post.dark) { this.post.dark = 0; this.audio.mood("land"); } } else if (near) v = d > 46 ? 11 : d > 10 ? 8.2 - (d < 24 ? 1 : 0) : 6; else v = z > this.calmZ ? 6.4 : 14.5; v *= 1 + 0.035 * Math.min(8, this.w0); if (f && d < 13 && d > 0 && this.rack.has("hourglass")) v *= 0.5; if (this.slowT > 0 && this.slowSoft) v *= 0.4;
     this.speed = ease(this.speed, v, sd * (this.inFree ? 2.4 : 1.7)); if (!(this.stay > 0)) c.z -= this.speed * sd; const md = this.inFree ? "free" : this.after ? "after" : f && f.land && d < 104 ? (f.began ? "land" : "hush") : near ? "walk" : z > this.calmZ ? "calm" : null; if (md && md !== this.md) { this.md = md; this.audio.mood(md); }

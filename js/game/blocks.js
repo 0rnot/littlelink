@@ -3,7 +3,7 @@
    what is left creaks, then comes down: tiles fall for real and break on the floor. A leaning thing knocks its neighbour over.
    Drawn as five instanced shapes (box, tube, ball, goblet, bottle), each once more upside down as the floor reflection. */
 import * as THREE from "three";
-import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=54";
+import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=55";
 
 /** GLASS thin, THICK a foot (frosted, bolted), FRAME paint/metal/wood, LAMP lit from inside, MIRROR, WATER, BRASS */
 export const T = { GLASS: 0, THICK: 1, FRAME: 2, LAMP: 3, MIRROR: 4, WATER: 5, BRASS: 6 };
@@ -94,9 +94,11 @@ const COIN_F = LIT + /* glsl */`
     float ring = step(.36, length(vL.xz)) * step(length(vL.xz), .43); vec3 c = vC * (.55 + .45 * abs(n.y) + .25 * n.x) * (1. - ring * .25) + env(r) * vC * .5 + sp;
     gl_FragColor = done(c, 1.); ` + TAIL + `}`;
 /* a round sticker on every leg: how much PWR it takes. Yellow = what you hold now is enough */
-const NUM_V = HEAD + /* glsl */`attribute vec4 iP, iK; varying vec2 vU; varying vec4 vK; void main(){ vU = position.xy * 2.; vK = iK; vec4 mv = viewMatrix * vec4(iP.xyz, 1.); mv.xy += position.xy * iP.w; gl_Position = projectionMatrix * mv; }`;
+const NUM_V = HEAD + /* glsl */`attribute vec4 iP, iK; varying vec2 vU; varying vec4 vK; void main(){ float k = 1. + iK.w * 1.8; vU = position.xy * 2. * k; vK = iK; vec4 mv = viewMatrix * vec4(iP.xyz, 1.); mv.xy += position.xy * iP.w * k; gl_Position = projectionMatrix * mv; }`;
 const NUM_F = HEAD + /* glsl */`uniform sampler2D uNum; varying vec2 vU; varying vec4 vK; void main(){ float r = length(vU), w = fwidth(r) * 1.2; float a = smoothstep(1., 1. - w, r); vec3 ink = vec3(.012, .011, .014), c = vK.y > 1.5 ? vec3(.2, .62, .95) : vK.y > .5 ? vec3(1., .62, .045) : vec3(.96, .94, .88);
-  c = mix(ink, c, smoothstep(.9, .9 - w, r)); vec2 cell = vec2(mod(vK.x, 10.), 9. - floor(vK.x / 10.)), uv = (cell + vU * .46 + .5) / 10.; c = mix(c, ink, texture2D(uNum, uv).r); gl_FragColor = vec4(c, a * vK.z); ` + TAIL + `}`;
+  c = mix(ink, c, smoothstep(.9, .9 - w, r)); vec2 cell = vec2(mod(vK.x, 10.), 9. - floor(vK.x / 10.)), uv = (cell + clamp(vU, -1.05, 1.05) * .46 + .5) / 10.; c = mix(c, ink, texture2D(uNum, uv).r * step(r, 1.));
+  /* the very first one: rings run out from it, aim here */ if (vK.w > .5 && r > 1.) { float t = fract(uTime * .8), R = mix(1.12, 2.55, t), e = abs(r - R), f = (1. - t) * (1. - t * .4); c = mix(ink, vec3(1., .62, .045), smoothstep(.15 + w, .15, e)); a = smoothstep(.24 + w, .24, e) * f; }
+  gl_FragColor = vec4(c, a * vK.z); ` + TAIL + `}`;
 function numbers() {
   const c = document.createElement("canvas"); c.width = c.height = 640; const x = c.getContext("2d"), t = new THREE.CanvasTexture(c); const draw = () => { x.fillStyle = "#000"; x.fillRect(0, 0, 640, 640); x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "alphabetic"; for (let i = 0; i < 100; i++) { x.font = `600 ${i > 9 ? 44 : 54}px "SR Pool", Futura, "Century Gothic", sans-serif`; x.fillText(String(i), (i % 10) * 64 + 32, (i / 10 | 0) * 64 + (i > 9 ? 47 : 51)); } t.needsUpdate = true; };
   draw(); if (document.fonts && document.fonts.load) document.fonts.load('600 44px "SR Pool"').then(draw, () => {}); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
@@ -113,7 +115,7 @@ export class Blocks {
     for (const [L, o] of [[this.J, 4.99], [this.I, 5]]) L.forEach((I, i) => { if (!I) return; mk(I, i ? ROUND_F : FLAT_F, 1, 1); mk(I, i ? ROUND_F : FLAT_F, 0, o); I.plain(low[i]); });
     this.coin = new Inst(new THREE.CylinderGeometry(0.5, 0.5, 0.16, 20).rotateX(Math.PI / 2), 80, at); mk(this.coin, COIN_F, 0, 4);
     this.sh = new Inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 40, { iP: 4, iS: 2 }); const sm = this.sh.mesh(mat({ vertexShader: SHADOW_V, fragmentShader: SHADOW_F }), 3); sm.layers.set(0); scene.add(sm);
-    this.num = new Inst(new THREE.PlaneGeometry(1, 1), 64, { iP: 4, iK: 4 }); const nm = this.num.mesh(mat({ vertexShader: NUM_V, fragmentShader: NUM_F }, { uNum: { value: numbers() } }), 6); nm.layers.set(1); scene.add(nm); this.hand = 0; this.wetK = 2;
+    this.num = new Inst(new THREE.PlaneGeometry(1, 1), 64, { iP: 4, iK: 4 }); const nm = this.num.mesh(mat({ vertexShader: NUM_V, fragmentShader: NUM_F }, { uNum: { value: numbers() } }), 6); nm.layers.set(1); scene.add(nm); this.hand = 0; this.numK = 0.024; this.wetK = 2; this.aim = this.point = this.only = null;
     /* the game listens to these */
     this.onSmash = null; this.onCreak = null; this.onDrop = null;
   }
@@ -212,6 +214,8 @@ export class Blocks {
     this.count = live;
   }
   kill(b, hitX) { if (b.dead) return; b.dead = true; if (b.free) b.g.loose--; else { b.g.down += b.kg; this.touch(b.g, hitX); } }
+  /** the PWR it still takes to break this one */
+  need(b) { return Math.max(1, Math.ceil((b.wet > 0 ? b.hp / this.wetK : b.hp) - 1e-6)); }
   /** kg still standing (0 = the whole thing is down or on its way) */
   standing(g) { let k = 0; for (const b of g.tiles) if (!b.dead && !b.free && !b.stat) k += b.kg; return k; }
   draw(camZ, t) {
@@ -221,6 +225,7 @@ export class Blocks {
       const gd = camZ - (g.z + g.dz1); if (gd > SHOW + 6) continue;
       if (!g.srt) { g.tiles.sort((a, b) => (a.lz - b.lz) || (a.type === T.WATER ? -1 : 0)); g.srt = 1; }
       if (S.n < S.max && !g.lone && g.tiles.length) { const k = S.n++, p = k * 4; S.a.iP[p] = g.x + (g.minX + g.maxX) / 2; S.a.iP[p + 1] = (g.maxX - g.minX) * 1.15; S.a.iP[p + 2] = g.z + (g.dz0 + g.dz1) / 2 + 0.2; S.a.iP[p + 3] = (g.dz1 - g.dz0) + 1.6; S.a.iS[k * 2] = 0; S.a.iS[k * 2 + 1] = (g.shade == null ? 0.4 : g.shade) * (this.shadeK == null ? 1 : this.shadeK); }
+      /* the numbers belong to the one that is up; the next one has to wait for its turn */ const up = !this.only || this.only.includes(g) ? 1 : 0; g.numA = g.numA == null ? up : g.numA + (up - g.numA) * 0.12;
       for (const b of g.tiles) {
         if (b.dead) continue; const d = camZ - b.z; if (d < -1.5 || d > SHOW) continue;
         const N = (b.shp && Math.max(b.w, b.h) < d * 0.13 ? J : I)[b.shp]; if (N.n >= N.max) continue; const p = N.n++ * 4, P = N.a.iP, Z = N.a.iS, Q = N.a.iC, F = N.a.iF;
@@ -228,7 +233,7 @@ export class Blocks {
         P[p] = b.x + sk; P[p + 1] = b.y; P[p + 2] = b.z; P[p + 3] = b.a; Z[p] = b.w; Z[p + 1] = b.h; Z[p + 2] = b.d; Z[p + 3] = ap;
         const w = b.wet > 0 ? 0.72 : 1; Q[p] = b.r * w; Q[p + 1] = b.gr * w; Q[p + 2] = b.b; Q[p + 3] = b.type;
         F[p] = Math.max(b.dmgV || 0, b.mhp > 1 && b.hp < b.mhp ? 0.25 + (1 - b.hp / b.mhp) * 0.75 : 0); F[p + 1] = b.flash; F[p + 2] = b.seed; F[p + 3] = b.yaw;
-        if (b.sup && !b.free && !g.rush && d < 64 && d > 1.2 && M.n < M.max) { const m = M.n++ * 4, hp = Math.max(1, Math.ceil((b.wet > 0 ? b.hp / this.wetK : b.hp) - 1e-6)); M.a.iP[m] = b.x; M.a.iP[m + 1] = b.y; M.a.iP[m + 2] = b.z + b.ez + 0.05; M.a.iP[m + 3] = Math.max(0.46, d * 0.024) * (1 + b.flash * 0.45); M.a.iK[m] = Math.min(99, hp); M.a.iK[m + 1] = this.hand >= hp ? 1 : b.wet > 0 ? 2 : 0; M.a.iK[m + 2] = Math.min(1, (64 - d) / 8, d - 1.2); }
+        if (b.sup && !b.free && !g.rush && d < 64 && d > 1.2 && g.numA > 0.02 && M.n < M.max) { const m = M.n++ * 4, hp = this.need(b), on = b === this.aim ? 1 : 0; b.em = b.em || on ? (b.em || 0) + (on - (b.em || 0)) * 0.22 : 0; M.a.iP[m] = b.x; M.a.iP[m + 1] = b.y; M.a.iP[m + 2] = b.z + b.ez + 0.05; M.a.iP[m + 3] = Math.max(0.46, d * this.numK) * (1 + b.flash * 0.45 + b.em * 0.5); M.a.iK[m] = Math.min(99, hp); M.a.iK[m + 1] = this.hand >= hp ? 1 : b.wet > 0 ? 2 : 0; M.a.iK[m + 2] = Math.min(1, (64 - d) / 8, d - 1.2) * g.numA; M.a.iK[m + 3] = b === this.point ? 1 : 0; }
         if (b.coin && C.n < C.max) { const c = C.n++ * 4, A = C.a, cap = b.coin === 2; A.iP[c] = b.x; A.iP[c + 1] = b.y; A.iP[c + 2] = b.z; A.iP[c + 3] = 0; const r = cap ? 0.5 : 0.44; A.iS[c] = r; A.iS[c + 1] = r; A.iS[c + 2] = cap ? 2.2 : 0.6; A.iS[c + 3] = ap; A.iC[c] = cap ? 0.95 : 1; A.iC[c + 1] = cap ? 0.25 : 0.72; A.iC[c + 2] = cap ? 0.2 : 0.2; A.iC[c + 3] = 0; A.iF[c] = 0; A.iF[c + 1] = 0; A.iF[c + 2] = 0; A.iF[c + 3] = t * 2.2 + b.seed * 6; }
       }
     }

@@ -2,10 +2,10 @@
    the doorway ahead. Everything (pieces, floor, sky) asks "is this seen through the doorway?" per pixel, so walking from one
    world into the next is one continuous step: nothing fades, nothing cuts. (rewritten 2026-12-22) */
 import * as THREE from "three";
-import { STAGES, themeIndex } from "./palette.js?v=54";
-import { M, DOOR, hsh, crushing } from "./kit.js?v=54";
-import { PIECES, GATES, GATE, ROUND, STAY, FALL, DROP, CLOTH, POP, DRIFT } from "./props.js?v=54";
-import { Inst, U, HEAD, TAIL } from "./gpu.js?v=54";
+import { STAGES, themeIndex } from "./palette.js?v=55";
+import { M, DOOR, hsh, crushing } from "./kit.js?v=55";
+import { PIECES, GATES, GATE, ROUND, STAY, FALL, DROP, CLOTH, POP, DRIFT } from "./props.js?v=55";
+import { Inst, U, HEAD, TAIL } from "./gpu.js?v=55";
 
 export const GRADE = { value: new THREE.Color(1, 1, 1) };
 const BEHIND = 10, col = (h) => new THREE.Color(h);

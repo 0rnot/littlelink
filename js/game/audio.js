@@ -2,11 +2,11 @@
    A tune is a handful of loops (songs.js, bank.js) that share one clock. A change of mood swaps or filters them on the beat, so the
    same record goes from "down the corridor" to "in your face" and back. Every other sound is a recording of a real thing.
    Panes that break play the chord of the moment, on the beat, climbing for as long as you keep going. */
-import { BANK, LOOPS } from "./bank.js?v=54";
-import { SONGS } from "./songs.js?v=54";
+import { BANK, LOOPS } from "./bank.js?v=55";
+import { SONGS } from "./songs.js?v=55";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), AHEAD = 0.14;
-const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=54", import.meta.url).href;
+const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=55", import.meta.url).href;
 
 /* attack, release, 1 = as long as it is written (blown, bowed) / 0 = rings until it is over (struck, plucked) */
 const ENV = { mal: [0.001, 0, 0], piano: [0.001, 0.2, 1], stb: [0.004, 0.35, 1], led: [0.02, 0.3, 1] };
@@ -228,6 +228,8 @@ const SFX = {
   roll(o) { for (let i = 0; i < Math.min(8, o.n || 1); i++) this.hit("clv", { r: 1.45 - i * 0.05, g: 0.09 + i * 0.006, t: 0.05 + i * 0.052, w: 0.08 }); },
   lift(o) { this.hit("clv", { r: 0.95 + o.n * 0.16, g: 0.2, w: 0.08 }); this.run2(1 + o.n * 2, 1, 0.55); if (o.n > 1) this.hit("shs", { r: 0.9 + o.n * 0.2, g: 0.1 * o.n }); },
   throw(o, p) { const w = o.id === "bowling" || o.id === "wrecking" || o.id === "globe"; if (this.may("th", 0.05)) { this.hit("clv", { r: w ? 0.5 : 0.72, g: 0.16 + o.n * 0.04, w: 0.05 }); this.hit("oce", { r: w ? 1.7 : 2.6, g: 0.3 + o.n * 0.1, a: 0.05, d: w ? 0.34 : 0.2, lp: w ? 900 : 1900, p: p * 0.4, w: 0.05 }); } if (w && this.may("tw", 0.1)) this.hit("tomm", { r: 0.75, g: 0.34 }); if (o.n > 1) this.hit("bd", { r: 1.55, g: 0.2 * o.n, d: 0.3 }); if (o.n > 2) this.hit("slap", { r: 0.8, g: 0.34 }); },
+  /* the handful is enough for that leg now */
+  ready() { if (this.may("rd", 0.12)) this.hit("fing", { r: 1.9, g: 0.13, d: 0.35, w: 0.25 }); },
   catch() { this.hit("sclap", { r: 1.2, g: 0.24 }); },
   crack(o, p) { if (this.may("cr", 0.045)) { this.hit("clv", { r: rnd(0.58, 0.68), g: 0.3, p, w: 0.08 }); this.hit("gh", { r: rnd(0.95, 1.25), g: 0.34, p }); this.hit("tomm", { r: 1.9, g: 0.14, d: 0.12, p, w: 0 }); } },
   /* glass complaining before it gives */
