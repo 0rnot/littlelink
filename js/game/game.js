@@ -1,22 +1,22 @@
 /* SHATTER RUN // game.js — a rack of balls, a row of glass things on legs. One thing = one frame, as in bowling.
    Loud only means something next to quiet: every world is quiet → frames → free for all → quiet → the big one → the bench. (2026-12-22) */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=57";
-import { Post } from "./post.js?v=57";
-import { World, GRADE } from "./world.js?v=57";
-import { U, Beams } from "./gpu.js?v=57";
-import { Blocks, T, SH, SHOW } from "./blocks.js?v=57";
-import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=57";
-import { Shards } from "./shards.js?v=57";
-import { BALLS, Spheres, Portraits } from "./balls.js?v=57";
-import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=57";
-import { Throws } from "./throws.js?v=57";
-import { Rail } from "./rail.js?v=57";
-import { Audio } from "./audio.js?v=57";
-import { Input } from "./input.js?v=57";
-import { UI } from "./ui.js?v=57";
-import { Bot } from "./bot.js?v=57";
-import { STREAK, TIP, W as WORD } from "./text.js?v=57";
+import { STAGES } from "./palette.js?v=58";
+import { Post } from "./post.js?v=58";
+import { World, GRADE } from "./world.js?v=58";
+import { U, Beams } from "./gpu.js?v=58";
+import { Blocks, T, SH, SHOW } from "./blocks.js?v=58";
+import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=58";
+import { Shards } from "./shards.js?v=58";
+import { BALLS, Spheres, Portraits } from "./balls.js?v=58";
+import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=58";
+import { Throws } from "./throws.js?v=58";
+import { Rail } from "./rail.js?v=58";
+import { Audio } from "./audio.js?v=58";
+import { Input } from "./input.js?v=58";
+import { UI } from "./ui.js?v=58";
+import { Bot } from "./bot.js?v=58";
+import { STREAK, TIP, W as WORD } from "./text.js?v=58";
 
 const Q = location.search, has = (k) => new RegExp("[?&]" + k).test(Q), arg = (k, d) => { const m = new RegExp("[?&]" + k + "=([^&]+)").exec(Q); return m ? m[1] : d; };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, isTouch = matchMedia("(hover: none)").matches;
@@ -220,8 +220,10 @@ export class Game {
     this.raf = requestAnimationFrame((t) => this.frame(t)); const dt = clamp((now - this.last) / 1000 || 0.016, 0, 0.05); this.last = now;
     if (!(this.gacha && this.gacha.on)) this.quality(dt);
     if (this.skip > 0) { const n = this.skip * 60; this.skip = 0; for (let i = 0; i < n; i++) this.tick(1 / 60); }
-    this.tick(dt); this.draw();
+    try { this.tick(dt); } catch (e) { this.oops(e); } this.draw();
   }
+  /** one step went wrong: say so once, and keep the picture moving */
+  oops(e) { if (this.oopsd === e.message) return; this.oopsd = e.message; (window.reportError || console.error)(e); }
   /** a sharp picture, as long as it stays smooth. The graphics chip's own clock decides; without one, the frame rate does. (The browser needs three to four milliseconds a frame for itself, and a tower coming down is over sooner than a change of size pays off) */
   quality(dt) {
     this.fa = (this.fa || 0) + dt; this.fn = (this.fn || 0) + 1; if (this.fa < 1.2) return; const a = this.fa / this.fn * 1000, G = this.post.gauge, ms = G.ms; this.fps = 1000 / a; this.fa = this.fn = 0; if (this.lockQ) return;

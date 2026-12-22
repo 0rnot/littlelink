@@ -7,7 +7,7 @@
      cell, thick, core   size of its lumps, how thick they are, what is inside       st   what it sounds like
      keep     surfaces that are still there after it is broken (hp 2: a second hit does something too)      mir 0  not in the floor */
 import * as THREE from "three";
-import { Kit, M, DOOR, hsh, arc } from "./kit.js?v=57";
+import { Kit, M, DOOR, hsh, arc } from "./kit.js?v=58";
 const PI = Math.PI, TAU = PI * 2;
 export const STAY = -1, BURST = 0, FALL = 1, DROP = 2, CLOTH = 3, POP = 4, DRIFT = 5;
 const thing = (o) => Object.assign({ L: 8, both: true, how: BURST, kg: 40, st: "wood", cell: 0.35, thick: 0.05, core: 0xcfc8ba, hit: [] }, o), once = (o) => thing(Object.assign({ both: false }, o));

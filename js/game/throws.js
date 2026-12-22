@@ -1,8 +1,8 @@
 /* SHATTER RUN // throws.js — a ball leaves the rack and does what that ball does. PWR is how much glass it can go through. */
 import * as THREE from "three";
-import { T } from "./blocks.js?v=57";
-import { BALLS } from "./balls.js?v=57";
-import { MULT, STICKER_COL } from "./rack.js?v=57";
+import { T } from "./blocks.js?v=58";
+import { BALLS } from "./balls.js?v=58";
+import { MULT, STICKER_COL } from "./rack.js?v=58";
 const rnd = (a, b) => a + Math.random() * (b - a), _q = new THREE.Quaternion(), _a = new THREE.Vector3();
 
 export class Throws {

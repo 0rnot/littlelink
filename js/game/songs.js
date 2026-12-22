@@ -21,7 +21,7 @@ export const SONGS = [
   { id: "vapor", room: [2.6, 3000], fire: "xxx.xxxx", at: { calm: "a n1.4 | 3400 | 0.42 | 0.8", walk: "b n.6 | 4200 | 0.53 | 0.4", free: "c | 18000 | 0.89 | 0.12", hush: "a.8 n2 | 700 | 0.31 | 1.3", land: "d | 17000 | 0.97 | 0.18", after: "a n1.6 | 2000 | 0.31 | 1.1", shop: "a | 2800 | .58 | .3" },
     lick: [["mal", "0 1 2 3 4", 0, 1, 1], ["stb", "1+2+3 . 2+3+4", 4, 3, 1], ["led", "4/", 7, 11, 1]] },
   /* 5 — LEVEL 0: office music through a wall, tuned to the hum of the lights. Loud = the wall is gone */
-  { id: "back", soft: 3400, room: [1.4, 2000], fire: "x.xxx.xx", at: { calm: "a n1.5 | 9000 | 0.63 | .6", walk: "b n1.9 | 2400 | 0.58 | .5", free: "c n.4 | 13000 | 0.93 | .15", hush: "n2.6 a.2 | 9000 | 0.38 | .9", land: "d n.3 | 13000 | 1.07 | .25", after: "a.6 n1.9 | 6000 | 0.54 | .8", shop: "a | 9000 | .7 | .3" },
+  { id: "back", soft: 3400, room: [1.4, 2000], fire: "x.xxx.xx", at: { calm: "a n1.5 | 9000 | 0.63 | .6", walk: "b n1.9 | 2400 | 0.58 | .5", free: "c n.4 | 13000 | 0.93 | .15", hush: "a.2 n2.6 | 9000 | 0.38 | .9", land: "d n.3 | 13000 | 1.07 | .25", after: "a.6 n1.9 | 6000 | 0.54 | .8", shop: "a | 9000 | .7 | .3" },
     lick: [["mal", "0 1 2 3 4 5", 0, 2, 0.8], ["stb", "1+2+3 2+3+4/", 5, 7, 2]] },
   /* 6 — CURTAIN CALL: a small jazz band behind red velvet, and somebody snapping their fingers */
   { id: "stage", soft: 4600, room: [2.8, 2600], swing: 1, fire: "xxx.xx", at: { calm: "a n1.4 | 1500 | 0.54 | .9", walk: "a n.8 | 7500 | 0.72 | .4", free: "c k | 16000 | 0.91 | .2", hush: "m n1.8 | 1500 | 0.34 | 1.2", land: "c@4 k | 15000 | 0.98 | .25", after: "m n1.6 | 950 | 0.43 | 1.3", shop: "a | 2900 | .56 | .3" },

@@ -2,11 +2,11 @@
    A tune is a handful of loops (songs.js, bank.js) that share one clock. A change of mood swaps or filters them on the beat, so the
    same record goes from "down the corridor" to "in your face" and back. Every other sound is a recording of a real thing.
    Panes that break play the chord of the moment, on the beat, climbing for as long as you keep going. */
-import { BANK, LOOPS } from "./bank.js?v=57";
-import { SONGS } from "./songs.js?v=57";
+import { BANK, LOOPS } from "./bank.js?v=58";
+import { SONGS } from "./songs.js?v=58";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), AHEAD = 0.14;
-const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=57", import.meta.url).href;
+const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=58", import.meta.url).href;
 
 /* attack, release, 1 = as long as it is written (blown, bowed) / 0 = rings until it is over (struck, plucked) */
 const ENV = { mal: [0.001, 0, 0], piano: [0.001, 0.2, 1], stb: [0.004, 0.35, 1], led: [0.02, 0.3, 1] };
@@ -47,7 +47,7 @@ class Band {
   }
   off(o, t, tc) { o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, tc); o.src.stop(t + tc * 8); }
   /** the notes sounding at t */
-  chord(t) { const C = this.S.C[this.main], L = this.D[this.main]; return C[Math.floor(Math.max(0, (t - this.t0) / this.bt / 4) % L[2] / L[2] * C.length + 1e-6) % C.length]; }
+  chord(t) { const C = this.S.C[this.main] || Object.values(this.S.C)[0], L = this.D[this.main]; return C[Math.floor(Math.max(0, (t - this.t0) / this.bt / 4) % L[2] / L[2] * C.length + 1e-6) % C.length]; }
   /** those notes over the keyboard from lo to hi */
   ladder(t, lo, hi) { const C = this.chord(t), L = []; for (let m = Math.ceil(lo); m <= hi; m++) if (C.includes(m % 12)) L.push(m); return L; }
   tone(t, lp, hp, v, wet, tc) { this.bus.forEach((b, i) => { for (const [p, x] of [[b.lp.frequency, lp], [b.hp.frequency, hp], [b.v.gain, v * (i ? wet * this.wet : 1)]]) { p.cancelScheduledValues(t); p.setTargetAtTime(x, t, tc); } }); }
@@ -82,7 +82,7 @@ class Band {
   /** next free place on a fine grid that fits the tune */
   slot(t) { const u = this.u; return this.t0 + Math.ceil((t - this.t0) / u - 1e-6) * u; }
   /** the next shot of rapid fire: a rhythm, not a buzz */
-  shot(t) { const u = this.u, F = this.S.fire; let k = Math.ceil((t - this.t0) / u - 1e-6); while (F[((k % F.length) + F.length) % F.length] !== "x") k++; return this.t0 + k * u; }
+  shot(t) { const u = this.u, F = this.S.fire; let k = Math.ceil((t - this.t0) / u - 1e-6); for (let i = 0; i < F.length && F[((k % F.length) + F.length) % F.length] !== "x"; i++) k++; return this.t0 + k * u; }
   /** STRIKE: a phrase in this world's own voice, on the beat, on whatever chord is going by */
   lick(now, n, part) {
     const u = this.ru, t0 = this.slot(now + 0.1), up = Math.min(3, n - 1); if (!part) this.open(t0);
@@ -112,7 +112,8 @@ export class Audio {
   /* ---- on, off ---- */
   wake() { this.on = true; for (const b of ["sfx", "hits", SONGS[0].id]) this.load(b); if (this.ac) { this.ac.resume(); this.run(); } }
   stop() { this.on = false; clearInterval(this.tm); this.tm = 0; if (this.ac) this.ac.suspend(); }
-  run() { if (!this.tm && this.clock == null) this.tm = setInterval(() => { if (this.band && this.ac.state === "running") this.band.pump(this.ac.currentTime + AHEAD); }, 25); }
+  run() { if (!this.tm && this.clock == null) this.tm = setInterval(() => this.beat(), 25); }
+  beat() { if (this.band && this.ac.state === "running") this.band.pump(this.ac.currentTime + AHEAD); }
   resume() { if (!this.ac) { try { this.build(new (window.AudioContext || window.webkitAudioContext)()); } catch (e) { return; } } if (this.ac.state !== "running" && this.on) this.ac.resume(); this.run(); if (this.want != null && !this.band) this.start(); }
   build(ac) {
     this.ac = ac; const c = ac.createDynamicsCompressor(), l = ac.createDynamicsCompressor(), g = this.out = ac.createGain(); c.threshold.value = -7; c.knee.value = 6; c.ratio.value = 2.5; c.attack.value = 0.01; c.release.value = 0.18; l.threshold.value = -3; l.knee.value = 0; l.ratio.value = 20; l.attack.value = 0.001; l.release.value = 0.09; g.gain.value = this.muted ? 0 : 0.95; this.master = ac.createGain(); this.master.connect(c); c.connect(l); l.connect(g); g.connect(ac.destination);
@@ -197,6 +198,9 @@ export class Audio {
     if (!this.ac) return; const F = SFX[n]; if (F) F.call(this, o || {}, this.pan((o && o.x) || 0, 0));
   }
 }
+
+/* A sound that fails is a sound you do not hear, and nothing more: it is written down once, and the game goes on */
+const said = new Set(); for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(Audio.prototype))) if (k !== "constructor" && typeof d.value === "function") Audio.prototype[k] = function (...a) { try { return d.value.apply(this, a); } catch (e) { const m = k + ": " + e.message; if (!said.has(m)) { said.add(m); console.error("sound", m, e); } } };
 
 /** p pan, v how loud, r how big (low = big), b broken (or only dented), k log kg */
 const WRECK = {

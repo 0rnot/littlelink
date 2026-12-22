@@ -1,7 +1,7 @@
 /* SHATTER RUN // rack.js — your rack: which balls, in what order, with what stuck on them. All the sums live here,
    so the shop can show the same PWR the throw will use. */
-import { BALLS } from "./balls.js?v=57";
-import { BALL_T, STICKER_T, TOY_T } from "./text.js?v=57";
+import { BALLS } from "./balls.js?v=58";
+import { BALL_T, STICKER_T, TOY_T } from "./text.js?v=58";
 
 export const MULT = [0, 1, 1.5, 2, 2.6];                    // balls thrown together
 export const STICKERS = { heavy: 5, two: 7, fragile: 4, rts: 5, paint: 3, volt: 5, up: 4, first: 4, last: 6, cash: 4 };   // price

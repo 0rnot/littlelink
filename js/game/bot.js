@@ -1,5 +1,5 @@
 /* SHATTER RUN // bot.js — plays by itself for tests (?cd=1&auto=feet). Never loaded into the pointer path otherwise. */
-import { T } from "./blocks.js?v=57";
+import { T } from "./blocks.js?v=58";
 const g0 = (b) => b.g;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export class Bot {
