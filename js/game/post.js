@@ -45,7 +45,7 @@ const CRTShader = {
       float g = texture2D(tDiffuse, uv).g;
       float b = texture2D(tDiffuse, uv - d * k * 2.0).b;
       vec3 col = vec3(r, g, b);
-      if (uVhs > 0.01) { col.rg = mix(col.rg, col.rg * vec2(1.12, 0.94), uVhs); col += (fract(sin(dot(vUv + uTime, vec2(91.7, 47.3))) * 9631.7) - 0.5) * 0.1 * uVhs; }
+      if (uVhs > 0.01) { col.rg = mix(col.rg, col.rg * vec2(1.12, 0.94), uVhs); col += (fract(sin(dot(vUv + uTime, vec2(91.7, 47.3))) * 9631.7) - 0.5) * 0.055 * uVhs; }
       // vignette
       float v = smoothstep(0.95, 0.35, length(d) * (1.0 + uVig));
       col *= mix(1.0 - uVig * 0.6, 1.0, v);
@@ -63,7 +63,7 @@ const CRTShader = {
       // overdrive: punchier saturation, warm/magenta edge bloom
       if (uOD > 0.01) {
         float lum = dot(col, vec3(0.299, 0.587, 0.114));
-        col = mix(col, mix(vec3(lum), col, 1.6), uOD);
+        col = mix(col, mix(vec3(lum), col, 1.35), uOD);
         float e = smoothstep(0.42, 0.78, length(d));
         col += e * e * uOD * mix(vec3(1.0, 0.17, 0.84), vec3(0.1, 0.94, 1.0), 0.5 + 0.5 * sin(uTime * 5.0)) * 0.35;
       }

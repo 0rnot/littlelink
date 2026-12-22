@@ -1,7 +1,7 @@
 /* SHATTER RUN // ui.js — HUD, cards, the summon, result. DOM only; the skin (data-theme) follows the world. */
-import { STAGES, RUN_STAGES } from "./palette.js?v=50";
-import { ACT, PAS, MISC, PERM, MAX_LV, RAR, defOf } from "./skills.js?v=50";
-import { icon } from "./icons.js?v=50";
+import { STAGES, RUN_STAGES } from "./palette.js?v=51";
+import { ACT, PAS, MISC, PERM, MAX_LV, RAR, defOf } from "./skills.js?v=51";
+import { icon } from "./icons.js?v=51";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -78,14 +78,14 @@ export class UI {
   }
   /** collapses close together add up into one number */
   chain(n, pts) { const t = performance.now(); if (t - (this.chT || 0) < 1100) { this.chN += n; this.chP += pts; } else { this.chN = n; this.chP = pts; } this.chT = t; const e = this.e.chain, L = this.chN; e.dataset.t = L > 150 ? 3 : L > 70 ? 2 : L > 30 ? 1 : 0; e.innerHTML = `<b>CHAIN ${L}</b><span>+${short(this.chP)}</span>`; this.replay(e, "go"); }
-  praise(a, b, lv) { const e = this.e.praise; if (lv < 9 && performance.now() < (this.prT || 0)) return; this.prT = performance.now() + (lv >= 9 ? 1400 : 500); e.dataset.t = lv; e.innerHTML = `<b data-t="${a}">${a}</b><span>${b}</span>`; this.replay(e, "go"); }
+  praise(a, b, lv) { const e = this.e.praise; if (lv < 9 && performance.now() < (this.prT || 0)) return; if (lv >= 9) this.e.card.classList.remove("go"); this.prT = performance.now() + (lv >= 9 ? 1400 : 500); e.dataset.t = lv; e.innerHTML = `<b data-t="${a}">${a}</b><span>${b}</span>`; this.replay(e, "go"); }
   fever(on) { this.stage.classList.toggle("fev", on); }
   hurt() { this.replay(this.stage, "ouch"); }
   boss(on, S) { const e = this.e; e.boss.hidden = !on; if (on) e.bossN.textContent = `${S.jp}の番人`; }
   bossHp(k) { k = Math.max(0, k).toFixed(3); this.e.bossU.style.transform = this.e.bossS.style.transform = `scaleX(${k})`; }
   warning(S) { const w = this.e.warn; w.hidden = false; w.innerHTML = `<i></i><b>WARNING</b><span>${S.jp}の番人</span><i></i>`; clearTimeout(this.wT); this.wT = setTimeout(() => { w.hidden = true; }, 2100); }
   event(E) { const c = this.e.chip; if (!E) { c.classList.remove("on"); setTimeout(() => { if (!c.classList.contains("on")) c.hidden = true; }, 500); return; } c.innerHTML = `<b>${E.n}</b><span>${E.d}</span>`; c.hidden = false; void c.offsetWidth; c.classList.add("on"); }
-  stageCard(i, S) { this.skin(S); const e = this.e.card; e.innerHTML = `<span>STAGE ${i + 1}</span><b>${S.id}</b><em>${S.jp}</em>`; this.replay(e, "go"); }
+  stageCard(i, S) { this.skin(S); const e = this.e.card; e.innerHTML = `<span>STAGE ${i + 1}</span><b>${S.id}</b><em>${S.jp}</em>`; this.replay(e, "go"); this.prT = performance.now() + 2300; }
 
   /* ---- level-up ---- */
   face(c, S) {

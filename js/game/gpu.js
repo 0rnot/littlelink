@@ -51,7 +51,7 @@ export class Sprites {
       vertexShader: HEAD + /* glsl */`
         attribute vec4 iP, iC; attribute vec2 iK; varying vec2 vU; varying vec4 vC; varying float vK;
         void main(){ vU = position.xy; vC = iC; vK = iK.x; float s = sin(iK.y), c = cos(iK.y);
-          vec4 mv = viewMatrix * vec4(iP.xyz, 1.); mv.xy += mat2(c, s, -s, c) * position.xy * iP.w; gl_Position = projectionMatrix * mv; }`,
+          vec4 mv = viewMatrix * vec4(iP.xyz, 1.); vC.a *= smoothstep(.5, 9., -mv.z); mv.xy += mat2(c, s, -s, c) * position.xy * iP.w; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: HEAD + /* glsl */`
         varying vec2 vU; varying vec4 vC; varying float vK;
         void main(){ float r = length(vU), a;

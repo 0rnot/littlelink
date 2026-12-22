@@ -1,9 +1,9 @@
 /* SHATTER RUN // weapons.js — everything the player sends down the road. One pool of projectiles; `k` says how each kind
    moves and looks. Kinds that fire by themselves live in `auto`. */
 import * as THREE from "three";
-import { T, isGem } from "./blocks.js?v=50";
-import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=50";
-import { ACT, defOf } from "./skills.js?v=50";
+import { T, isGem } from "./blocks.js?v=51";
+import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=51";
+import { ACT, defOf } from "./skills.js?v=51";
 
 const V0 = 64;                     // m/s of a thrown ball
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -50,15 +50,15 @@ export class Weapons {
     const G = this.g, S = G.S, lv = S.lv, evo = S.evo, c = G.cam, st = G.st, D = st.dmg;
     const due = (id, every) => { if (!lv[id]) return 0; this.tm[id] = (this.tm[id] == null ? 0.4 : this.tm[id]) - dt * (G.feverT > 0 ? 1.6 : 1) / st.cool; if (this.tm[id] > 0) return 0; this.tm[id] = every; return Math.random() < st.echo ? 2 : 1; };
     let n;
-    if (n = due("home", evo.home ? 0.8 : 1.7)) { const m = lv.home * n * (evo.home ? 3 : 1); for (let i = 0; i < m; i++) { const a = i / m * 6.283 + 0.4; this.spawn("missile", c.x + Math.cos(a) * 0.9, c.y + Math.sin(a) * 0.7, c.z - 0.8, Math.cos(a) * 9, Math.sin(a) * 8 + 2, -14, 0.16 * st.big, D * 1.6, { life: 2.6, c: colOf("home"), u: rnd(0, 0.15) }); } G.audio.shot("home"); }
+    if (n = due("home", evo.home ? 0.8 : 1.7)) { const m = lv.home * n * (evo.home ? 3 : 1); for (let i = 0; i < m; i++) { const a = i / m * 6.283 + 0.4; this.spawn("missile", c.x + Math.cos(a) * 0.9, c.y + Math.sin(a) * 0.7, c.z - 0.8, Math.cos(a) * 9, Math.sin(a) * 8 + 2, -14, 0.18 * st.big, D * 2.2, { life: 2.6, c: colOf("home"), u: rnd(0, 0.15) }); } G.audio.shot("home"); }
     if (n = due("wave", evo.wave ? 2.4 : 3.6)) for (let i = 0; i < n; i++) { this.spawn("wave", c.x, 2.5, c.z - 1 + i * 3, 0, 0, -34, (evo.wave ? 5.2 : 1.4 + lv.wave * 0.5) * st.big, D * 1.5, { life: 1.5 * st.dur, pierce: 999, c: colOf("wave"), u: evo.wave ? 1 : 0 }); G.audio.shot("wave"); }
     if (n = due("meteor", 2.6)) { const m = lv.meteor * n * (evo.meteor ? 2 : 1); for (let i = 0; i < m; i++) { const t = G.randomTile(55), tx = t ? t.x : rnd(-4, 4), ty = t ? t.y : 1, tz = t ? t.z : c.z - rnd(12, 40); this.spawn("meteor", tx + rnd(-3, 3), 17 + i * 1.6, tz + 9, 0, 0, 0, 0.34 * st.big, D * 3, { life: 2.2, c: colOf("meteor"), tx, ty, tz }); } }
     if (n = due("hole", evo.hole ? 4.2 : 5.5)) for (let i = 0; i < n; i++) this.spawn("hole", c.x, 2.4, c.z - 3, (this.aim.x - c.x) * 0.25 + i, 0, -21, (1.8 + lv.hole * 0.35) * (evo.hole ? 1.7 : 1) * st.big, D * 1.2, { life: 2.3 * st.dur, pierce: 999, c: colOf("hole") });
     if (n = due("boomer", 2.4)) { const m = (1 + (lv.boomer >> 1)) * n; for (let i = 0; i < m; i++) { const s = i % 2 ? 1 : -1; this.spawn("boomer", c.x, c.y - 0.3, c.z - 1, s * (5 + i * 2), rnd(0, 2), -42, 0.75 * st.big, D * 1.2, { life: 2.3 * st.dur, pierce: 999, c: colOf("boomer"), u: evo.boomer ? 2 : 0 }); } G.audio.shot("wave"); }
     if (n = due("gale", 4.4)) for (let i = 0; i < n * (evo.gale ? 2 : 1); i++) this.spawn("gale", 0, 2.2, c.z - 4, 0, 0, -17, (0.8 + lv.gale * 0.18) * (evo.gale ? 1.4 : 1) * st.big, D * 1.1, { life: 2.8 * st.dur, pierce: 999, c: colOf("gale"), u: i % 2 ? Math.PI : 0 });
     if (n = due("saw", evo.saw ? 2.2 : 3)) { const m = evo.saw ? 1 : (1 + (lv.saw >> 1)) * n; for (let i = 0; i < m; i++) { const R = (evo.saw ? 2.9 : 0.85) * st.big; this.spawn("saw", m === 1 ? 0 : (i - (m - 1) / 2) * 2.2, evo.saw ? 2.6 : R * 0.9, c.z - 1, 0, 0, -30, R, D * 2, { life: 1.9 * st.dur, pierce: 999, c: colOf("saw") }); } }
-    if (n = due("flak", 2.2)) for (let i = 0; i < n; i++) this.spawn("flak", c.x, c.y, c.z - 1, (this.aim.x - c.x) * 0.5 + rnd(-3, 3), 3, -30, 0.24 * st.big, D, { life: 0.55 + i * 0.15, c: colOf("flak"), u: evo.flak ? 2 : 1 });
-    if (lv.drone) { const m = evo.drone ? 5 : 1 + (lv.drone >> 1); if (due("drone", (evo.drone ? 0.13 : 0.62 - lv.drone * 0.07) / st.rate)) { const k = this.dn = ((this.dn || 0) + 1) % m, p = this.dronePos(k, m), t = G.randomTile(38); if (t) { const dx = t.x - p[0], dy = t.y - p[1], dz = t.z - p[2], L = Math.hypot(dx, dy, dz) || 1; this.spawn("ball", p[0], p[1], p[2], dx / L * V0, dy / L * V0, dz / L * V0, 0.13 * st.big, D * 0.8, { life: 0.8, c: colOf("drone"), depth: 1 }); } } }
+    if (n = due("flak", 2.2)) for (let i = 0; i < n; i++) this.spawn("flak", c.x, c.y, c.z - 1, (this.aim.x - c.x) * 0.5 + rnd(-3, 3), 3, -48, 0.24 * st.big, D * (evo.flak ? 2.6 : 1.5), { life: 0.55 + i * 0.15, c: colOf("flak"), u: evo.flak ? 2 : 1 });
+    if (lv.drone) { const m = evo.drone ? 5 : 1 + (lv.drone >> 1); if (due("drone", (evo.drone ? 0.13 : 0.62 - lv.drone * 0.07) / st.rate)) { const k = this.dn = ((this.dn || 0) + 1) % m, p = this.dronePos(k, m), t = G.randomTile(38); if (t) { const dx = t.x - p[0], dy = t.y - p[1], dz = t.z - p[2], L = Math.hypot(dx, dy, dz) || 1; this.spawn("ball", p[0], p[1], p[2], dx / L * V0, dy / L * V0, dz / L * V0, (evo.drone ? 0.26 : 0.17) * st.big, D * (evo.drone ? 1.8 : 1.1), { life: 0.8, pierce: evo.drone ? 2 : 0, c: colOf("drone"), depth: 1 }); } } }
     // 光線: a beam from the hand through the aim point
     if (lv.laser) { if (this.laserT > 0) { this.laserT -= dt; this.lz = (this.lz || 0) - dt; if (this.lz <= 0) { this.lz = 0.07; this.burn(); } } else if (due("laser", evo.laser ? 1.1 : 3.4)) { this.laserT = (0.5 + lv.laser * 0.15) * st.dur * (evo.laser ? 1.6 : 1); G.audio.shot("laser"); } }
     // 衛星: blades circling in front
@@ -85,11 +85,11 @@ export class Weapons {
       switch (b.k) {
         case "ball": if (b.fall) b.vy -= 24 * dt; break;
         case "missile": if (b.t > 0.22 + b.u) { if (!b.tgt || b.tgt.dead || b.tgt.z > b.z + 2) b.tgt = G.nextCore(b); const t = b.tgt; if (t) { const dx = t.x - b.x, dy = t.y - b.y, dz = t.z - b.z, L = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, dt * 9), s = 46; b.vx += (dx / L * s - b.vx) * k; b.vy += (dy / L * s - b.vy) * k; b.vz += (dz / L * s - b.vz) * k; } else b.vz -= 60 * dt; } break;
-        case "meteor": { const k = Math.max(0.05, 0.62 - b.t); b.vx = (b.tx - b.x) / k; b.vy = (b.ty - b.y) / k; b.vz = (b.tz - b.z) / k; if (b.t > 0.6) { G.explode(b.x, b.y, b.z, 1.5 * G.st.big, b.dmg, b.c, 1); if (G.S.evo.meteor) G.goldRain(b.x, b.y, b.z); dead = true; } break; }
+        case "meteor": { const k = Math.max(0.05, 0.62 - b.t); b.vx = (b.tx - b.x) / k; b.vy = (b.ty - b.y) / k; b.vz = (b.tz - b.z) / k; if (b.t > 0.6) { G.explode(b.x, b.y, b.z, (G.S.evo.meteor ? 2.3 : 1.6) * G.st.big, b.dmg, b.c, 1); if (G.S.evo.meteor) G.goldRain(b.x, b.y, b.z); dead = true; } break; }
         case "hole": { if (dead) { if (G.S.evo.hole) G.explode(b.x, b.y, b.z, b.R * 1.7, b.dmg * 4, b.c, 1); break; } b.hot -= dt; if (b.hot <= 0) { b.hot = 0.09; B.near(b.x, b.y, b.z, b.R, this.tmp); for (let j = 0; j < this.tmp.length; j++) G.damage(this.tmp[j], b.dmg, 0, 0, 0.4, 1, null); } break; }
         case "boomer": b.vz += 46 * dt; b.vx -= Math.sign(b.x - G.cam.x) * 11 * dt; if (b.vz > 0) { b.vx += (G.cam.x - b.x) * 6 * dt; b.vz = Math.min(b.vz, 34); if (b.z > G.cam.z - 1) { if (b.u > 0) { b.u--; b.t = 0; b.vz = -44; b.vx = -b.vx; } else dead = true; } b.last = null; } break;
         case "gale": b.x = Math.sin(b.t * 2.6 + b.u) * 3.2; b.px = b.x; break;
-        case "flak": if (dead) { G.flash(b.x, b.y, b.z, 2.4, b.c); const n = 6 + (G.S.lv.flak || 1) * 3; for (let j = 0; j < n; j++) { const a = j / n * 6.283 + b.t, s = 26; this.spawn(b.u > 1 && j % 3 === 0 ? "flak" : "ball", b.x, b.y, b.z, Math.cos(a) * s, Math.sin(a) * s * 0.8, -16 - (j % 2) * 16, 0.15 * G.st.big, b.dmg, { life: b.u > 1 && j % 3 === 0 ? 0.24 : 0.6, c: b.c, depth: 1, pierce: 1, u: 0.5 }); } G.audio.shot("flak"); } break;
+        case "flak": if (dead) { G.flash(b.x, b.y, b.z, 2.4, b.c); const n = 6 + (G.S.lv.flak || 1) * 3; for (let j = 0; j < n; j++) { const a = j / n * 6.283 + b.t, s = 26; this.spawn(b.u > 1 && j % 3 === 0 ? "flak" : "ball", b.x, b.y, b.z, Math.cos(a) * s, Math.sin(a) * s * 0.8, -16 - (j % 2) * 16, 0.24 * G.st.big, b.dmg, { life: b.u > 1 && j % 3 === 0 ? 0.24 : 0.6, c: b.c, depth: 1, pierce: b.u > 1 ? 4 : 2, u: 0.5 }); } G.audio.shot("flak"); } break;
       }
       if (!dead) { b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; }
       if (!dead && b.k !== "meteor" && b.k !== "hole" && !b.fall) dead = this.hit(b);
@@ -132,7 +132,7 @@ export class Weapons {
     for (const b of this.items) {
       const c = b.c, t = b.t;
       switch (b.k) {
-        case "ball": ball(b.x, b.y, b.z, b.R * Math.min(1, 0.4 + t * 5), c); if (!b.fall) { const L = 0.045 * Math.min(1, t * 14); beams.add(b.x, b.y, b.z, b.x - b.vx * L, b.y - b.vy * L, b.z - b.vz * L, b.R * 0.95 * Math.min(1, 0.3 + t * 5), c[0] * k0, c[1] * k0, c[2] * k0, 1); } break;
+        case "ball": ball(b.x, b.y, b.z, b.R * Math.min(1, 0.12 + t * 4.5), c); if (!b.fall) { const L = 0.045 * Math.min(1, t * 14); beams.add(b.x, b.y, b.z, b.x - b.vx * L, b.y - b.vy * L, b.z - b.vz * L, b.R * 0.95 * Math.min(1, 0.1 + t * 4.5), c[0] * k0, c[1] * k0, c[2] * k0, 1); } break;
         case "missile": case "meteor": { const m = b.k === "meteor" ? 0.09 : 0.075; ball(b.x, b.y, b.z, b.R, c); spr.add(b.x, b.y, b.z, b.R * 4, c[0], c[1], c[2], 0.8 * k0, 0); beams.add(b.x, b.y, b.z, b.x - b.vx * m, b.y - b.vy * m, b.z - b.vz * m, b.R * 1.5, c[0] * k0, c[1] * k0, c[2] * k0, 1); break; }
         case "wave": for (let j = 0; j < 3; j++) spr.add(b.x, b.y, b.z + j * 0.9, b.R * 1.18, c[0], c[1], c[2], (0.8 - j * 0.25) * k0, 1); break;
         case "hole": ball(b.x, b.y, b.z, b.R * 0.42, c, true); spr.add(b.x, b.y, b.z, b.R * 1.15, c[0], c[1], c[2], 0.9 * k0, 1); spr.add(b.x, b.y, b.z, b.R * 1.5, c[0], c[1], c[2], 0.5 * k0, 0); for (let j = 0; j < 5; j++) { const a = t * 9 + j * 1.257, r = b.R * (1 - (t * 1.6 + j * 0.2) % 1); beams.add(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r, b.z, b.x + Math.cos(a - 0.5) * r * 1.15, b.y + Math.sin(a - 0.5) * r * 1.15, b.z, 0.06, c[0] * k0, c[1] * k0, c[2] * k0, 1); } break;

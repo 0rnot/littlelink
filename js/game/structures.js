@@ -1,5 +1,5 @@
 /* SHATTER RUN // structures.js — what stands on the road. Every builder makes one group of tiles with (usually) one core. */
-import { T } from "./blocks.js?v=50";
+import { T } from "./blocks.js?v=51";
 const R = (a, b) => a + Math.random() * (b - a), I = (n) => Math.random() * n | 0, side = () => Math.random() < 0.5 ? -1 : 1;
 export const CY = 2.7;
 /* pixel art, drawn in glass */

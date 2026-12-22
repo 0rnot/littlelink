@@ -3,7 +3,7 @@
    v6 (2026-12-10): six themes (see palette.js). Floor / sky / ceiling crossfade by theme weights;
    architecture carries its theme per instance so rooms past the next gate already wear the next look. */
 import * as THREE from "three";
-import { STAGES, THEMES, themeIndex } from "./palette.js?v=50";
+import { STAGES, THEMES, themeIndex } from "./palette.js?v=51";
 
 /** everything the field events darken or tint goes through this */
 export const GRADE = { value: new THREE.Color(1, 1, 1) };

@@ -144,8 +144,8 @@ export class Audio {
     }
     const dur = spb * 16, D = this.duck;
     // chords: a pad every bar, stabs once it moves
-    if (s === 0) for (let k = 0; k < 4; k++) { const f = N(k, k < 1 ? 2 : 1) * 2; this.osc(S.lead === "bell" || S.lead === "ghost" ? "triangle" : "sawtooth", f, t, dur * 1.05, S.lead === "ghost" ? 0.035 : 0.028, { det: (k - 1.5) * 7, cut: 500 + L * 420, cut2: 380 + L * 200, atk: 0.12, dest: D, wet: k === 3 }); }
-    if (L >= 1 && S.stab[s] === "x") for (let k = 1; k < 4; k++) this.osc(S.lead === "drop" ? "triangle" : "sawtooth", N(k, 4), t, 0.16, 0.026, { cut: 1500 + L * 700, cut2: 400, q: 2, dest: D, wet: 1 });
+    if (s === 0) for (let k = 0; k < 4; k++) { const f = N(k, k < 1 ? 2 : 1) * 2; this.osc(S.lead === "bell" || S.lead === "ghost" ? "triangle" : "sawtooth", f, t, dur * 1.05, S.lead === "ghost" ? 0.055 : 0.045, { det: (k - 1.5) * 7, cut: 500 + L * 420, cut2: 380 + L * 200, atk: 0.12, dest: D, wet: k === 3 }); }
+    if (L >= 1 && S.stab[s] === "x") for (let k = 1; k < 4; k++) this.osc(S.lead === "drop" ? "triangle" : "sawtooth", N(k, 4), t, 0.16, 0.042, { cut: 1500 + L * 700, cut2: 400, q: 2, dest: D, wet: 1 });
     // drums
     const kick = B ? "x--xx---x--xx-x-"[s] === "x" : L >= 1 ? S.kick[s] === "x" || (fever && s % 4 === 0) : s === 0 || s === 8;
     if (kick && !(this.fill && s >= 12)) { this.osc("sine", 46, t, 0.2, L >= 1 || B ? 0.62 : 0.4, { from: 3.6, glide: 0.045 }); this.nz("highpass", 3000, t, 0.012, 0.12); const g = D.gain; g.cancelScheduledValues(t); g.setValueAtTime(0.35, t); g.linearRampToValueAtTime(1, t + spb * 3); }
@@ -155,7 +155,7 @@ export class Audio {
     // bass
     if (L >= 1 || B) { const p = B ? "x-xxx-xxx-xxx-xx" : S.bass; if (p[s] === "x") { const oct = s % 8 === 6 ? 2 : 1, f = root * st2(ch[0]) * oct; this.osc(S.lead === "drop" || S.lead === "bell" ? "triangle" : "sawtooth", f, t, spb * 1.6, S.lead === "bell" ? 0.26 : 0.17, { cut: 420 + L * 330, cut2: 130, q: 4 }); this.osc("sine", f, t, spb * 1.5, 0.2); } }
     // hook: hinted at when calm, sung when it is going well
-    const h = S.hook[(bar >> 1) % S.hook.length][s]; if (h !== "-" && (L >= 1 ? true : bar % 4 < 2)) this.lead(S.lead, N(+h, 4), t, L >= 2 ? 0.085 : 0.055, spb * 2);
+    const h = S.hook[(bar >> 1) % S.hook.length][s]; if (h !== "-" && (L >= 1 ? true : bar % 4 < 2)) this.lead(S.lead, N(+h, 4), t, L >= 2 ? 0.125 : 0.08, spb * 2);
     if (fever) { this.osc("square", N([0, 2, 1, 3, 4, 3, 5, 6][s % 8], 8), t, 0.08, 0.026, { cut: 5000, dest: D, wet: s % 4 === 0 }); if (s === 0 && bar % 2 === 0) this.nz("highpass", 5500, t, 0.9, 0.1, 1); }
     if (B && s % 8 === 0) this.osc("sawtooth", root * 8 * st2(s ? 1 : 0), t, spb * 5, 0.035, { cut: 1800, cut2: 500, wet: 1, atk: 0.04 });
     if (this.theme === "back" && s === 0) { this.osc("sawtooth", 60, t, dur, 0.018, { cut: 380 }); if (Math.random() < 0.3) this.nz("bandpass", 3000, t + Math.random() * dur, 0.03, 0.06, 1, 6); }

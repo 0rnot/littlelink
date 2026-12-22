@@ -2,7 +2,7 @@
    a structure carries a core, and breaking the core brings the whole thing down in a wave.
    Drawn as instanced boxes (tiles) and instanced gems (cores, hearts, orbs), each once more upside down as the floor reflection. */
 import * as THREE from "three";
-import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=50";
+import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=51";
 
 export const T = { GLASS: 0, THICK: 1, GOLD: 2, BOMB: 3, CORE: 4, STEEL: 5, HEART: 6, ORB: 7, BOSS: 8 };
 export const isGem = (t) => t === T.CORE || t >= T.HEART;

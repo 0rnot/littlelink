@@ -1,19 +1,19 @@
 /* SHATTER RUN // game.js — hold to throw, everything is glass, everything you break comes back to you.
    One loop: structures → cores → collapse → shards → level-up → bigger collapses. (remade 2026-12-22) */
 import * as THREE from "three";
-import { STAGES, RUN_STAGES } from "./palette.js?v=50";
-import { PATH } from "./path.js?v=50";
-import { Post } from "./post.js?v=50";
-import { World, GRADE } from "./world.js?v=50";
-import { U, Sprites, Beams } from "./gpu.js?v=50";
-import { Blocks, T, isGem } from "./blocks.js?v=50";
-import { KINDS, CY, pickKind, buildBoss, bossArmor } from "./structures.js?v=50";
-import { Shards } from "./shards.js?v=50";
-import { Weapons, actColor } from "./weapons.js?v=50";
-import { ACT, PAS, MISC, PERM, MAX_LV, defOf, rollCards } from "./skills.js?v=50";
-import { Audio } from "./audio.js?v=50";
-import { Input } from "./input.js?v=50";
-import { UI } from "./ui.js?v=50";
+import { STAGES, RUN_STAGES } from "./palette.js?v=51";
+import { PATH } from "./path.js?v=51";
+import { Post } from "./post.js?v=51";
+import { World, GRADE } from "./world.js?v=51";
+import { U, Sprites, Beams } from "./gpu.js?v=51";
+import { Blocks, T, isGem } from "./blocks.js?v=51";
+import { KINDS, CY, pickKind, buildBoss, bossArmor } from "./structures.js?v=51";
+import { Shards } from "./shards.js?v=51";
+import { Weapons, actColor } from "./weapons.js?v=51";
+import { ACT, PAS, MISC, PERM, MAX_LV, defOf, rollCards } from "./skills.js?v=51";
+import { Audio } from "./audio.js?v=51";
+import { Input } from "./input.js?v=51";
+import { UI } from "./ui.js?v=51";
 
 const Q = location.search, has = (k) => new RegExp("[?&]" + k).test(Q), arg = (k, d) => { const m = new RegExp("[?&]" + k + "=([^&]+)").exec(Q); return m ? m[1] : d; };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, isTouch = matchMedia("(hover: none)").matches;
@@ -115,7 +115,7 @@ export class Game {
   }
   theme(S) { this.cols = S.c.map(h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }); this.spawnTheme = S; this.colFn = this.mkCol(this.cols); }
   mkCol(C) { return (t) => { t = Math.max(0, Math.min(0.999, t)) * 2; const i = t | 0, f = t - i, a = C[i], b = C[i + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }; }
-  speedOf(i) { return Math.min(19, 10.5 + i * 0.8); }
+  speedOf(i) { return Math.min(21, 10.5 + i * 1); }
   song() { const S = this.sd(); this.audio.play(S.theme, S.bpm); }
 
   spawnNext() {
@@ -124,8 +124,8 @@ export class Game {
     this.sN = (this.sN || 0) + 1; const kind = arg("kind", "") || (this.sN % 11 === 7 ? "gold" : pickKind(S.theme, i));
     const deep = KINDS[kind](o) || 0;
     // a heart now and then, when it is needed
-    if (this.hp < this.maxHp && ++this.healN >= 6) { this.healN = 0; const g = this.blocks.group(rnd(-3, 3), rnd(1.8, 3.8), z + 6, { bob: 0.5, bobF: 2 }); this.blocks.add(g, 0, 0, 0, 0.9, 0.9, 0.9, T.HEART, [0.3, 1.5, 0.6], { spin: 2 }); }
-    this.nextZ -= deep + this.speedOf(i) * Math.max(1.12, 1.5 - i * 0.04);
+    if (this.hp < this.maxHp && ++this.healN >= 4 + Math.min(4, i)) { this.healN = 0; const g = this.blocks.group(rnd(-3, 3), rnd(1.8, 3.8), z + 6, { bob: 0.5, bobF: 2 }); this.blocks.add(g, 0, 0, 0, 0.9, 0.9, 0.9, T.HEART, [0.3, 1.5, 0.6], { spin: 2 }); }
+    this.nextZ -= deep + this.speedOf(i) * Math.max(1.12, 1.75 - i * 0.09);
   }
 
   /* ================= breaking things ================= */
@@ -149,7 +149,7 @@ export class Game {
     if (L.blast && Math.random() < (E.blast ? 1 : 0.18 + L.blast * 0.09)) this.later(0.02, "blast", b.x, b.y, b.z, (E.blast ? 2.6 : 1.35 + L.blast * 0.14) * st.big, dmg);
     if (L.zap) this.zap(b, E.zap ? 14 : 1 + L.zap, dmg * 0.8);
     if (L.infect && Math.random() < (E.infect ? 0.75 : L.infect * 0.09)) { const t = this.nearestTile(b.x, b.y, b.z, 2.4, b); if (t && t.type === T.GLASS) { t.type = T.BOMB; t.hp = t.mhp = 1; t.flash = 1; if (E.infect) this.later(0.25, "tile", 0, 0, 0, 0, 9, t); } }
-    if (L.mirror && Math.random() < (E.mirror ? 1 : L.mirror * 0.18)) { const pts = E.mirror ? [[-b.x, b.y], [b.x, 2 * CY - b.y], [-b.x, 2 * CY - b.y]] : [[-b.x, b.y]]; for (const [x, y] of pts) { this.splash(x, y, b.z, 0.62, dmg); this.flash(x, y, b.z, 1, [0.85, 0.85, 1], 1); } }
+    if (L.mirror && Math.random() < (E.mirror ? 1 : L.mirror * 0.18)) { const pts = E.mirror ? [[-b.x, b.y], [b.x, 2 * CY - b.y], [-b.x, 2 * CY - b.y]] : [[-b.x, b.y]]; for (const [x, y] of pts) { this.splash(x, y, b.z, E.mirror ? 1.15 : 0.75, dmg); this.flash(x, y, b.z, 1, [0.85, 0.85, 1], 1); } }
     if (L.cross && Math.random() < L.cross * (E.cross ? 0.14 : 0.07)) { const c = actColor("cross"); this.arc(b.x - 6, b.y, b.z, b.x + 6, b.y, b.z, 0.2, c, 0.22); this.arc(b.x, 0, b.z, b.x, 7, b.z, 0.2, c, 0.22); for (const o of b.g.tiles) if (!o.dead && o !== b && (Math.abs(o.x - b.x) < 0.5 || Math.abs(o.y - b.y) < 0.5) && Math.abs(o.z - b.z) < 2.5) this.later(0.015 * Math.hypot(o.x - b.x, o.y - b.y), "tile", 0, 0, 0, 0, dmg * (E.cross ? 3 : 1.5), o); }
     if (ball && ball.split > 0) { const n = 1 + L.split; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random(); this.weapons.spawn("ball", b.x, b.y, b.z - 0.4, Math.cos(a) * 13, Math.sin(a) * 9, -44, 0.13 * st.big, dmg * 0.7, { life: 0.55 * st.dur, c: actColor("split"), depth: ball.split > 1 ? 0 : 1, split: ball.split - 1, last: b }); } }
   }
@@ -183,7 +183,7 @@ export class Game {
     this.gain(b, depth);
     switch (b.type) {
       case T.CORE: this.collapse(g, b); break;
-      case T.BOMB: this.later(0.05, "blast", b.x, b.y, b.z, 2.3, 3 + this.stageIdx); break;
+      case T.BOMB: this.later(0.05, "blast", b.x, b.y, b.z, this.S.evo.infect ? 3.2 : 2.3, 3 + this.stageIdx); break;
       case T.GOLD: this.audio.gold(); this.score += 500 * this.mult(); this.flash(b.x, b.y, b.z, 1.4, [1, 0.8, 0.25], 2, 0.3); break;
       case T.HEART: this.hp = Math.min(this.maxHp, this.hp + 1); this.audio.heal(); this.ui.pop("♥ +1", b, "heal"); this.ui.hearts(); break;
       case T.BOSS: this.bossDown(b); break;
@@ -222,7 +222,7 @@ export class Game {
     if (b.type === T.STEEL) return;   // bars never hurt, they only block shots
     if (b.big) return;
     this.destroy(b, 0, 0, 1.6, 3); for (const o of this.blocks.near(this.cam.x, this.cam.y, b.z, 1.9, [])) this.destroy(o, 0, 0, 1.2, 3);
-    this.inv = 1.3; this.kick(0.9); this.post.hit(1, true); if (this.st.shield && this.shieldOn) { this.shieldOn = false; this.shieldT = this.st.shield; this.audio.guard(); this.ui.pop("BLOCK", { x: this.cam.x, y: this.cam.y, z: this.cam.z - 4 }, "guard"); this.ui.hearts(); return; }
+    this.inv = Math.max(1.3, 3.4 - this.stageIdx * 0.6); this.kick(0.9); this.post.hit(1, true); if (this.st.shield && this.shieldOn) { this.shieldOn = false; this.shieldT = this.st.shield; this.audio.guard(); this.ui.pop("BLOCK", { x: this.cam.x, y: this.cam.y, z: this.cam.z - 4 }, "guard"); this.ui.hearts(); return; }
     this.audio.hit(); if (this.god) return; this.hp--; this.combo = this.combo >> 1; this.prIdx = PRAISE.findIndex(p => p[0] > this.combo); if (this.prIdx < 0) this.prIdx = PRAISE.length; this.ui.hurt(orb); this.ui.hearts(); this.stop(0.09);
     if (this.hp <= 0) this.die(false);
   }
@@ -249,7 +249,7 @@ export class Game {
   /** from the second stage on some cores shoot back: break them first, or shoot the orb */
   sentries(dt) {
     const i = this.stageIdx; if (i < 1 || this.boss) return; const p = Math.min(1, 0.28 + i * 0.13), tel = Math.max(0.6, 1.15 - i * 0.08), n = 1 + (i >> 1);
-    for (const g of this.blocks.groups) { const c = g.core; if (!c || c.dead) continue; const d = this.cam.z - c.z; if (g.sen == null && d < 60) g.sen = Math.random() < p ? tel : 0; if (g.sen > 0 && d < 52 && d > 13) { g.sen -= dt; g.hot = 1 - Math.min(1, g.sen / tel); if (g.sen <= 0) { for (let k = 0; k < n; k++) this.fireOrb(c.x + (k - (n - 1) / 2) * 1.7, c.y + (k % 2) * 0.8, c.z + 0.8, Math.max(1.15, 1.75 - i * 0.07) + k * 0.28); g.hot = 0; } } else g.hot = 0; }
+    for (const g of this.blocks.groups) { const c = g.core; if (!c || c.dead) continue; const d = this.cam.z - c.z; if (g.sen == null && d < 60) g.sen = Math.random() < p ? tel : 0; if (g.sen > 0 && d < 58 && d > 12) { g.sen -= dt; g.hot = Math.max(0, 1 - g.sen / tel); if (g.sen <= 0) { for (let k = 0; k < n; k++) this.fireOrb(c.x + (k - (n - 1) / 2) * 1.7, c.y + (k % 2) * 0.8, c.z + 0.8, Math.max(1.15, 1.75 - i * 0.07) + k * 0.28); g.hot = 0; if (i > 2) g.sen = Math.max(0.7, 1.9 - i * 0.16); } } else g.hot = 0; }
   }
   updateBoss(dt) {
     const B = this.boss; B.t += dt; B.cap = Math.min(B.big.mhp / 5, B.cap + B.big.mhp / 9 * dt); B.orbT -= dt; B.armT += dt; const half = B.big.hp < B.big.mhp * 0.5;
@@ -281,7 +281,7 @@ export class Game {
     else if (c.evo) { S.evo[c.id] = 1; this.rec.evo[c.id] = 1; } else { S.lv[c.id] = Math.min(MAX_LV, (S.lv[c.id] || 0) + c.r + 1); this.rec.seen[c.id] = 1; }
     this.calc(); if (c.id === "heart") this.hp = this.maxHp; if (c.id === "shield") this.shieldOn = true; this.ui.build(); this.ui.hearts();
   }
-  take(c) { if (this.state !== "cards") return; this.grant(c); this.audio.pick(c.r); this.audio.tint(18000); this.state = "play"; this.ui.hide(); this.last = performance.now(); this.slow = 0.15; this.inv = Math.max(this.inv, 0.7); this.after = 0.35; if (c.evo) { this.ui.praise(ACT[c.id].evo[0], "進化", 9); this.audio.burst(2); this.kick(0.6); } }
+  take(c) { if (this.state !== "cards") return; this.grant(c); this.audio.pick(c.r); this.audio.tint(18000); this.state = "play"; this.ui.hide(); this.last = performance.now(); this.slow = 0.15; this.inv = Math.max(this.inv, 0.7); this.after = this.pend ? 2.5 : 4.5; if (c.evo) { this.ui.praise(ACT[c.id].evo[0], "進化", 9); this.audio.burst(2); this.kick(0.6); } }
   openChest() {
     this.state = "chest"; this.input.held = false; this.audio.tint(500);
     // 1, 3 or 5 prizes; an evolution that is ready is always inside
@@ -378,7 +378,7 @@ export class Game {
   looks(dt) {
     const W = this.world, P = W.pal, k = this.evK, e = this.ev, G = GRADE.value; const base = BASE_GRADE[this.world.nowTheme || this.sd().theme] || 1; let r = 1, g = 1, b = 1; const p = 0.5 + 0.5 * Math.sin(this.t * 5);
     if (e === "dark") { const f = Math.random() < 0.03 ? 0.4 : 0.045; r = g = b = 1 + (f - 1) * k; } else if (e === "sub") { r = 1 - 0.68 * k; g = 1 - 0.2 * k; } else if (e === "melt") { r = 1 + 0.5 * k * p; g = b = 1 - 0.35 * k * p; } else if (e === "zero") { r = 1 - 0.32 * k; g = 1 - 0.38 * k; b = 1 - 0.08 * k; } else if (e === "over") { b = 1 + 0.4 * k; }
-    if (this.feverT > 0) { r *= 0.62; g *= 0.4; b *= 0.72; } if (this.boss || this.warnT > 0) { r *= 0.75; g *= 0.6; b *= 0.66; } const m = Math.min(1, dt * 5); G.r += (r * base - G.r) * m; G.g += (g * base - G.g) * m; G.b += (b * base - G.b) * m;
+    if (this.feverT > 0) { const d = W.light * 0.6; r *= 0.62 + 0.38 * d; g *= 0.4 + 0.5 * d; b *= 0.72 + 0.28 * d; } if (this.boss || this.warnT > 0) { r *= 0.75; g *= 0.6; b *= 0.66; } const m = Math.min(1, dt * 5); G.r += (r * base - G.r) * m; G.g += (g * base - G.g) * m; G.b += (b * base - G.b) * m;
     U.uTime.value = this.time; U.uCam.value.copy(this.camera.position); U.uHor.value.copy(W.hz); U.uZen.value.copy(P.sky1).multiply(G); U.uAcc.value.copy(P.primary); U.uAcc2.value.copy(P.secondary); U.uFever.value += ((this.feverT > 0 ? 1 : 0) - U.uFever.value) * m; U.uBright.value = W.light * Math.min(1, (G.r + G.g + G.b) / 2.2); U.uFall.value += ((e === "zero" || e === "bubble" ? 1 - k : e === "sub" ? 1 - 0.8 * k : 1) - U.uFall.value) * m;
     this.post.crt.uniforms.uWater.value = e === "sub" ? k : 0; this.post.crt.uniforms.uVhs.value = e === "rewind" ? k : 0; this.post.bloom.threshold = 0.95 + 0.9 * U.uBright.value; this.post.bloom.strength = (reduced ? 0.25 : 0.42) * (1 - 0.6 * U.uBright.value) * (this.sd().theme === "vapor" ? 0.65 : 1);
   }
@@ -387,7 +387,7 @@ export class Game {
     for (const f of F) { f[8] -= dt; if (f[8] <= 0) continue; const k = f[8] / f[9], e = 1 - (1 - k) * (1 - k), sz = f[7] === 1 ? f[3] * (1.15 - k * k * 0.95) : f[3] * (0.55 + 0.45 * (1 - k)); s.add(f[0], f[1], f[2], sz, f[4], f[5], f[6], (f[7] === 1 ? k : e) * 1.5 * k0, f[7], f[10] * (f[7] === 2 ? 1 : 0)); F[w++] = f; } F.length = w;
     w = 0; const A = this.arcs; for (const a of A) { a[8] -= dt; if (a[8] <= 0) continue; const k = a[8] / a[9]; beam(this.beams, a, k * k0); A[w++] = a; } A.length = w;
     // cores breathe light, targets get brackets
-    for (const g of this.blocks.groups) { const d = this.cam.z - g.z; if (d > 80) continue; const c = g.core; if (c && !c.dead && d > 0) { const p = 0.6 + 0.4 * Math.sin(this.t * 7 + g.ph), a = Math.min(1, (80 - d) / 25); const w = g.hot || 0; if (w > 0) s.add(c.x, c.y, c.z + 0.6, 3.4 - w * 2.2, 1, 0.15, 0.08, w, 1); s.add(c.x, c.y, c.z + 0.3, 1.5 + p * 0.3, 1, 0.35 - w * 0.3, 0.85 - w * 0.8, a * (0.5 + p * 0.4) * k0, 0); s.add(c.x, c.y, c.z + 0.5, 0.95 + p * 0.12, 1, 0.75, 1, a * 0.9, this.locked === c ? 3 : 1, this.locked === c ? this.t * 2.4 : 0); } if (g.loose) for (const b of g.tiles) if (!b.dead) { s.add(b.x, b.y, b.z, 1.3, 1, 0.22, 0.1, 0.9 * k0, 0); s.add(b.x, b.y, b.z + 0.2, 0.9, 1, 0.5, 0.3, 1, 3, this.t * 4); } }
+    for (const g of this.blocks.groups) { const d = this.cam.z - g.z; if (d > 80) continue; const c = g.core; if (c && !c.dead && d > 0) { const p = 0.6 + 0.4 * Math.sin(this.t * 7 + g.ph), a = Math.min(1, (80 - d) / 25); const w = g.hot || 0; if (w > 0) s.add(c.x, c.y, c.z + 0.6, 3.4 - w * 2.2, 1, 0.15, 0.08, w, 1); s.add(c.x, c.y, c.z + 0.3, 1.5 + p * 0.3, 1, 0.35 - w * 0.3, 0.85 - w * 0.8, a * (0.5 + p * 0.4) * k0, 0); s.add(c.x, c.y, c.z + 0.5, 0.95 + p * 0.12, 1, 0.75, 1, a * 0.9, this.locked === c ? 3 : 1, this.locked === c ? this.t * 2.4 : 0); } if (g.loose) for (const b of g.tiles) { if (b.dead) continue; const q = Math.min(1, (this.cam.z - b.z) * 0.09); if (q <= 0) continue; s.add(b.x, b.y, b.z, 1.3 * q, 1, 0.22, 0.1, 0.9 * k0, 0); s.add(b.x, b.y, b.z + 0.2, 0.9 * q, 1, 0.5, 0.3, 1, 3, this.t * 4); } }
     if (this.boss) { const b = this.boss.big; s.add(b.x, b.y, b.z - 0.5, 4.2 + Math.sin(this.t * 6) * 0.3, 1, 0.25, 0.4, 0.55 * k0, 0); }
     if (this.speed > 13 || this.feverT > 0) for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 5 + (i % 4), z = this.cam.z - 60 + ((this.t * 60 + i * 37) % 60); this.beams.add(Math.cos(a) * r, 2.6 + Math.abs(Math.sin(a)) * r * 0.7, z, Math.cos(a) * r, 2.6 + Math.abs(Math.sin(a)) * r * 0.7, z - 5, 0.03, 0.4 * k0, 0.5 * k0, 0.7 * k0, 1); }
   }
