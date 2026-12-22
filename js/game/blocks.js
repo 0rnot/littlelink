@@ -85,6 +85,14 @@ const COIN_F = LIT + /* glsl */`
   void main(){ vec3 n = normalize(vN), v = normalize(uCam - vW); vec3 r = reflect(-v, n); float sp = pow(max(0., dot(r, normalize(vec3(-.35, .8, .5)))), 24.);
     float ring = step(.36, length(vL.xz)) * step(length(vL.xz), .43); vec3 c = vC * (.55 + .45 * abs(n.y) + .25 * n.x) * (1. - ring * .25) + env(r) * vC * .5 + sp;
     gl_FragColor = done(c, 1.); ` + TAIL + `}`;
+/* a round sticker on every leg: how much PWR it takes. Yellow = what you hold now is enough */
+const NUM_V = HEAD + /* glsl */`attribute vec4 iP, iK; varying vec2 vU; varying vec4 vK; void main(){ vU = position.xy * 2.; vK = iK; vec4 mv = viewMatrix * vec4(iP.xyz, 1.); mv.xy += position.xy * iP.w; gl_Position = projectionMatrix * mv; }`;
+const NUM_F = HEAD + /* glsl */`uniform sampler2D uNum; varying vec2 vU; varying vec4 vK; void main(){ float r = length(vU), w = fwidth(r) * 1.2; float a = smoothstep(1., 1. - w, r); vec3 ink = vec3(.012, .011, .014), c = vK.y > 1.5 ? vec3(.2, .62, .95) : vK.y > .5 ? vec3(1., .62, .045) : vec3(.96, .94, .88);
+  c = mix(ink, c, smoothstep(.9, .9 - w, r)); vec2 cell = vec2(mod(vK.x, 10.), 9. - floor(vK.x / 10.)), uv = (cell + vU * .46 + .5) / 10.; c = mix(c, ink, texture2D(uNum, uv).r); gl_FragColor = vec4(c, a * vK.z); ` + TAIL + `}`;
+function numbers() {
+  const c = document.createElement("canvas"); c.width = c.height = 640; const x = c.getContext("2d"), t = new THREE.CanvasTexture(c); const draw = () => { x.fillStyle = "#000"; x.fillRect(0, 0, 640, 640); x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "alphabetic"; for (let i = 0; i < 100; i++) { x.font = `600 ${i > 9 ? 44 : 54}px "SR Pool", Futura, "Century Gothic", sans-serif`; x.fillText(String(i), (i % 10) * 64 + 32, (i / 10 | 0) * 64 + (i > 9 ? 47 : 51)); } t.needsUpdate = true; };
+  draw(); if (document.fonts && document.fonts.load) document.fonts.load('600 44px "SR Pool"').then(draw, () => {}); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
+}
 const SHADOW_V = HEAD + /* glsl */`attribute vec4 iP; attribute vec2 iS; varying vec2 vU; varying float vA; void main(){ vU = position.xz * 2.; vA = iS.y * smoothstep(uFogD, uFogD * .5, uCam.z - iP.z); gl_Position = projectionMatrix * viewMatrix * vec4(iP.x + position.x * iP.y, .012, iP.z + position.z * iP.w, 1.); }`;
 const SHADOW_F = HEAD + /* glsl */`varying vec2 vU; varying float vA; void main(){ vec2 q = smoothstep(1., .35, abs(vU)); gl_FragColor = vec4(0., 0., 0., q.x * q.y * vA); }`;
 
@@ -97,6 +105,7 @@ export class Blocks {
     this.I.forEach((I, i) => { mk(I, i ? ROUND_F : FLAT_F, 1, 1); mk(I, i ? ROUND_F : FLAT_F, 0, 5); });
     this.coin = new Inst(new THREE.CylinderGeometry(0.5, 0.5, 0.16, 20).rotateX(Math.PI / 2), 80, at); mk(this.coin, COIN_F, 0, 4);
     this.sh = new Inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 40, { iP: 4, iS: 2 }); const sm = this.sh.mesh(mat({ vertexShader: SHADOW_V, fragmentShader: SHADOW_F }), 3); sm.layers.set(0); scene.add(sm);
+    this.num = new Inst(new THREE.PlaneGeometry(1, 1), 64, { iP: 4, iK: 4 }); const nm = this.num.mesh(mat({ vertexShader: NUM_V, fragmentShader: NUM_F }, { uNum: { value: numbers() } }), 6); nm.layers.set(1); scene.add(nm); this.hand = 0; this.wetK = 2;
     /* the game listens to these */
     this.onSmash = null; this.onCreak = null; this.onDrop = null;
   }
@@ -144,7 +153,7 @@ export class Blocks {
       if (g.on) continue;                                    // a wheel on its axle: held by the other group
       if (!n) { const s = n0 === 1 && g.hitX != null && top > 2.5 ? (g.hitX < g.x + cx ? -1 : 1) : 0; this.drop(g, comp, s, 0); continue; }
       if (busy) continue;
-      const need = Math.max(1, Math.ceil(n0 * g.keep)), tip = cx < lo - 0.12 ? -1 : cx > hi + 0.12 ? 1 : 0;
+      const need = Math.floor(n0 * g.keep + 1e-6) + 1, tip = cx < lo - 0.12 ? -1 : cx > hi + 0.12 ? 1 : 0;
       if (n < need || tip || kg < g.kg0 * 0.1) { for (const t of comp) t.lost = true; g.strains.push({ comp, t: kg < g.kg0 * 0.1 ? 0.25 : CREAK, tip: hang ? 0 : tip, kg }); if (this.onCreak && kg >= g.kg0 * 0.1) this.onCreak(g, comp, kg); }
     }
   }
@@ -198,7 +207,7 @@ export class Blocks {
   /** kg still standing (0 = the whole thing is down or on its way) */
   standing(g) { let k = 0; for (const b of g.tiles) if (!b.dead && !b.free && !b.stat) k += b.kg; return k; }
   draw(camZ, t) {
-    const G = this.groups, I = this.I, C = this.coin, S = this.sh; for (const i of I) i.begin(); C.begin(); S.begin();
+    const G = this.groups, I = this.I, C = this.coin, S = this.sh, M = this.num; for (const i of I) i.begin(); C.begin(); S.begin(); M.begin();
     if (G.length > 1) G.sort((a, b) => (a.z + a.dz0) - (b.z + b.dz0));
     for (const g of G) {
       const gd = camZ - (g.z + g.dz1); if (gd > SHOW + 6) continue;
@@ -211,10 +220,11 @@ export class Blocks {
         P[p] = b.x + sk; P[p + 1] = b.y; P[p + 2] = b.z; P[p + 3] = b.a; Z[p] = b.w; Z[p + 1] = b.h; Z[p + 2] = b.d; Z[p + 3] = ap;
         const w = b.wet > 0 ? 0.72 : 1; Q[p] = b.r * w; Q[p + 1] = b.gr * w; Q[p + 2] = b.b; Q[p + 3] = b.type;
         F[p] = Math.max(b.dmgV || 0, b.mhp > 1 && b.hp < b.mhp ? 0.25 + (1 - b.hp / b.mhp) * 0.75 : 0); F[p + 1] = b.flash; F[p + 2] = b.seed; F[p + 3] = b.yaw;
+        if (b.sup && !b.free && !g.rush && d < 64 && d > 1.2 && M.n < M.max) { const m = M.n++ * 4, hp = Math.max(1, Math.ceil((b.wet > 0 ? b.hp / this.wetK : b.hp) - 1e-6)); M.a.iP[m] = b.x; M.a.iP[m + 1] = b.y; M.a.iP[m + 2] = b.z + b.ez + 0.05; M.a.iP[m + 3] = Math.max(0.46, d * 0.024) * (1 + b.flash * 0.45); M.a.iK[m] = Math.min(99, hp); M.a.iK[m + 1] = this.hand >= hp ? 1 : b.wet > 0 ? 2 : 0; M.a.iK[m + 2] = Math.min(1, (64 - d) / 8, d - 1.2); }
         if (b.coin && C.n < C.max) { const c = C.n++ * 4, A = C.a, cap = b.coin === 2; A.iP[c] = b.x; A.iP[c + 1] = b.y; A.iP[c + 2] = b.z; A.iP[c + 3] = 0; const r = cap ? 0.5 : 0.44; A.iS[c] = r; A.iS[c + 1] = r; A.iS[c + 2] = cap ? 2.2 : 0.6; A.iS[c + 3] = ap; A.iC[c] = cap ? 0.95 : 1; A.iC[c + 1] = cap ? 0.25 : 0.72; A.iC[c + 2] = cap ? 0.2 : 0.2; A.iC[c + 3] = 0; A.iF[c] = 0; A.iF[c + 1] = 0; A.iF[c + 2] = 0; A.iF[c + 3] = t * 2.2 + b.seed * 6; }
       }
     }
-    for (const i of I) i.end(); C.end(); S.end();
+    for (const i of I) i.end(); C.end(); S.end(); M.end();
   }
   /** tiles a moving ball crosses between two points, near first */
   sweep(x0, y0, z0, x1, y1, z1, R, out) {

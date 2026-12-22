@@ -15,7 +15,7 @@ export const KINDS = {
   /* ---------------- SUBMERGED: a drowned street ---------------- */
   billboard(S) {   // a neon sign on three legs; the lit panes draw a picture
     const g = G(S), A = [["..XX...", ".XXXX.X", "XX.XXXX", ".XXXX.X", "..XX..."], ["...X...", "...XX..", "XXXXXX.", "...XX..", "...X..."], [".X...X.", "XXX.XXX", "XXXXXXX", ".XXXXX.", "...X..."]][I(3)], p = 0.92;
-    for (const x of [-2.5, 0, 2.5]) { foot(S, g, x, 0.6, 0, 0.42, 1.2, 0.42, { s: SH.TUBE }); bar(S, g, x, 1.55, 0, 0.3, 0.7, 0.3, { s: SH.TUBE }); }
+    for (const x of S.first ? [-1.9, 1.9] : [-2.5, 0, 2.5]) { foot(S, g, x, 0.6, 0, 0.42, 1.2, 0.42, { s: SH.TUBE }); bar(S, g, x, 1.55, 0, 0.3, 0.7, 0.3, { s: SH.TUBE }); }
     bar(S, g, 0, 2.02, 0, 6.8, 0.24, 0.36); A.forEach((r, j) => [...r].forEach((c, i) => { const x = (i - 3) * p, y = 2.02 + 0.6 + (4 - j) * p; if (c === "X") lamp(S, g, x, y, 0, 0.86, 0.86, 0.2, { c: S.lamp2, s: SH.BOX }); else pane(S, g, x, y, 0, 0.86, 0.86, (i + j) / 11); }));
     bar(S, g, 0, 2.02 + 0.6 + 4.6 * p + 0.1, 0, 6.8, 0.2, 0.36); return [g];
   },

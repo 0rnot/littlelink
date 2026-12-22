@@ -40,7 +40,7 @@ const Final = {
       if (uTape > .01) { float ln = fract(sin(dot(vUv + fract(uTime), vec2(91.7, 47.3))) * 9631.7) - .5; col += ln * .035 * uTape; }
       col = mix(vec3(dot(col, vec3(.3, .59, .11))), col, uSat);
       float d = length(q * vec2(min(1., uRes.x / uRes.y) * .4 + .6, 1.)); col *= 1. - (uVig + uDark * .75) * smoothstep(.36 - uDark * .18, .86, d); col *= 1. - uDark * .3;
-      col = mix(col, vec3(.75, .02, .03), uHurt * smoothstep(.12, .7, d));
+      col = mix(col, vec3(.75, .02, .03), uHurt * .62 * smoothstep(.12, .7, d));
       float bar = uBars * .085; col *= step(bar, vUv.y) * step(vUv.y, 1. - bar);
       gl_FragColor = vec4(col, 1.);
       #include <tonemapping_fragment>

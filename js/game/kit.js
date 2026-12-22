@@ -7,7 +7,7 @@ export const M = { PLAIN: 0, GLOSS: 1, TILE: 2, PAPER: 3, MARBLE: 4, VELVET: 5, 
 export const DOOR = { w: 3.6, h: 5.7 };          // half width, height of the way through to the next world
 const _c = new THREE.Color(), PI = Math.PI;
 
-class Kit {
+export class Kit {
   constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
   ink(hex, st) { _c.set(hex); this.k = [_c.r, _c.g, _c.b, st || 0]; return this; }
   v(x, y, z, nx, ny, nz, u, v) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.u.push(u, v); this.c.push(...this.k); return this.p.length / 3 - 1; }

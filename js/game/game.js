@@ -9,7 +9,7 @@ import { Blocks, T, SH, SHOW } from "./blocks.js?v=51";
 import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=51";
 import { Shards } from "./shards.js?v=51";
 import { BALLS, Spheres, Portraits } from "./balls.js?v=51";
-import { Rack, ball, BAGS, pick } from "./rack.js?v=51";
+import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=51";
 import { Throws } from "./throws.js?v=51";
 import { Rail } from "./rail.js?v=51";
 import { Audio } from "./audio.js?v=51";
@@ -41,7 +41,7 @@ export class Game {
     this.blocks.onSmash = (b) => this.smash(b); this.blocks.onCreak = (g, comp, kg) => this.creak(g, kg); this.blocks.onDrop = (g, comp, tip, kg, n) => this.dropping(g, tip, kg, n);
     const I = this.input; I.downCb = () => this.down(); I.upCb = () => this.release(); I.pocketCb = () => this.usePocket(); I.pauseCb = () => { if (this.state === "play" || this.state === "pause") this.pause(); }; I.muteCb = () => this.mute(); I.anyCb = () => this.audio.resume();
     document.addEventListener("mutechange", () => { this.audio.applyMute(); this.ui.mute(); }); window.addEventListener("resize", this.onResize = () => this.resize()); this.resize(); this.reset(); this.toTitle();
-    if (has("cd=")) { this.begin(arg("bag", "marbles")); const k = /skip:(\d+)/.exec(Q); if (k) this.skip = +k[1]; }
+    if (has("cd=") && !has("cd=title")) { this.begin(arg("bag", "marbles")); const k = /skip:(\d+)/.exec(Q); if (k) this.skip = +k[1]; }
     try { R.compileAsync(this.scene, this.camera).catch(() => {}); } catch (e) {}
   }
   save() { try { localStorage.setItem("srun-v3", JSON.stringify(this.rec)); localStorage.setItem("sozoteki", JSON.stringify(this.stats)); } catch (e) {} document.dispatchEvent(new CustomEvent("scorechange")); }
@@ -61,13 +61,16 @@ export class Game {
     this.throws.clear(); this.blocks.clear(); this.shards.clear(); this.rack = new Rack();
   }
   toTitle() { this.state = "title"; this.reset(); this.world.setStage(0); this.world.reset(0); this.world.snap(); this.cam.set(0, CAM_Y, 0); this.ui.title(); this.audio.play(0, "calm"); this.titleGlass(); }
-  /** the title is glass letters standing on the floor */
+  /** the title is a shop sign: bent glass tubes on two steel racks, lit from inside */
   titleGlass() {
-    const F = { S: ["###", "#..", "###", "..#", "###"], H: ["#.#", "#.#", "###", "#.#", "#.#"], A: ["###", "#.#", "###", "#.#", "#.#"], T: ["###", ".#.", ".#.", ".#.", ".#."], E: ["###", "#..", "##.", "#..", "###"], R: ["##.", "#.#", "##.", "#.#", "#.#"], U: ["#.#", "#.#", "#.#", "#.#", "###"], N: ["#.#", "###", "###", "###", "#.#"] };
-    const S = this.ctx(0, 0), tall = this.w / this.h < 0.75, p = tall ? 0.235 : 0.34, z = tall ? -11.5 : -12.5, g = this.blocks.group(0, 0, z, { shade: 0.3, keep: 0.34 }); this.titleG = g;
-    const word = (s, y0, k) => { const w = s.length * 4 - 1; [...s].forEach((ch, n) => F[ch].forEach((row, j) => [...row].forEach((c, i) => { if (c === "#") this.blocks.add(g, (n * 4 + i - (w - 1) / 2) * p * k, y0 + (4 - j) * p * k, 0, p * k * 0.97, p * k * 0.97, p * k * 1.1, { c: S.col((n + i / 3) / s.length), anc: j === 4, hp: 1 }); }))); };
-    word("RUN", p * 0.95, 1.9); word("SHATTER", p * 0.95 + p * 1.9 * 5 + 0.25, 1); this.blocks.link(g, 0.02); for (const b of g.tiles) if (b.ly > p * 10) b.anc = true;
-    g.feet = g.feet.map(() => 1);
+    const arc = (x, y, rx, ry, a, b, n) => Array.from({ length: n + 1 }, (_, i) => { const t = a + (b - a) * i / n; return [x + Math.cos(t) * rx, y + Math.sin(t) * ry]; }), P = Math.PI, I = Math.PI / 2;
+    const F = { S: [[...arc(0.5, 1.12, 0.42, 0.38, 0.35, I + P, 7), ...arc(0.5, 0.38, 0.44, 0.38, I, -P + 0.35, 7).slice(1)]], H: [[[0.04, 0], [0.04, 1.5]], [[0.92, 0], [0.92, 1.5]], [[0.04, 0.76], [0.92, 0.76]]], A: [[[0, 0], [0.5, 1.5]], [[0.5, 1.5], [1, 0]], [[0.2, 0.46], [0.8, 0.46]]], T: [[[0, 1.5], [0.96, 1.5]], [[0.48, 1.5], [0.48, 0]]], E: [[[0.06, 0], [0.06, 1.5]], [[0.06, 1.5], [0.82, 1.5]], [[0.06, 0.77], [0.72, 0.77]], [[0.06, 0], [0.82, 0]]], R: [[[0.06, 0], [0.06, 1.5]], [[0.06, 1.5], [0.46, 1.5], ...arc(0.46, 1.11, 0.4, 0.39, I, -I, 5).slice(1), [0.06, 0.72]], [[0.44, 0.72], [0.9, 0]]], U: [[[0.04, 1.5], [0.04, 0.46], ...arc(0.48, 0.46, 0.44, 0.46, P, 2 * P, 6).slice(1), [0.92, 1.5]]], N: [[[0.05, 0], [0.05, 1.5]], [[0.05, 1.5], [0.93, 0]], [[0.93, 0], [0.93, 1.5]]] };
+    const S = this.ctx(0, 0), B = this.blocks, tall = this.w / this.h < 0.75, k = tall ? 0.66 : 1.02, z = tall ? -10.2 : -10.6, g = B.group(0, 0, z, { shade: 0.3, keep: 0.34 }), st = rgb(0x2c3a3c); this.titleG = g;
+    const word = (s, y, k, c, step) => { const w = (s.length - 1) * step + 0.96; [...s].forEach((ch, n) => { for (const L of F[ch]) for (let i = 1; i < L.length; i++) { const X = (p) => (n * step + p[0] - w / 2) * k, a = L[i - 1], b = L[i], dx = X(b) - X(a), dy = (b[1] - a[1]) * k; B.add(g, (X(a) + X(b)) / 2, y + (a[1] + b[1]) / 2 * k, 0.1, 0.135 * k, Math.hypot(dx, dy) + 0.05 * k, 0.135 * k, { c, t: T.LAMP, s: SH.TUBE, roll: Math.atan2(-dx, dy), snd: 2 }); } }); return w * k; };
+    const y1 = tall ? 0.95 : 0.62, k2 = k * 1.32, w2 = word("RUN", y1, k2, rgb(0xff6a4e), 1.24), y2 = y1 + 1.5 * k2 + 0.34 * k, w1 = word("SHATTER", y2, k, rgb(0xffe0ae), 1.17);
+    for (const [y, w] of [[y1 - 0.1 * k, w2], [y1 + 1.5 * k2 + 0.12 * k, w1]]) for (const o of [0, 0.75 * (w === w1 ? k : k2)]) B.add(g, 0, y + o, -0.12, w * 1.03, 0.05, 0.05, { c: st, t: T.FRAME, snd: 1 });
+    for (const s of [-1, 1]) for (const x of [w2 * 0.5, w1 * 0.36]) B.add(g, s * x, (y2 + 0.8 * k) / 2, -0.2, 0.07, y2 + 0.8 * k, 0.07, { c: st, t: T.FRAME, snd: 1, anc: 1, hp: 1 });
+    B.link(g, 0.16);
   }
   begin(bag) {
     const B = BAGS[bag] || BAGS.marbles; this.reset(); this.bag = bag; const ids = B.slots || Array.from({ length: 5 }, () => pick(Object.keys(BALLS).filter(k => BALLS[k].rar < 2 && k !== "egg"))); this.rack.slots = ids.map(i => ball(i)); this.coins = B.coins; this.rec.runs++; this.stats.runs++;
@@ -87,7 +90,7 @@ export class Game {
     this.cur = F.find(f => !f.done); this.ui.card();
   }
   build(f) {
-    f.built = true; const S = this.ctx(f.n, f.z); f.g = (f.land ? LANDMARKS : KINDS)[f.name](S); for (const g of f.g) { this.blocks.link(g); if (this.rack.has("stool")) g.keep = 0.75; if (this.rack.has("domino")) g.reach = 2; } placeCoins(f.g, f.coins, f.land); f.kg = f.g.reduce((a, g) => a + g.kg0, 0); let d1 = -99; for (const g of f.g) d1 = Math.max(d1, g.z + g.dz1); f.front = d1;
+    f.built = true; const S = this.ctx(f.n, f.z); S.first = !f.n && !f.i; f.g = (f.land ? LANDMARKS : KINDS)[f.name](S); for (const g of f.g) { this.blocks.link(g); if (this.rack.has("stool")) g.keep = 0.75; if (this.rack.has("domino")) g.reach = 2; } placeCoins(f.g, f.coins, f.land); f.kg = f.g.reduce((a, g) => a + g.kg0, 0); let d1 = -1e9; for (const g of f.g) d1 = Math.max(d1, g.z + g.dz1); f.front = d1;
     if (f.name === "piano") this.audio.need("piano");
   }
 
@@ -125,7 +128,7 @@ export class Game {
   breakTile(b, ix, iy, pw, x) {
     if (b.dead) return; const near = this.cam.z - b.z; this.shards.tile(b, ix, iy, pw, near < 9 ? 0.35 : 0.7); if (b.coin) this.coin(b); this.weigh(b); this.audio.glass(b, pw, this.cam.x); if (pw > 1.4) this.shake = Math.max(this.shake, Math.min(0.32, pw * 0.1)); this.blocks.kill(b, x == null ? b.x : x); this.stats.kills++; if (b.g === this.titleG) this.titleHit(true);
   }
-  crackTile(b, d) { this.audio.sfx("crack", { x: b.x, n: d }); this.shards.burst(b.x, b.y, b.z + b.ez, 5, 3, 0.05, b.r, b.gr, b.b); if (b.sup) this.ui.tag(Math.max(1, Math.ceil(b.hp)), b); }
+  crackTile(b, d) { this.audio.sfx("crack", { x: b.x, n: d }); this.shards.burst(b.x, b.y, b.z + b.ez, 5, 3, 0.05, b.r, b.gr, b.b); }
   /** a falling pane reaches the floor */
   smash(b) { this.shards.tile(b, 0, -b.h / 2, 0.9, 0.3); this.weigh(b); this.audio.floor(b, this.cam.x); const d = b.g.ev; if (d) { d.n--; d.kg += b.kg; } if (b.coin) this.ui.lost(b); this.shake = Math.max(this.shake, Math.min(0.5, b.kg * 0.006)); if (b.g.hits && !b.g.hitDone) { b.g.hitDone = true; const g = b.g.hits, L = g.tiles.filter(t => !t.free && !t.dead); if (L.length) this.blocks.drop(g, L, 0, 0); } }
   creak(g, kg) { this.audio.sfx("creak", { kg }); this.creakT = 0.95; if (this.cur && this.cur.g && this.cur.g.includes(g)) this.creakK = Math.min(1, kg / 500); }
@@ -159,7 +162,7 @@ export class Game {
   openFrame(f) { f.done = true; f.mark = "-"; this.streak = 0; this.ui.pop(WORD.open, null, "dim"); if (f.land) { this.after = 1; this.post.bars = 0; } this.endFrame(f); }
   hintNext() { this.ui.hint(this.rec.hint++); this.save(); }
   die() { this.state = "dying"; this.deadT = 0; this.audio.mood("dead"); this.finish(false); }
-  finish(clear) { const r = this.rec, best = this.kg > r.kg; this.result = { kg: this.kg, best, clear, world: this.w0, prev: r.kg }; r.kg = Math.max(r.kg, this.kg); r.world = Math.max(r.world, this.w0 + (clear ? 1 : 0)); r.strikes += this.strikes; r.streak = Math.max(r.streak, this.bestStreak); if (clear) r.clears++; this.stats.best = Math.max(this.stats.best, this.w0 + 1); this.stats.bestScore = Math.max(this.stats.bestScore || 0, Math.round(this.kg)); this.save(); }
+  finish(clear) { const r = this.rec, best = this.kg > r.kg; this.result = { kg: this.kg, best, clear, world: this.w0, prev: r.kg }; r.kg = Math.max(r.kg, this.kg); r.world = Math.max(r.world, this.w0 + (clear ? 1 : 0)); r.strikes += this.strikes; r.streak = Math.max(r.streak, this.bestStreak); if (clear) r.clears++; this.stats.best = Math.max(this.stats.best, Math.round(-this.cam.z)); this.stats.wave = Math.max(this.stats.wave || 0, this.w0 + 1); this.stats.bestScore = Math.max(this.stats.bestScore || 0, Math.round(this.kg)); this.save(); }
   /* the bench: between worlds */
   openBench() { this.state = "bench"; this.speed = 0; this.release(); this.after = 0; let c = 0; for (const b of [...this.rack.slots, this.rack.pocket]) if (b && b.id === "gold") c += BALLS.gold.n[b.lv]; if (this.rack.has("cat")) c += 4; if (c) this.gain(c); if (this.rack.has("bandage") && this.hp < this.maxHp) { this.hp++; this.ui.hp(); } this.queue.length = 0; this.loaded.length = 0; this.audio.mood("shop"); this.ui.bench(); this.railDirty = true; }
   closeBench() { this.state = "play"; this.speed = 5; this.refill(true); this.audio.mood("calm"); this.ui.run(true); }
@@ -171,11 +174,11 @@ export class Game {
   /* ================= every frame ================= */
   frame(now) {
     this.raf = requestAnimationFrame((t) => this.frame(t)); const dt = clamp((now - this.last) / 1000 || 0.016, 0, 0.05); this.last = now;
-    this.fa = (this.fa || 0) + dt; this.fn = (this.fn || 0) + 1; if (this.fa > 1.5) { const a = this.fa / this.fn; this.fps = 1 / a; this.fa = this.fn = 0; if (a > 1 / 48 && this.pr > this.minPR) { this.pr = Math.max(this.minPR, this.pr - 0.25); this.resize(); this.okN = 0; } else if (a > 1 / 42 && !this.noPost) { if (++this.slowN >= 2) { this.noPost = true; this.pr = Math.min(this.maxPR, 1); this.resize(); } } else if (a < 1 / 57 && this.pr < this.maxPR && ++this.okN > 5) { this.okN = 0; this.pr = Math.min(this.maxPR, this.pr + 0.15); this.resize(); } }
+    this.fa = (this.fa || 0) + dt; this.fn = (this.fn || 0) + 1; if (this.gacha && this.gacha.on) this.fa = this.fn = 0; if (this.fa > 1.5) { const a = this.fa / this.fn; this.fps = 1 / a; this.fa = this.fn = 0; if (a > 1 / 48 && this.pr > this.minPR) { this.pr = Math.max(this.minPR, this.pr - 0.25); this.resize(); this.okN = 0; } else if (a > 1 / 42 && !this.noPost) { if (++this.slowN >= 2) { this.noPost = true; this.pr = Math.min(this.maxPR, 1); this.resize(); } } else if (a < 1 / 57 && this.pr < this.maxPR && ++this.okN > 5) { this.okN = 0; this.pr = Math.min(this.maxPR, this.pr + 0.15); this.resize(); } }
     if (this.skip > 0) { const n = this.skip * 60; this.skip = 0; for (let i = 0; i < n; i++) this.tick(1 / 60); }
     this.tick(dt); this.draw();
   }
-  draw() { if (this.noPost) { U.uRefr.value = 0; this.camera.layers.enableAll(); this.renderer.setRenderTarget(null); this.renderer.render(this.scene, this.camera); } else this.post.render(); this.rail.draw(this.renderer, this.state === "play" || this.state === "dying" ? 1 : 0); }
+  draw() { if (this.gacha && this.gacha.on) { this.gacha.draw(this.renderer); return; } if (this.noPost) { U.uRefr.value = 0; this.camera.layers.enableAll(); this.renderer.setRenderTarget(null); this.renderer.render(this.scene, this.camera); } else this.post.render(); this.rail.draw(this.renderer, this.state === "play" || this.state === "dying" ? 1 : 0); }
   tick(dt) {
     this.t += dt; const play = this.state === "play", still = this.state === "pause"; let sd = still ? 0 : dt;
     if (this.creakT > 0) { this.creakT -= dt; if (this.creakT < 0.14 && this.creakT + dt >= 0.14) this.audio.duck(0.2); }
@@ -185,8 +188,8 @@ export class Game {
     /* camera: leans to where you look, drops back a little while you load */
     this.shake = Math.max(0, this.shake - dt * 1.9); this.kickZ = Math.max(0, (this.kickZ || 0) - dt * 0.6); const sh = this.shake * this.shake * (reduced ? 0.2 : 1), p = this.input.lastPt, tx = play ? clamp(p.x, -1, 1) * 0.95 : 0; c.x = ease(c.x, tx, dt * 1.8); c.y = CAM_Y + Math.sin(c.z * 1.35) * 0.028 + (play ? p.y * 0.12 : 0);
     const K = this.camera; K.position.set(c.x + rnd(-1, 1) * sh * 0.17, c.y + rnd(-1, 1) * sh * 0.17, c.z + this.kickZ); K.rotation.set(0.035 + (play ? p.y * 0.025 : 0), -c.x * 0.018, (c.x - tx) * 0.022 + rnd(-1, 1) * sh * 0.014); const fov = this.fov0 + (play ? (this.inFree ? 13 : (this.speed - 8) * 0.35) - this.loaded.length * 1.6 - (this.quiet ? 5 : 0) : 0); if (Math.abs(K.fov - fov) > 0.05) { K.fov = ease(K.fov, fov, dt * 3.5); K.updateProjectionMatrix(); }
-    this.looks(dt); if (this.railDirty) { this.railDirty = false; const pk = this.rack.pocket && !this.pocketUsed ? this.rack.evalPocket(this.coins) : null; this.rail.sync(this.queue, this.loaded, pk); this.ui.rail(this.queue, pk); } const cl = this.rail.update(dt, this.loaded.length > 1 ? this.loaded.length * 0.5 : 0); if (cl && play) this.audio.sfx("clack", { n: cl });
-    this.blocks.draw(c.z, this.t); this.balls.begin(); this.beams.begin(); this.throws.draw(this.balls, this.beams); this.balls.end(); this.beams.end(); this.shards.flush(); this.post.update(dt, this.t); this.ui.update(dt);
+    this.looks(dt); if (this.railDirty) { this.railDirty = false; const pk = this.rack.pocket && !this.pocketUsed ? this.rack.evalPocket(this.coins) : null; this.rail.sync(this.queue, this.loaded, pk); this.ui.rail(this.queue, pk); const L = this.loaded.length ? this.loaded : this.queue.slice(0, 1); let p = 0; for (const e of L) p += e.p; this.blocks.hand = Math.ceil(p * MULT[Math.min(4, L.length)] - 1e-6); this.blocks.wetK = this.rack.has("duck") ? 3 : 2; } const cl = this.rail.update(dt, this.loaded.length > 1 ? this.loaded.length * 0.5 : 0); if (cl && play) this.audio.sfx("clack", { n: cl });
+    if (this.gacha && this.gacha.on) this.gacha.update(dt); this.blocks.draw(c.z, this.t); this.balls.begin(); this.beams.begin(); this.throws.draw(this.balls, this.beams); this.balls.end(); this.beams.end(); this.shards.flush(); this.post.update(dt, this.t); this.ui.update(dt);
   }
   step(sd, dt) {
     this.runT += dt; const c = this.cam, z = c.z, f = this.cur, far = SHOW + 26;

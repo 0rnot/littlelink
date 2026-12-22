@@ -1,1 +1,186 @@
-export class UI { constructor() { return new Proxy(this, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } }); } }
+/* SHATTER RUN // ui.js — everything printed. In play the print belongs to the world you are in (a mall directory, enamel plates,
+   a car radio…); the workbench is always the same green cutting mat. Words are English, one explaining line is Japanese. */
+import { WORLDS, BALL_T, STICKER_T, TOY_T, EXTRA_T, RARITY, BAG_T, W, HINT, SHOP_HINT } from "./text.js?v=51";
+import { BALLS } from "./balls.js?v=51";
+import { STICKERS, STICKER_COL, TOYS, BAGS, MULT, ball, slotsOf, describe, stockOne, capsule, pick } from "./rack.js?v=51";
+import { ToyPics, Gacha } from "./toys.js?v=51";
+import { STAGES } from "./palette.js?v=51";
+
+const $ = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }, num = (n) => Math.round(n).toLocaleString("en-US");
+const ICON = { pause: '<svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z"/></svg>', snd: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2"/></svg>', off: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>' };
+const STARS = (l) => (l ? `<em class="st">${"★".repeat(l)}</em>` : ""), COIN = '<i class="cn"></i>', CAPC = ["#e3ecee", "#2a6fe0", "#f2b32c", "#1b1b1f"];
+const BG = ["#d98c3a", "#2f9fd8", "#e58fb2", "#3fa7a0", "#e0705a", "#c9ae4a", "#8f1d22"];
+
+export class UI {
+  constructor(game, stage) {
+    this.g = game; this.R = this.root = $("div", "g"); stage.appendChild(this.R); this.toys = new ToyPics(game.renderer); this.fx = [];
+    const H = this.H = $("div", "g-hud", `<div class="g-row"><div class="g-l"><div class="g-wt"><span>${W.wt}</span><b>0</b><i>kg</i></div><div class="g-hp"></div></div><div class="g-strip"><span class="nm"></span><ol></ol></div><div class="g-btns"><button data-a="mute" aria-label="sound"></button><button data-a="pause" aria-label="pause">${ICON.pause}</button></div></div><div class="g-pops"></div><div class="g-free"><b></b></div><p class="g-hint"></p><div class="g-coin">${COIN}<b>0</b></div><div class="g-pwr"></div><div class="g-chg"><b></b></div><div class="g-fly"></div>`);
+    this.O = $("div", "g-over"); this.O.hidden = true; this.R.append(H, this.O); const q = (s) => H.querySelector(s); this.e = { wt: q(".g-wt b"), hp: q(".g-hp"), nm: q(".g-strip .nm"), ol: q(".g-strip ol"), pops: q(".g-pops"), free: q(".g-free"), hint: q(".g-hint"), coin: q(".g-coin b"), coinBox: q(".g-coin"), pwr: q(".g-pwr"), chg: q(".g-chg"), fly: q(".g-fly"), mute: q('[data-a="mute"]') };
+    this.R.addEventListener("click", (ev) => { const b = ev.target.closest("[data-a]"); if (b) { this.g.audio.resume(); this.act(b.dataset.a, b); } });
+    this.O.addEventListener("pointerdown", (ev) => this.pd(ev)); window.addEventListener("pointermove", (ev) => this.pm(ev)); window.addEventListener("pointerup", (ev) => this.pu(ev)); window.addEventListener("pointercancel", (ev) => this.pu(ev)); this.shownKg = 0; this.shownCoin = 0; this.mute();
+  }
+  theme(i) { this.R.dataset.th = STAGES[i % 7].theme; }
+  over(cls, html) { this.O.className = "g-over " + cls; this.O.innerHTML = html; this.O.hidden = false; this.mode = cls.split(" ")[0]; this.R.classList.toggle("play", this.mode === "none"); }
+  shut() { this.O.hidden = true; this.O.innerHTML = ""; this.mode = null; }
+  mute() { const m = window.Casino && window.Casino.muted; this.e.mute.innerHTML = m ? ICON.off : ICON.snd; }
+  pic(b) { return b.kind === "toy" ? this.toys.get(b.id) : this.g.portraits.get(BALLS[b.id].k, b.st ? STICKER_COL[b.st] : 0, 0.31); }
+
+  /* ================= title, bags ================= */
+  title() { this.theme(0); this.R.classList.remove("play"); const r = this.g.rec; this.over("title", `<p class="go">${W.start}</p><div class="ft">${r.kg ? `<span>${W.best} <b>${num(r.kg)}</b> kg</span>` : ""}<button data-a="coll">${W.coll}</button></div>`); this.e.pops.innerHTML = ""; }
+  bags() {
+    const r = this.g.rec, L = Object.keys(BAGS).map(k => { const B = BAGS[k], ok = !B.need || r.world >= B.need, ids = B.slots || ["dandelion", "water", "cue", "tennis", "disco"]; return `<button class="bag${ok ? "" : " no"}" ${ok ? `data-a="bag" data-k="${k}"` : "disabled"}><span class="tape">${BAG_T[k]}</span><span class="in">${ids.map((id, i) => `<img src="${this.pic({ id })}" style="--i:${i}" alt="">`).join("")}</span>${ok ? `<span class="tag">${COIN}${B.coins}</span>` : `<span class="lk">${W.reach} ${WORLDS[B.need]}</span>`}</button>`; }).join("");
+    this.over("mat bags", `<div class="mt"><h2><span class="tape big">${W.bag}</span></h2><div class="bl">${L}</div></div>`);
+  }
+  coll() {
+    const s = this.g.rec.seen, cell = (k, img, t) => `<li class="${s[k] ? "" : "un"}"><img src="${img}" alt=""><b>${s[k] ? t[0] : "?"}</b>${s[k] ? `<p>${t[1]}</p>` : ""}</li>`;
+    this.over("mat coll", `<div class="mt"><h2><span class="tape big">${W.coll}</span><button class="x" data-a="back">×</button></h2><ul>${Object.keys(BALLS).map(k => cell(k, this.pic({ id: k }), [BALL_T[k][0], describe(k, 0)])).join("")}${Object.keys(TOYS).map(k => cell("t_" + k, this.toys.get(k), TOY_T[k])).join("")}</ul></div>`);
+  }
+
+  /* ================= in play ================= */
+  run() { this.shut(); this.R.classList.add("play"); this.hp(); this.shownKg = this.g.kg; this.card(); }
+  world(wi, n) { this.theme(wi); this.e.nm.textContent = WORLDS[wi]; this.pop(WORLDS[wi], null, "place"); }
+  card() { const c = this.g.card[this.g.card.length - 1]; if (!c) return; const f = this.g.cur; this.e.ol.innerHTML = Array.from({ length: 6 }, (_, i) => `<li class="${f && f.i === i ? "now" : ""}${i === 5 ? " big" : ""}${c.m[i] ? " d" : ""}" data-m="${c.m[i] || ""}">${this.mark(c.m[i])}</li>`).join(""); }
+  mark(m) { return m === "X" ? '<svg viewBox="0 0 20 20"><path d="M3 3l14 14M17 3L3 17"/></svg>' : m === "/" ? '<svg viewBox="0 0 20 20"><path d="M17 3L3 17"/></svg>' : m === "-" ? "–" : m || ""; }
+  hp() { const g = this.g; this.e.hp.innerHTML = Array.from({ length: g.maxHp }, (_, i) => `<i class="${i < g.hp ? "on" : ""}"></i>`).join("") + (g.hp === 1 ? `<em>${W.care}</em>` : ""); this.R.classList.toggle("last", g.hp === 1); }
+  /** numbers under the balls on the rail */
+  rail(queue, pocket) {
+    const R = this.g.rail, P = this.e.pwr, seen = new Set(), n = Math.max(5, queue.length + this.g.loaded.length), lab = (e, x) => { const id = "b" + e.b.uid; seen.add(id); let d = P.querySelector("#" + id); if (!d) { d = $("i"); d.id = id; d.style.left = this.g.w + 40 + "px"; P.appendChild(d); void d.offsetWidth; } d.style.left = x + "px"; d.textContent = e.roll ? "?" : e.p || "–"; };
+    queue.forEach((e, i) => lab(e, R.slot(i + (this.g.loaded.length ? 0.3 : 0), n))); if (pocket) lab(pocket, R.px); for (const d of [...P.children]) if (!seen.has(d.id)) d.remove(); P.style.bottom = R.base - 40 + "px"; this.e.coinBox.style.bottom = R.base + 34 + "px"; this.e.coinBox.style.left = R.px + "px";
+  }
+  charge(L) {
+    const c = this.e.chg; if (!L || !L.length) { c.className = "g-chg"; return; } let p = 0, q = 0; for (const e of L) { p += e.p; if (e.roll) q = 1; } p = Math.ceil(p * MULT[L.length] - 1e-6); c.className = "g-chg on n" + L.length; c.style.bottom = this.g.rail.base + 58 + L.length * 34 + "px"; c.firstChild.textContent = q ? p + "?" : p; if (L.length > 1) { c.classList.remove("bp"); void c.offsetWidth; c.classList.add("bp"); }
+  }
+  /** cls: strike spare foul free place side dim roll */
+  pop(text, g, cls, n) {
+    const d = $("div", "pop " + cls + (n > 1 ? " s" + Math.min(5, n) : ""), `<b>${text}</b>`), big = !/side|dim|roll/.test(cls); if (big) for (const q of this.e.pops.querySelectorAll(".big")) q.remove(); d.classList.toggle("big", big); this.e.pops.appendChild(d); setTimeout(() => d.remove(), cls === "place" ? 2600 : cls === "strike" ? 1500 : 1100);
+  }
+  /** the scale's printed label */
+  weight(kg, land) { const d = $("div", "lb" + (land ? " land" : ""), `<span>${W.wt}</span><b>${num(kg)}<i>kg</i></b><u></u>`); d.style.setProperty("--r", (Math.random() * 7 - 3.5).toFixed(1) + "deg"); d.style.left = 50 + (Math.random() * 24 - 12) + "%"; for (const q of this.e.pops.querySelectorAll(".lb")) q.remove(); this.e.pops.appendChild(d); this.g.audio.sfx("label"); setTimeout(() => d.remove(), land ? 2600 : 1500); }
+  at(b) { const v = this.g._v.set(b.x, b.y, b.z).project(this.g.camera); return [Math.max(20, Math.min(this.g.w - 20, (v.x + 1) / 2 * this.g.w)), Math.max(60, Math.min(this.g.h - 60, (1 - v.y) / 2 * this.g.h))]; }
+  flyTo(b, cls, n) { const [x, y] = this.at(b), R = this.g.rail; for (let i = 0; i < Math.min(5, n); i++) { const d = $("i", cls); d.style.cssText = `left:${x}px;top:${y}px`; this.e.fly.appendChild(d); void d.offsetWidth; const tx = R.px - x - 22, ty = this.g.h - R.base - 44 - y; d.style.transitionDelay = i * 0.05 + "s"; d.style.transform = `translate(${tx}px, ${ty}px)`; setTimeout(() => { d.remove(); this.e.coinBox.classList.remove("bp"); void this.e.coinBox.offsetWidth; this.e.coinBox.classList.add("bp"); }, 520 + i * 50); } }
+  coin(b, n) { this.flyTo(b, "cn", n); }
+  /** a coin nobody reached in time */
+  lost(b) { const [x, y] = this.at(b), d = $("i", "cn off"); d.style.cssText = `left:${x}px;top:${y}px`; this.e.fly.appendChild(d); setTimeout(() => d.remove(), 700); this.g.audio.sfx("lost", { x: b.x }); }
+  token(b) { this.flyTo(b, "tk", 1); this.pop(W.caps, null, "side"); }
+  free(n) { const f = this.e.free; f.classList.add("on"); f.firstChild.textContent = n; f.classList.remove("bp"); void f.offsetWidth; f.classList.add("bp"); }
+  freeEnd(n, c) { const f = this.e.free; f.firstChild.innerHTML = `${n}<small>${COIN}+${c}</small>`; setTimeout(() => f.classList.remove("on"), 1900); }
+  tick() { this.R.classList.remove("beat"); void this.R.offsetWidth; this.R.classList.add("beat"); }
+  hint(i) { if (!HINT[i]) return; const h = this.e.hint; h.textContent = HINT[i]; h.classList.add("on"); clearTimeout(this.ht); this.ht = setTimeout(() => h.classList.remove("on"), 5200); }
+  pause(on) { if (!on) { this.shut(); return; } this.over("paused", `<div class="bx"><h2>${W.paused}</h2><button data-a="pause">${W.resume}</button><button data-a="again">${W.over}</button><button data-a="quit">${W.quit}</button></div>`); this.R.classList.add("play"); }
+
+  /* ================= the score sheet ================= */
+  result(clear, r) {
+    const g = this.g, L = g.card.map(c => `<tr><th>${WORLDS[c.w % 7]}</th>${Array.from({ length: 6 }, (_, i) => `<td class="${i === 5 ? "big" : ""}" data-m="${c.m[i] || ""}">${this.mark(c.m[i])}</td>`).join("")}</tr>`).join(""); this.R.classList.remove("play");
+    this.over("sheet", `<div class="pp"><h2>${W.sheet}</h2><div class="sc"><table>${L}</table></div><div class="tt"><div><span>${W.strikes}</span><b>${g.strikes}</b></div><div><span>${W.best}</span><b>${num(Math.max(r.prev, r.kg))}<i>kg</i></b></div><div class="to"><span>${W.total} ${W.wt}</span><b>${num(r.kg)}<i>kg</i></b>${r.best && r.prev ? `<em class="stamp">${W.newbest}</em>` : ""}</div></div><div class="ba">${clear ? `<button data-a="encore">${W.encore}</button>` : ""}<button class="pr" data-a="bagsel">${W.again}</button><button data-a="quit">${W.quit}</button></div><p class="ty">${W.thanks}</p></div>`);
+  }
+
+  /* ================= the workbench ================= */
+  bench() {
+    const g = this.g; g.shopN = (g.shopN || 0) + 1; this.roll = 0; this.sel = null; this.fresh = true; const held = (this.stock || []).filter(s => s && s.hold && !s.sold); this.fill(held); this.R.classList.remove("play"); this.renderBench();
+  }
+  fill(held) {
+    const g = this.g, own = [...g.rack.slots, g.rack.pocket].filter(Boolean), w = Math.min(6, g.w0), S = []; let k = held.filter(h => h.kind === "ball"), t = held.filter(h => h.kind === "sticker"); for (let i = 0; i < 3; i++) { let o = k[i]; if (!o) for (let j = 0; j < 8; j++) { o = stockOne(w, "ball", own); if (!S.some(q => q.id === o.id)) break; } S.push(o); } S.push(t[0] || stockOne(w, "sticker")); this.stock = S; this.xs = this.xs && this.roll ? this.xs : { slot: false, heart: false };
+  }
+  xp(k) { const R = this.g.rack; return k === "slot" ? [6, 8, 10][R.cap - 5] : 5; }
+  reroll() { return 1 + this.roll; }
+  tilt(i) { return ((i * 37 % 11) - 5) * 0.5; }
+  renderBench() {
+    const g = this.g, R = g.rack, E = R.eval(g.coins), P = R.evalPocket(g.coins), was = this.last || {}, now = {}; const pw = (e) => { const v = e.id === "egg" || e.b.id === "egg" ? "" : e.roll ? `${e.lo}–${e.max}` : e.p || "–"; now[e.b.uid] = e.p; const o = was[e.b.uid]; return `<s class="${o != null && o !== e.p ? (e.p > o ? "up" : "dn") : ""}">${v}</s>`; };
+    const it = (o, i) => o.sold ? `<div class="it sold"><span>${W.sold}</span></div>` : `<div class="it ${o.kind}${this.is("shop", i) ? " sel" : ""}${o.price > g.coins ? " poor" : ""}" data-d="shop" data-i="${i}" style="--t:${this.tilt(i + g.shopN)}deg">${o.kind === "ball" ? `<img src="${this.pic(o)}" alt="" draggable="false">` : this.sticker(o.id)}<b class="n">${o.kind === "ball" ? BALL_T[o.id][0] : STICKER_T[o.id][0]}</b><span class="pt">${o.price}</span>${o.hold ? `<em class="hold">${W.hold}</em>` : ""}${o.kind === "ball" && this.twin(o) ? '<em class="tw">★</em>' : ""}</div>`;
+    const xt = ["slot", "heart"].map(k => { const p = this.xp(k), off = this.xs[k] || (k === "slot" && R.cap >= 8) || (k === "heart" && g.hp >= 6); return off ? `<div class="it sold"><span>${k === "slot" && R.cap >= 8 ? W.max : W.sold}</span></div>` : `<div class="it x x-${k}${this.is("x", k) ? " sel" : ""}${p > g.coins ? " poor" : ""}" data-d="x" data-i="${k}"><i class="${k === "slot" ? "well" : "hrt"}"></i><b class="n">${EXTRA_T[k][0]}</b><span class="pt">${p}</span></div>`; }).join("");
+    let used = 0; const slots = E.map((e, i) => { const n = slotsOf(e.b); used += n; return `<div class="wl${n > 1 ? " w2" : ""}${this.is("rack", i) ? " sel" : ""}" data-d="rack" data-drop="rack" data-i="${i}"><img src="${this.pic(e.b)}" alt="" draggable="false">${STARS(e.b.lv)}${pw(e)}</div>`; }).join("") + Array.from({ length: Math.max(0, R.size - used) }, () => '<div class="wl em" data-drop="rack" data-i="99"></div>').join("") + Array.from({ length: Math.max(0, 8 - R.size) }, () => '<div class="wl lk"></div>').join("");
+    const toys = Array.from({ length: 3 }, (_, i) => { const t = R.toys[i]; return t ? `<div class="ty${this.is("toy", i) ? " sel" : ""}" data-d="toy" data-i="${i}"><img src="${this.toys.get(t)}" alt="" draggable="false"></div>` : '<div class="ty em"></div>'; }).join("");
+    this.last = now; const i = this.info(), nx = STAGES[(g.w0 + 1) % 7], html = `<div class="mt"><div class="hd"><span class="tape big">${W.bench}</span><span class="purse">${COIN}<b>${g.coins}</b></span></div>
+      <section class="sale"><h3><span class="tape">${W.sale}</span><button class="nw" data-a="reroll" ${g.coins < this.reroll() ? "disabled" : ""}>${W.stock}<span class="pt">${this.reroll()}</span></button></h3><div class="its">${this.stock.map(it).join("")}${xt}</div></section>
+      <section class="say${i ? " on" : ""}">${i || `<p>${SHOP_HINT}</p>`}</section>
+      <section class="mine"><h3><span class="tape">${W.rack}</span></h3><div class="rk"><div class="tray">${slots}</div><div class="pk" data-drop="pocket"><span class="tape s">${W.pocket}</span>${P ? `<div class="wl${this.is("pocket", 0) ? " sel" : ""}" data-d="pocket" data-drop="pocket" data-i="0"><img src="${this.pic(R.pocket)}" alt="" draggable="false">${STARS(R.pocket.lv)}${pw(P)}</div>` : '<div class="wl em" data-drop="pocket"></div>'}</div></div></section>
+      <div class="fo"><div class="tys">${toys}</div><button class="cap" data-a="gacha" ${g.tokens || g.coins >= 5 ? "" : "disabled"}><i class="cp"></i><span>${W.caps}</span>${g.tokens ? `<b>×${g.tokens}</b>` : `<span class="pt">5</span>`}</button><button class="nx" data-a="next">${W.next}<small>${WORLDS[(g.w0 + 1) % 7]}</small></button></div></div>`;
+    if (this.mode === "mat" && this.O.classList.contains("bench")) this.O.innerHTML = html; else this.over("mat bench", html); if (this.fresh) { this.fresh = false; this.O.classList.add("in"); setTimeout(() => this.O.classList.remove("in"), 500); }
+  }
+  is(k, i) { return this.sel && this.sel.k === k && String(this.sel.i) === String(i); }
+  twin(o) { const R = this.g.rack; return [...R.slots, R.pocket].some(b => b && b.id === o.id && b.lv === 0 && o.id !== "egg"); }
+  sticker(id) { return `<span class="stk s-${id}"><b>${STICKER_T[id][0]}</b></span>`; }
+  /** the strip that explains what you are pointing at */
+  info() {
+    const s = this.sel, g = this.g, R = g.rack; if (!s) return ""; const line = (n, t, b, x) => `<div><b>${n}</b>${x || ""}<p>${t}</p></div><div class="bt">${b}</div>`, buy = (p, ok) => `<button class="pr" data-a="buy" ${p > g.coins || ok === false ? "disabled" : ""}>${W.buy}<span class="pt">${p}</span></button>`;
+    if (s.put) return `<div><b>${STICKER_T[s.put][0]}</b><p>${W.put}</p></div>`;
+    if (s.k === "shop") { const o = this.stock[s.i]; if (!o || o.sold) return ""; const hold = `<button data-a="hold">${W.hold}</button>`; if (o.kind === "ball") { const full = !this.twin(o) && !R.fits(ball(o.id)); return line(BALL_T[o.id][0], describe(o.id, 0) + (this.twin(o) ? `<br>${W.merge}` : ""), (full ? `<em class="fl">${W.full}</em>` : "") + buy(o.price, !full) + hold); } return line(STICKER_T[o.id][0], STICKER_T[o.id][1], buy(o.price) + hold); }
+    if (s.k === "x") return line(EXTRA_T[s.i][0], EXTRA_T[s.i][1], buy(this.xp(s.i)));
+    if (s.k === "toy") { const t = R.toys[s.i]; return t ? line(TOY_T[t][0], TOY_T[t][1], `<button data-a="sell">${W.sell}<span class="pt">2</span></button>`) : ""; }
+    const b = s.k === "pocket" ? R.pocket : R.slots[s.i]; if (!b) return ""; return line(BALL_T[b.id][0], describe(b.id, b.lv, b) + (b.st ? `<br><i class="mini">${STICKER_T[b.st][0]}</i>${STICKER_T[b.st][1]}` : ""), `<button data-a="sell">${W.sell}<span class="pt">${R.sellPrice(b)}</span></button>`, STARS(b.lv));
+  }
+  sfx(n, o) { this.g.audio.sfx(n, o); }
+  pay(p) { if (this.g.coins < p) { this.sfx("deny"); this.shake(); return false; } this.g.coins -= p; return true; }
+  shake() { const p = this.O.querySelector(".purse"); if (p) { p.classList.remove("no"); void p.offsetWidth; p.classList.add("no"); } }
+  /** buy stock i and put it at (where, j) */
+  take(i, where, j) {
+    const g = this.g, R = g.rack, o = this.stock[i]; if (!o || o.sold) return false;
+    if (o.kind === "sticker") { const b = where === "pocket" ? R.pocket : R.slots[j]; if (!b || b.id === "egg") return false; if (!this.pay(o.price)) return false; b.st = o.id; o.sold = true; g.rec.seen["s_" + o.id] = 1; this.sfx("stick"); this.sel = { k: where, i: j }; return true; }
+    const n = ball(o.id), L = R.slots, T = where === "pocket" ? R.pocket : L[j]; let m = R.canMerge(n, T) ? T : null; if (!m && where == null) m = L.find(b => R.canMerge(n, b)) || (R.canMerge(n, R.pocket) ? R.pocket : null);
+    if (m) { if (!this.pay(o.price)) return false; R.merge(n, m); this.sfx("merge", { n: m.lv }); this.sel = m === R.pocket ? { k: "pocket", i: 0 } : { k: "rack", i: L.indexOf(m) }; }
+    else if (where === "pocket" && !R.pocket) { if (!this.pay(o.price)) return false; R.pocket = n; this.sfx("place"); this.sel = { k: "pocket", i: 0 }; }
+    else { if (!R.fits(n)) { this.sfx("deny"); return false; } if (!this.pay(o.price)) return false; const at = j == null || j > L.length ? L.length : j; L.splice(at, 0, n); this.sfx("place"); this.sel = { k: "rack", i: at }; }
+    o.sold = true; g.rec.seen[o.id] = 1; return true;
+  }
+  /** move a ball you own */
+  move(k, i, where, j) {
+    const R = this.g.rack, L = R.slots, b = k === "pocket" ? R.pocket : L[i], T = where === "pocket" ? R.pocket : L[j]; if (!b || (k === where && (k === "pocket" || i === j))) return false;
+    if (R.canMerge(b, T)) { if (k === "pocket") R.pocket = null; else L.splice(i, 1); R.merge(b, T); this.sfx("merge", { n: T.lv }); this.sel = T === R.pocket ? { k: "pocket", i: 0 } : { k: "rack", i: L.indexOf(T) }; return true; }
+    if (where === "pocket") { L.splice(i, 1); const o = R.pocket; R.pocket = b; if (o) L.splice(i, 0, o); this.sel = { k: "pocket", i: 0 }; } else if (k === "pocket") { if (!R.fits(b)) { this.sfx("deny"); return false; } R.pocket = null; const at = Math.min(j, L.length); L.splice(at, 0, b); this.sel = { k: "rack", i: at }; } else { L.splice(i, 1); const at = Math.min(j, L.length); L.splice(at, 0, b); this.sel = { k: "rack", i: at }; } this.sfx("place"); return true;
+  }
+  act(a, el) {
+    const g = this.g, R = g.rack, s = this.sel; if (a === "mute") return g.mute(); if (a === "pause") return g.pause();
+    if (a === "coll") { this.from = this.mode; this.sfx("tick"); return this.coll(); } if (a === "back") { this.sfx("tick"); return this.title(); } if (a === "bag") { this.sfx("place"); return g.begin(el.dataset.k); } if (a === "bagsel") { g.toTitle(); return this.bags(); } if (a === "again") { return g.begin(g.bag); } if (a === "quit") { return g.toTitle(); } if (a === "encore") { return g.encore(); }
+    if (a === "next") { this.stockSeen = true; this.sfx("gate"); this.shut(); return g.closeBench(); }
+    if (a === "gacha") return this.gacha(); if (a === "gopen") { g.gacha.tap(); return; } if (a === "keep") return this.gachaKeep(el.dataset.i); if (a === "leave") return this.gachaKeep(null);
+    if (a === "reroll") { if (!this.pay(this.reroll())) return; this.roll++; this.fill(this.stock.filter(q => q.hold && !q.sold)); this.sel = null; this.sfx("reroll"); }
+    else if (a === "hold" && s && s.k === "shop") { const o = this.stock[s.i]; o.hold = !o.hold; this.sfx("tick"); }
+    else if (a === "buy" && s) { if (s.k === "x") { if (this.pay(this.xp(s.i))) { this.xs[s.i] = true; if (s.i === "slot") R.cap++; else { g.hp++; g.maxHp = Math.max(g.maxHp, g.hp); this.hp(); } this.sfx("buy"); this.sel = null; } } else { const o = this.stock[s.i]; if (o.kind === "sticker") { if (g.coins < o.price) this.pay(o.price); else this.sel = { k: "shop", i: s.i, put: o.id }; } else this.take(s.i, null); } }
+    else if (a === "sell" && s) { if (s.k === "toy") { R.toys.splice(s.i, 1); g.coins += 2; } else { const b = s.k === "pocket" ? R.pocket : R.slots[s.i]; if (!b || (s.k === "rack" && R.slots.length <= 1)) { this.sfx("deny"); return; } g.coins += R.sellPrice(b); if (s.k === "pocket") R.pocket = null; else R.slots.splice(s.i, 1); } this.sel = null; this.sfx("sell"); }
+    this.renderBench();
+  }
+  /* drag: pick up, carry, drop. A tap only selects */
+  pd(ev) { if (ev.button) return; if (this.mode === "gacha") { this.gd = true; const [x, y] = this.nd(ev); this.g.gacha.drag(x, y, true); this.gt = performance.now(); return; } const d = ev.target.closest("[data-d]"); if (!d || ev.target.closest("button")) return; this.dg = { el: d, k: d.dataset.d, i: d.dataset.i, x: ev.clientX, y: ev.clientY, on: false }; this.g.audio.resume(); }
+  nd(ev) { const r = this.R.getBoundingClientRect(); return [((ev.clientX - r.left) / r.width) * 2 - 1, 1 - ((ev.clientY - r.top) / r.height) * 2]; }
+  pm(ev) {
+    if (this.mode === "gacha") { if (this.gd) { const [x, y] = this.nd(ev); this.g.gacha.drag(x, y); } return; } const D = this.dg; if (!D || D.k === "x" || D.k === "toy") return; if (!D.on) { if (Math.hypot(ev.clientX - D.x, ev.clientY - D.y) < 7) return; const o = D.k === "shop" ? this.stock[D.i] : null; if (o && o.sold) { this.dg = null; return; } D.on = true; const im = D.el.querySelector("img, .stk"); D.gh = $("div", "ghost"); D.gh.appendChild(im.cloneNode(true)); this.R.appendChild(D.gh); D.el.classList.add("lift"); this.sfx("pick"); }
+    const r = this.R.getBoundingClientRect(); D.gh.style.transform = `translate(${ev.clientX - r.left}px, ${ev.clientY - r.top}px)`; const T = this.dropAt(ev), key = T ? T.where + T.j : ""; if (key !== D.key) { D.key = key; for (const q of this.O.querySelectorAll(".hov")) q.classList.remove("hov"); if (T) T.el.classList.add("hov"); }
+  }
+  dropAt(ev) { const e = document.elementFromPoint(ev.clientX, ev.clientY), d = e && e.closest && e.closest("[data-drop]"); return d ? { el: d, where: d.dataset.drop, j: +(d.dataset.i || 0) } : null; }
+  pu(ev) {
+    if (this.mode === "gacha") { this.gd = false; return; } const D = this.dg; this.dg = null; if (!D) return;
+    if (!D.on) { const s = this.sel; if (s && s.put && (D.k === "rack" || D.k === "pocket")) { this.take(s.i, D.k, +D.i); this.renderBench(); return; } this.sel = this.is(D.k, D.i) ? null : { k: D.k, i: D.k === "x" ? D.i : +D.i }; this.sfx("tick"); this.renderBench(); return; }
+    D.gh.remove(); const T = this.dropAt(ev); if (T) { if (D.k === "shop") this.take(+D.i, T.where, T.j); else this.move(D.k, +D.i, T.where, T.j); } this.renderBench();
+  }
+
+  /* ================= capsule machine ================= */
+  gacha() {
+    const g = this.g; if (g.tokens) g.tokens--; else if (!this.pay(5)) return; if (!g.gacha) g.gacha = new Gacha(g); const have = g.rack.toys, p = capsule(have, g.rack.has("dice"), g.w0); this.sfx("insert"); this.over("gacha", `<p class="gt"><span>${W.turn}</span><i></i></p><div class="gr"></div>`); g.gacha.open(p, BG[g.wi]); g.renderer.setPixelRatio(Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)) * (g.lite ? 0.8 : 1)); g.renderer.setSize(g.w, g.h, false); this.prize = p;
+  }
+  gachaRarity(n) { const r = this.O.querySelector(".gr"); if (r) { r.className = "gr on r" + n; r.innerHTML = `<b>${RARITY[n]}</b>`; } const t = this.O.querySelector(".gt"); if (t) t.remove(); }
+  gachaWait() { this.O.insertAdjacentHTML("beforeend", `<button class="go2" data-a="gopen">${W.open2}</button>`); }
+  gachaShow(p) {
+    const t = p.kind === "toy" ? TOY_T[p.id] : [BALL_T[p.id][0] + " ★".repeat(p.lv), describe(p.id, p.lv)], R = this.g.rack, full = p.kind === "toy" && R.toys.length >= 3, b = this.O.querySelector(".go2"); if (b) b.remove(); this.g.rec.seen[p.kind === "toy" ? "t_" + p.id : p.id] = 1;
+    this.O.insertAdjacentHTML("beforeend", `<div class="gc r${p.rar}"><h2>${t[0]}</h2><p>${t[1]}</p>${full ? `<p class="sw">${W.swap}</p><div class="sws">${R.toys.map((q, i) => `<button data-a="keep" data-i="${i}"><img src="${this.toys.get(q)}" alt=""><span>${TOY_T[q][0]}</span></button>`).join("")}</div><button data-a="leave">${W.leave}</button>` : `<button class="pr" data-a="keep">OK</button>`}</div>`);
+  }
+  gachaKeep(i) {
+    const p = this.prize, g = this.g, R = g.rack; if (i !== null) { if (p.kind === "toy") { if (i != null && i !== "undefined" && R.toys.length >= 3) R.toys.splice(+i, 1, p.id); else R.toys.push(p.id); } else { const b = ball(p.id, p.lv), m = R.slots.find(q => R.canMerge(b, q)); if (m) R.merge(b, m); else if (R.fits(b)) R.slots.push(b); else if (!R.pocket) R.pocket = b; else g.coins += R.sellPrice(b); } this.sfx("place"); }
+    g.gacha.close(); g.resize(); g.save(); this.over("mat bench", ""); this.renderBench();
+  }
+
+  update(dt) {
+    const g = this.g; if (this.mode === "gacha" && g.gacha) { if (this.gd && performance.now() - this.gt > 350 && g.gacha.v < 0.06) g.gacha.hold(dt); const t = this.O.querySelector(".gt i"); if (t) t.style.transform = `scaleX(${(g.gacha.a / 6.2832).toFixed(3)})`; }
+    if (Math.abs(g.kg - this.shownKg) > 0.5) { this.shownKg += (g.kg - this.shownKg) * Math.min(1, dt * 7); if (g.kg - this.shownKg < 1) this.shownKg = g.kg; const t = num(this.shownKg); if (t !== this.tk) { this.tk = t; this.e.wt.textContent = t; } } else if (g.kg === 0 && this.tk !== "0") { this.tk = "0"; this.shownKg = 0; this.e.wt.textContent = "0"; }
+    if (g.coins !== this.shownCoin) { this.shownCoin = g.coins; this.e.coin.textContent = g.coins; }
+  }
+  /** for the test bots: one purchase per call. returns false when done */
+  autoShop(build) {
+    const g = this.g, R = g.rack, buy = (i) => this.take(i, null); if (build === "none") return false; if (!this.stock) return false;
+    if (g.tokens) { g.tokens--; const p = capsule(R.toys, R.has("dice"), g.w0); this.prize = p; if (p.kind === "toy") { if (R.toys.length < 3) R.toys.push(p.id); } else { const b = ball(p.id, p.lv); if (R.fits(b)) R.slots.push(b); } return true; }
+    const S = this.stock.map((o, i) => [o, i]).filter(([o]) => !o.sold && o.price <= g.coins); if (build === "random") { if (R.cap < 8 && !this.xs.slot && g.coins >= this.xp("slot") && Math.random() < 0.4) { g.coins -= this.xp("slot"); this.xs.slot = true; R.cap++; return true; } const c = S.filter(([o]) => o.kind === "sticker" || this.twin(o) || R.fits(ball(o.id))); if (!c.length) return false; const [o, i] = pick(c); return o.kind === "sticker" ? this.take(i, "rack", Math.random() * R.slots.length | 0) : buy(i); }
+    /* smart: total PWR of the rack per coin */
+    const val = () => { const E = R.eval(g.coins).filter(e => e.id !== "egg").map(e => e.p); let t = 0; for (let i = 0; i < E.length; i++) t += E[i] * (1.3 - i * 0.08); return t; }; const base = val(); let best = null, bv = 0.35;
+    for (const [o, i] of S) { if (o.kind === "ball" && o.id !== "egg") { const n = ball(o.id), m = R.slots.find(b => R.canMerge(n, b)); if (m) { m.lv++; const v = (val() - base) / o.price; m.lv--; if (v > bv) { bv = v; best = () => buy(i); } } else if (R.fits(n)) for (let j = 0; j <= R.slots.length; j++) { R.slots.splice(j, 0, n); const v = (val() - base) / o.price; R.slots.splice(j, 1); if (v > bv) { bv = v; best = () => this.take(i, "rack", j) || buy(i); } } else for (let j = 0; j < R.slots.length; j++) { const old = R.slots[j]; R.slots[j] = n; const v = (val() - base) / o.price; R.slots[j] = old; if (v > bv + 0.2) { bv = v; best = () => { g.coins += R.sellPrice(old); R.slots.splice(j, 1); return this.take(i, "rack", j); }; } } } else if (o.kind === "sticker") for (let j = 0; j < R.slots.length; j++) { const b = R.slots[j], k = b.st; b.st = o.id; const v = (val() - base) / o.price; b.st = k; if (v > bv) { bv = v; best = () => this.take(i, "rack", j); } } }
+    if (R.cap < 8 && !this.xs.slot && g.coins >= this.xp("slot") + 3) { g.coins -= this.xp("slot"); this.xs.slot = true; R.cap++; return true; } if (best && best()) return true; if (g.hp < 3 && !this.xs.heart && g.coins >= 5) { g.coins -= 5; this.xs.heart = true; g.hp++; return true; } if (g.coins >= 6 + this.reroll()) { g.coins -= this.reroll(); this.roll++; this.fill([]); return true; } return false;
+  }
+}
