@@ -1,10 +1,10 @@
 /* SHATTER RUN // ui.js — everything printed. In play the print belongs to the world you are in (a mall directory, enamel plates,
    a car radio…); the workbench is always the same green cutting mat. Words are English, one explaining line is Japanese. */
-import { WORLDS, BALL_T, STICKER_T, TOY_T, EXTRA_T, RARITY, BAG_T, W, HINT, SHOP_HINT } from "./text.js?v=51";
-import { BALLS } from "./balls.js?v=51";
-import { STICKERS, STICKER_COL, TOYS, BAGS, MULT, ball, slotsOf, describe, stockOne, capsule, pick } from "./rack.js?v=51";
-import { ToyPics, Gacha } from "./toys.js?v=51";
-import { STAGES } from "./palette.js?v=51";
+import { WORLDS, BALL_T, STICKER_T, TOY_T, EXTRA_T, RARITY, BAG_T, W, HINT, SHOP_HINT } from "./text.js?v=52";
+import { BALLS } from "./balls.js?v=52";
+import { STICKERS, STICKER_COL, TOYS, BAGS, MULT, ball, slotsOf, describe, stockOne, capsule, pick } from "./rack.js?v=52";
+import { ToyPics, Gacha } from "./toys.js?v=52";
+import { STAGES } from "./palette.js?v=52";
 
 const $ = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }, num = (n) => Math.round(n).toLocaleString("en-US");
 const ICON = { pause: '<svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z"/></svg>', snd: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2"/></svg>', off: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>' };
@@ -68,7 +68,7 @@ export class UI {
   free(n) { this.freeN = n; }
   freeEnd(n, c) { this.freeN = 0; const f = this.e.free; f.firstChild.innerHTML = `${n}<small>${COIN}+${c}</small>`; setTimeout(() => f.classList.remove("on"), 1900); }
   tick() { bump(this.e.pwr, 1.05); }
-  hint(i) { if (!HINT[i]) return; const h = this.e.hint; h.textContent = HINT[i]; h.classList.add("on"); clearTimeout(this.ht); this.ht = setTimeout(() => h.classList.remove("on"), 5200); }
+  hint(i) { if (!HINT[i]) return; const h = this.e.hint; clearTimeout(this.hw); if (this.e.pops.querySelector(".big")) { this.hw = setTimeout(() => this.hint(i), 900); return; } h.textContent = HINT[i]; h.classList.add("on"); clearTimeout(this.ht); this.ht = setTimeout(() => h.classList.remove("on"), 5200); }
   pause(on) { if (!on) { this.shut(); return; } this.e.hint.classList.remove("on"); this.over("paused", `<div class="bx"><h2>${W.paused}</h2><button data-a="pause">${W.resume}</button><button data-a="again">${W.over}</button><button data-a="quit">${W.quit}</button></div>`); this.R.classList.add("play"); }
 
   /* ================= the score sheet ================= */

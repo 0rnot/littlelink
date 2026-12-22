@@ -1,9 +1,9 @@
 /* SHATTER RUN // toys.js — eighteen little plastic things and the machine they come out of.
    The machine is a real one: turn the handle, feel it catch, hear it drop, wait for it to roll out, open it. */
 import * as THREE from "three";
-import { Kit, M } from "./kit.js?v=51";
-import { Spheres, BALLS, CAPSULE } from "./balls.js?v=51";
-import { U, TAIL } from "./gpu.js?v=51";
+import { Kit, M } from "./kit.js?v=52";
+import { Spheres, BALLS, CAPSULE } from "./balls.js?v=52";
+import { U, TAIL } from "./gpu.js?v=52";
 const PI = Math.PI, C = { red: 0xd9362b, white: 0xfbf7ee, black: 0x1c1b1f, gold: 0xe2aa3a, yellow: 0xffcf2e, blue: 0x2f77d0, pink: 0xf79ab4, wood: 0xa86a3a, green: 0x3f9a58, chrome: 0xdfe3e6, tan: 0xe8b48c };
 
 const eyes = (k, x, y, z, r) => k.ink(C.black, M.GLOSS).ball(x, y, z, r, 1).ball(-x, y, z, r, 1);

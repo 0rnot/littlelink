@@ -1,9 +1,9 @@
 /* SHATTER RUN // rail.js — the rail at the bottom of the screen: your balls, in order, rolling up to be thrown.
    Drawn after everything else with its own flat camera, one unit = one CSS pixel. */
 import * as THREE from "three";
-import { Spheres, BALLS } from "./balls.js?v=51";
-import { STICKER_COL } from "./rack.js?v=51";
-import { mat, HEAD, TAIL } from "./gpu.js?v=51";
+import { Spheres, BALLS } from "./balls.js?v=52";
+import { STICKER_COL } from "./rack.js?v=52";
+import { mat, HEAD, TAIL } from "./gpu.js?v=52";
 const _q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);
 
 export class Rail {
@@ -35,7 +35,7 @@ export class Rail {
     } return clack;
   }
   draw(R, alpha) {
-    this.up += (alpha - this.up) * 0.16; if (this.up < 0.01) return; this.rod.material.uniforms.uAl.value = this.up; const oy = (1 - this.up) * -90; this.rod.position.y = oy; this.sp.begin();
+    const t = performance.now(), d = Math.min(0.05, (t - (this.lt || t)) / 1000); this.lt = t; this.up += (alpha - this.up) * (1 - Math.exp(-d * 10)); if (this.up > 0.998) this.up = 1; if (this.el && this.up !== this.ue) { this.ue = this.up; this.el.style.transform = this.up === 1 ? "" : `translateY(${((1 - this.up) * 90).toFixed(1)}px)`; this.el.style.opacity = this.up; } if (this.up < 0.01) return; this.rod.material.uniforms.uAl.value = this.up; const oy = (1 - this.up) * -90; this.rod.position.y = oy; this.sp.begin();
     const L = [...this.items.values()].sort((a, b) => a.z - b.z); for (const it of L) { const j = it.j ? (Math.random() - 0.5) * it.j : 0; this.sp.add(it.x + j, it.y + oy + j, 0, this.rad(it.e.id), it.q, BALLS[it.e.b.id].k, it.e.b.st ? STICKER_COL[it.e.b.st] : 0, it.dim ? 0.35 * this.up : this.up, it.e.b.seed); } this.sp.end();
     const ac = R.autoClear; R.autoClear = false; R.setRenderTarget(null); R.clearDepth(); R.render(this.S, this.C); R.autoClear = ac;
   }

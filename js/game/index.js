@@ -21,7 +21,7 @@ async function boot() {
     loading = false; return;
   }
   try {
-    const { Game } = await import("./game.js?v=51");
+    const { Game } = await import("./game.js?v=52");
     game = new Game(stage);
     if (/[?&]cd=/.test(location.search)) window.__srun = game;   // test hook
     if (fallback) fallback.hidden = true;

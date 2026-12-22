@@ -1,22 +1,22 @@
 /* SHATTER RUN // game.js — a rack of balls, a row of glass things on legs. One thing = one frame, as in bowling.
    Loud only means something next to quiet: every world is quiet → frames → free for all → quiet → the big one → the bench. (2026-12-22) */
 import * as THREE from "three";
-import { STAGES } from "./palette.js?v=51";
-import { Post } from "./post.js?v=51";
-import { World, GRADE } from "./world.js?v=51";
-import { U, Beams } from "./gpu.js?v=51";
-import { Blocks, T, SH, SHOW } from "./blocks.js?v=51";
-import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=51";
-import { Shards } from "./shards.js?v=51";
-import { BALLS, Spheres, Portraits } from "./balls.js?v=51";
-import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=51";
-import { Throws } from "./throws.js?v=51";
-import { Rail } from "./rail.js?v=51";
-import { Audio } from "./audio.js?v=51";
-import { Input } from "./input.js?v=51";
-import { UI } from "./ui.js?v=51";
-import { Bot } from "./bot.js?v=51";
-import { STREAK, W as WORD } from "./text.js?v=51";
+import { STAGES } from "./palette.js?v=52";
+import { Post } from "./post.js?v=52";
+import { World, GRADE } from "./world.js?v=52";
+import { U, Beams } from "./gpu.js?v=52";
+import { Blocks, T, SH, SHOW } from "./blocks.js?v=52";
+import { KINDS, LANDMARKS, SETS, LAND, placeCoins, rushRow, trinket } from "./structures.js?v=52";
+import { Shards } from "./shards.js?v=52";
+import { BALLS, Spheres, Portraits } from "./balls.js?v=52";
+import { Rack, ball, BAGS, pick, MULT } from "./rack.js?v=52";
+import { Throws } from "./throws.js?v=52";
+import { Rail } from "./rail.js?v=52";
+import { Audio } from "./audio.js?v=52";
+import { Input } from "./input.js?v=52";
+import { UI } from "./ui.js?v=52";
+import { Bot } from "./bot.js?v=52";
+import { STREAK, W as WORD } from "./text.js?v=52";
 
 const Q = location.search, has = (k) => new RegExp("[?&]" + k).test(Q), arg = (k, d) => { const m = new RegExp("[?&]" + k + "=([^&]+)").exec(Q); return m ? m[1] : d; };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, isTouch = matchMedia("(hover: none)").matches;
@@ -36,7 +36,7 @@ export class Game {
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 420); this.cam = new THREE.Vector3(0, CAM_Y, 0); this._v = new THREE.Vector3(); this._d = new THREE.Vector3();
     this.world = new World(this.scene, R); this.world.lite = this.lite; this.blocks = new Blocks(this.scene, 1100); this.shards = new Shards(this.scene, this.lite ? 2600 : 5200);
     this.balls = new Spheres(this.scene, 110, 7, 1); this.beams = new Beams(this.scene, 260); this.beams.m.layers.set(1); this.rail = new Rail(); this.portraits = new Portraits(R);
-    this.post = new Post(R, this.scene, this.camera, { reduced }); this.rack = new Rack(); this.throws = new Throws(this); this.audio = new Audio(); this.input = new Input(stage); this.ui = new UI(this, stage);
+    this.post = new Post(R, this.scene, this.camera, { reduced }); this.rack = new Rack(); this.throws = new Throws(this); this.audio = new Audio(); this.input = new Input(stage); this.ui = new UI(this, stage); this.rail.el = this.ui.e.pwr;
     this.noPost = has("nopost"); this.state = "title"; this.active = false; this.raf = 0; this.last = 0; this.time = 0; this.t = 0; this.god = has("god"); this.bot = arg("auto", "") ? new Bot(this, arg("auto", ""), arg("build", "smart")) : null; this.queue = []; this.loaded = []; this.ret = new Map();
     this.blocks.onSmash = (b) => this.smash(b); this.blocks.onCreak = (g, comp, kg) => this.creak(g, kg); this.blocks.onDrop = (g, comp, tip, kg, n) => this.dropping(g, tip, kg, n);
     const I = this.input; I.downCb = () => this.down(); I.upCb = () => this.release(); I.pocketCb = () => this.usePocket(); I.pauseCb = () => { if (this.state === "play" || this.state === "pause") this.pause(); }; I.muteCb = () => this.mute(); I.anyCb = () => this.audio.resume();

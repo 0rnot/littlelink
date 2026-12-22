@@ -3,12 +3,12 @@
    is players joining or leaving on the beat, FREE FOR ALL and the last frame jump the tune to its loud part.
    In a score @ is the chord of the bar and %0+2 its first and third notes.
    Panes that break play the chord of the moment, on the beat, climbing for as long as you keep going. */
-import { BANK } from "./bank.js?v=51";
-import { SONGS } from "./songs.js?v=51";
+import { BANK } from "./bank.js?v=52";
+import { SONGS } from "./songs.js?v=52";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), AHEAD = 0.14;
 const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, midi = (s) => 12 * (+s.slice(-1) + 1) + PC[s[0]] + (s[1] === "#" ? 1 : 0);
-const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=51", import.meta.url).href;
+const url = (b) => new URL("../../assets/game/snd/" + b + ".mp3?v=52", import.meta.url).href;
 
 /* attack, release, 1 = as long as it is written (blown, bowed, damped) / 0 = rings until it is over (struck, plucked) */
 const ENV = { bass: [0.002, 0.09, 1], piano: [0.001, 0.2, 1], tpt: [0.02, 0.24, 1], str: [0.12, 0.5, 1], mar: [0.001, 0, 0], fl: [0.03, 0.28, 1], harp: [0.001, 0, 0], glo: [0.001, 0, 0], kal: [0.001, 0, 0], oca: [0.03, 0.26, 1], trm: [0.07, 0.25, 1], vib: [0.002, 0.7, 1], wine: [0.35, 0.8, 1], sax: [0.014, 0.22, 1], ep: [0.002, 0.18, 1], ebs: [0.002, 0.07, 1], egt: [0.001, 0.1, 1], gtr: [0.001, 0.25, 1], brs: [0.002, 0, 0], tbn: [0.002, 0, 0], org: [0.02, 0.12, 1], piz: [0.001, 0, 0], xyl: [0.001, 0, 0], cla: [0.02, 0.2, 1], tim: [0.001, 0, 0], vln: [0.03, 0.28, 1], spi: [0.001, 0, 0], hmc: [0.03, 0.18, 1] };

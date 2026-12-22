@@ -3,7 +3,7 @@
    what is left creaks, then comes down: tiles fall for real and break on the floor. A leaning thing knocks its neighbour over.
    Drawn as five instanced shapes (box, tube, ball, goblet, bottle), each once more upside down as the floor reflection. */
 import * as THREE from "three";
-import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=51";
+import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=52";
 
 /** GLASS thin, THICK a foot (frosted, bolted), FRAME paint/metal/wood, LAMP lit from inside, MIRROR, WATER, BRASS */
 export const T = { GLASS: 0, THICK: 1, FRAME: 2, LAMP: 3, MIRROR: 4, WATER: 5, BRASS: 6 };
