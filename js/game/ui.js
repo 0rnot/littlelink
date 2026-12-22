@@ -55,7 +55,7 @@ export class UI {
   }
   /** cls: strike spare foul free place side dim roll */
   pop(text, g, cls, n) {
-    const d = $("div", "pop " + cls + (n > 1 ? " s" + Math.min(5, n) : ""), `<b>${text}</b>`), big = !/side|dim|roll/.test(cls); if (big) for (const q of this.e.pops.querySelectorAll(".big")) q.remove(); d.classList.toggle("big", big); this.e.pops.appendChild(d); setTimeout(() => d.remove(), cls === "place" ? 2600 : cls === "strike" ? 1500 : 1100);
+    const d = $("div", "pop " + cls + (n > 1 ? " s" + Math.min(5, n) : ""), `<b>${text}</b>`), big = !/side|dim|roll/.test(cls); if (big) { this.e.hint.classList.remove("on"); for (const q of this.e.pops.querySelectorAll(".big")) q.remove(); } d.classList.toggle("big", big); this.e.pops.appendChild(d); setTimeout(() => d.remove(), cls === "place" ? 2600 : cls === "strike" ? 1500 : 1100);
   }
   /** the scale's printed label */
   weight(kg, land) { const d = $("div", "lb" + (land ? " land" : ""), `<span>${W.wt}</span><b>${num(kg)}<i>kg</i></b><u></u>`); d.style.setProperty("--r", (Math.random() * 7 - 3.5).toFixed(1) + "deg"); d.style.left = 50 + (Math.random() * 24 - 12) + "%"; for (const q of this.e.pops.querySelectorAll(".lb")) q.remove(); this.e.pops.appendChild(d); this.g.audio.sfx("label"); setTimeout(() => d.remove(), land ? 2600 : 1500); }
@@ -69,7 +69,7 @@ export class UI {
   freeEnd(n, c) { this.freeN = 0; const f = this.e.free; f.firstChild.innerHTML = `${n}<small>${COIN}+${c}</small>`; setTimeout(() => f.classList.remove("on"), 1900); }
   tick() { bump(this.e.pwr, 1.05); }
   hint(i) { if (!HINT[i]) return; const h = this.e.hint; h.textContent = HINT[i]; h.classList.add("on"); clearTimeout(this.ht); this.ht = setTimeout(() => h.classList.remove("on"), 5200); }
-  pause(on) { if (!on) { this.shut(); return; } this.over("paused", `<div class="bx"><h2>${W.paused}</h2><button data-a="pause">${W.resume}</button><button data-a="again">${W.over}</button><button data-a="quit">${W.quit}</button></div>`); this.R.classList.add("play"); }
+  pause(on) { if (!on) { this.shut(); return; } this.e.hint.classList.remove("on"); this.over("paused", `<div class="bx"><h2>${W.paused}</h2><button data-a="pause">${W.resume}</button><button data-a="again">${W.over}</button><button data-a="quit">${W.quit}</button></div>`); this.R.classList.add("play"); }
 
   /* ================= the score sheet ================= */
   result(clear, r) {
