@@ -3,8 +3,10 @@
    v6 (2026-12-10): six themes (see palette.js). Floor / sky / ceiling crossfade by theme weights;
    architecture carries its theme per instance so rooms past the next gate already wear the next look. */
 import * as THREE from "three";
-import { STAGES, THEMES, themeIndex } from "./palette.js?v=41";
+import { STAGES, THEMES, themeIndex } from "./palette.js?v=50";
 
+/** everything the field events darken or tint goes through this */
+export const GRADE = { value: new THREE.Color(1, 1, 1) };
 export const HALL_W = 11;       // x ∈ [-5.5, 5.5]
 export const HALL_H = 7;
 const AHEAD = 230, BEHIND = 18;
@@ -44,7 +46,7 @@ const FloorShader = {
     void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vDist = -mv.z; gl_Position = projectionMatrix * mv; }
   `,
   fragmentShader: /* glsl */`
-    uniform vec3 uColor, uColor2, uBg, uHz, uTileA, uTileB, uZoneCol, uW0, uW1;
+    uniform vec3 uGrade; uniform vec3 uColor, uColor2, uBg, uHz, uTileA, uTileB, uZoneCol, uW0, uW1;
     uniform sampler2D tGrass, tCarpet, tTile;
     uniform float uPulseZ, uPulseT, uTime, uCeil; uniform vec4 uPath, uZone;
     varying vec3 vW; varying float vDist;
@@ -134,7 +136,10 @@ const FloorShader = {
       }
       float nearK = mix(1.0, near, uW0.x);
       col = mix(uHz, col, fog * nearK);
-      gl_FragColor = vec4(lin(col, 1.0 - uW0.x), 1.0);
+      // wet look: glass standing on the floor shows through it upside down (drawn before the floor)
+      float refl = uCeil > 0.5 ? 0.0 : (uW0.x * 0.5 + uW0.y * 0.3 + uW0.z * 0.46 + uW1.x * 0.12 + uW1.y * 0.5 + uW1.z * 0.1);
+      refl *= smoothstep(3.0, 26.0, vDist) * 0.9 + 0.1;
+      gl_FragColor = vec4(lin(col, 1.0 - uW0.x) * uGrade, 1.0 - refl);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
@@ -149,7 +154,7 @@ const SkyShader = {
   },
   vertexShader: /* glsl */`varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform vec3 uSky1, uSky2, uBg, uSunCol; uniform float uSkyK, uClouds, uSun, uSunSize, uStripe, uTime;
+    uniform vec3 uGrade; uniform vec3 uSky1, uSky2, uBg, uSunCol; uniform float uSkyK, uClouds, uSun, uSunSize, uStripe, uTime;
     varying vec3 vDir;
     ${NOISE}
     void main() {
@@ -176,7 +181,7 @@ const SkyShader = {
         float band = (ra - 0.72) / 0.07;
         if (band > 0.0 && band < 1.0) { vec3 rb = clamp(abs(fract(band + vec3(0.0, 0.33, 0.67)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); sky = mix(sky, rb, 0.22 * uClouds * smoothstep(0.0, 0.2, h)); }
       }
-      gl_FragColor = vec4(lin(mix(uBg, sky, uSkyK), uSkyK), 1.0);
+      gl_FragColor = vec4(lin(mix(uBg, sky, uSkyK), uSkyK) * uGrade, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
@@ -201,7 +206,7 @@ const ArchShader = {
     }
   `,
   fragmentShader: /* glsl */`
-    uniform vec3 uEdge, uFill, uHz, uTileA, uTileB, uSec; uniform float uTime; uniform sampler2D tTile, tWall;
+    uniform vec3 uGrade; uniform vec3 uEdge, uFill, uHz, uTileA, uTileB, uSec; uniform float uTime; uniform sampler2D tTile, tWall;
     float det(sampler2D t, vec2 uv, float k) { return 1.0 + (texture2D(t, uv).r - 0.5) * 2.0 * k; }
     vec3 lin(vec3 c, float k) { return mix(c, pow(max(c, 0.0), vec3(2.2)) * 1.4, k); }
     varying vec2 vUv; varying vec3 vN; varying vec3 vSize; varying float vSeed; varying float vDist; varying float vStyle; varying float vY;
@@ -243,7 +248,7 @@ const ArchShader = {
         col = uFill * shade + uEdge * (edge * 0.7 + seam) + uEdge * slot * 0.6;
       }
       float fog = 1.0 - smoothstep(${FOG_NEAR.toFixed(1)}, ${FOG_FAR.toFixed(1)}, vDist);
-      gl_FragColor = vec4(lin(mix(uHz, col, fog), st == 0 ? 0.0 : 1.0), 1.0);
+      gl_FragColor = vec4(lin(mix(uHz, col, fog), st == 0 ? 0.0 : 1.0) * uGrade, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
@@ -270,7 +275,7 @@ const PropShader = {
     }
   `,
   fragmentShader: /* glsl */`
-    uniform vec3 uHz; uniform float uLin, uGloss, uGlow;
+    uniform vec3 uGrade; uniform vec3 uHz; uniform float uLin, uGloss, uGlow;
     varying vec3 vN, vC, vV; varying float vDist;
     void main() {
       vec3 n = normalize(vN);
@@ -285,7 +290,7 @@ const PropShader = {
       col *= 1.0 + uGlow * 0.8;
       float fog = 1.0 - smoothstep(${FOG_NEAR.toFixed(1)}, ${(FOG_FAR * 1.3).toFixed(1)}, vDist);
       col = mix(uHz, col, fog);
-      gl_FragColor = vec4(mix(col, pow(max(col, 0.0), vec3(2.2)) * 1.4, uLin), 1.0);
+      gl_FragColor = vec4(mix(col, pow(max(col, 0.0), vec3(2.2)) * 1.4, uLin) * mix(uGrade, vec3(1.0), uGlow * 0.85), 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
@@ -324,17 +329,6 @@ export class World {
     this.w = new Float32Array(NT); this.w[0] = 1; this.wT = new Float32Array(NT); this.wT[0] = 1;
     this.sky = { clouds: 0, sun: 0, sunSize: 0.03, stripe: 0 }; this.skyT = { ...this.sky };
 
-    this.pmrem = new THREE.PMREMGenerator(renderer);
-    this.envTex = null;
-    this.buildEnv(STAGES[0]);
-
-    this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.7);
-    this.key = new THREE.DirectionalLight(0xffffff, 1.4);
-    this.key.position.set(3, 8, 4);
-    scene.add(this.key.target);
-    this.fill = new THREE.PointLight(0xffffff, 14, 40, 2);
-    scene.add(this.hemi, this.key, this.fill);
-
     scene.fog = new THREE.Fog(0x000000, FOG_NEAR, FOG_FAR);
     this.fogTarget = FOG_FAR;
 
@@ -346,8 +340,8 @@ export class World {
 
     /* floor + ceiling */
     const gg = new THREE.PlaneGeometry(240, 520, 1, 1); gg.rotateX(-Math.PI / 2);
-    this.gridMat = new THREE.ShaderMaterial({ ...FloorShader, uniforms: THREE.UniformsUtils.clone(FloorShader.uniforms) });
-    this.floor = new THREE.Mesh(gg, this.gridMat); this.floor.frustumCulled = false;
+    this.gridMat = new THREE.ShaderMaterial({ ...FloorShader, uniforms: THREE.UniformsUtils.clone(FloorShader.uniforms), transparent: true, depthWrite: false });
+    this.floor = new THREE.Mesh(gg, this.gridMat); this.floor.frustumCulled = false; this.floor.renderOrder = 2;
     scene.add(this.floor);
     this.ceilMat = new THREE.ShaderMaterial({ ...FloorShader, uniforms: THREE.UniformsUtils.clone(FloorShader.uniforms) });
     this.ceilMat.uniforms.uCeil.value = 1;
@@ -400,7 +394,7 @@ export class World {
     this.propKinds = {};
     const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const [k, [geo, n, gloss, glow]] of Object.entries(geos)) {
-      const mat = new THREE.ShaderMaterial({ ...PropShader, uniforms: { uHz: this.propU.uHz, uLin: this.propU.uLin, uGloss: { value: gloss }, uGlow: { value: glow } } });
+      const mat = new THREE.ShaderMaterial({ ...PropShader, uniforms: { uGrade: GRADE, uHz: this.propU.uHz, uLin: this.propU.uLin, uGloss: { value: gloss }, uGlow: { value: glow } } });
       const mesh = new THREE.InstancedMesh(geo, mat, n); mesh.frustumCulled = false;
       for (let i = 0; i < n; i++) { mesh.setMatrixAt(i, hidden); mesh.setColorAt(i, new THREE.Color(1, 1, 1)); }
       scene.add(mesh);
@@ -434,6 +428,7 @@ export class World {
     this.motes = new THREE.Points(mg, this.moteMat); this.motes.frustumCulled = false; scene.add(this.motes);
     this.moteMode = null; this.moteVel = new THREE.Vector3();
     this.zoneCol = new THREE.Color();
+    for (const M of [this.gridMat, this.ceilMat, this.skyMat, this.archMat]) M.uniforms.uGrade = GRADE;
     this.loadTextures(renderer);
     this.applyPal();
   }
@@ -470,30 +465,6 @@ export class World {
     this.gridMat.uniforms.uZoneCol.value.copy(this.zoneCol);
   }
 
-  buildEnv(S) {
-    const sc = new THREE.Scene();
-    const bright = S.theme !== "cyber";
-    const bg = new THREE.Color(S.bg), pri = new THREE.Color(S.primary), sec = new THREE.Color(S.secondary);
-    const top = new THREE.Color(S.sky1), hz = new THREE.Color(S.sky2);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(30, 24, 16), new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      uniforms: { uA: { value: (bright ? new THREE.Color(S.tileB) : bg.clone()).multiplyScalar(bright ? 0.7 : 0.25) }, uB: { value: bright ? hz.clone() : pri.clone().lerp(bg, 0.55).multiplyScalar(0.9) }, uC: { value: bright ? top.clone() : bg.clone().multiplyScalar(0.6) } },
-      vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-      fragmentShader: "uniform vec3 uA,uB,uC; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 c = h < 0.0 ? mix(uB, uA, smoothstep(0.0,-0.6,h)) : mix(uB, uC, smoothstep(0.0,0.7,h)); gl_FragColor = vec4(c,1.0); }",
-    }));
-    sc.add(dome);
-    const strip = (col, x, y, z, w, h, k) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(k), side: THREE.DoubleSide }));
-      m.position.set(x, y, z); m.lookAt(0, y * 0.5, 0); sc.add(m);
-    };
-    strip(pri, -8, 6, -6, 6, 1.2, 1.3); strip(sec, 8, 5, -4, 5, 1.0, 1.1);
-    strip(new THREE.Color(0xffffff), 0, 12, 2, 4, 4, bright ? 1.4 : 0.9); strip(pri, 0, 4, 12, 10, 0.6, 0.8);
-    strip(sec, -6, 2.5, 8, 3, 3, 0.7);
-    const rt = this.pmrem.fromScene(sc, 0.03);
-    if (this.envRT) this.envRT.dispose();   // the render target, not just its texture: otherwise every stage leaks one
-    this.envRT = rt; this.scene.environment = rt.texture;
-    sc.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
-  }
   makePal(S) {
     const c = (h) => new THREE.Color(h);
     return { bg: c(S.bg), fog: c(S.fog), primary: c(S.primary), secondary: c(S.secondary), glass: c(S.glass), ball: c(S.ball), floor: c(S.floor),
@@ -511,7 +482,6 @@ export class World {
     this.target = this.makePal(S);
     this.wT.fill(0); this.wT[themeIndex(S.theme)] = 1;
     this.skyT = { clouds: S.clouds, sun: S.sun, sunSize: S.sunSize, stripe: S.stripe };
-    this.buildEnv(S);
   }
   /** jump straight to the target look (no lerp) */
   snap() {
@@ -554,14 +524,12 @@ export class World {
     // background shows only through gaps: make it the (linearised) horizon colour
     const lk = this.bright, bgc = this.scene.background.copy(hz);
     if (lk > 0) { bgc.r = bgc.r + (Math.pow(bgc.r, 2.2) * 1.4 - bgc.r) * lk; bgc.g = bgc.g + (Math.pow(bgc.g, 2.2) * 1.4 - bgc.g) * lk; bgc.b = bgc.b + (Math.pow(bgc.b, 2.2) * 1.4 - bgc.b) * lk; }
+    bgc.multiply(GRADE.value);
+    this.hz = this.hz || new THREE.Color(); this.hz.copy(bgc);
     this.propU.uHz.value.copy(hz); this.propU.uLin.value = lk;
     const K = this.skyMat.uniforms;
     K.uSky1.value.copy(P.sky1); K.uSky2.value.copy(P.sky2); K.uBg.value.copy(P.bg); K.uSunCol.value.copy(P.sunCol);
     K.uSkyK.value = this.bright; K.uClouds.value = this.sky.clouds; K.uSun.value = this.sky.sun; K.uSunSize.value = this.sky.sunSize; K.uStripe.value = this.sky.stripe;
-    this.hemi.color.copy(P.primary).lerp(P.sky1, this.bright * 0.7); this.hemi.groundColor.copy(P.bg).lerp(P.tileB, this.bright);
-    this.hemi.intensity = 0.7 + this.bright * 0.6;
-    this.key.color.copy(P.secondary).lerp(P.sunCol, this.bright);
-    this.fill.color.copy(P.primary);
     for (const G of this.gates) { G.ring.material.color.copy(P.primary).multiplyScalar(1.6); G.ring2.material.color.copy(P.secondary).multiplyScalar(1.2); }
   }
 
@@ -744,7 +712,7 @@ export class World {
   update(dt, camZ, stage, camPos) {
     this.t += dt;
     const P = this.pal, T = this.target;
-    const k = Math.min(1, dt * 0.9);
+    const k = Math.min(1, dt * 1.8);
     for (const key of Object.keys(P)) P[key].lerp(T[key], k);
     for (let i = 0; i < NT; i++) this.w[i] += (this.wT[i] - this.w[i]) * k;
     for (const key of Object.keys(this.sky)) this.sky[key] += (this.skyT[key] - this.sky[key]) * k;
@@ -764,8 +732,6 @@ export class World {
     if (cv > 0.01) this.ceil.position.y = (w[0] * (HALL_H + 2) + w[2] * (HALL_H + 2.5) + w[5] * (HALL_H + 0.7)) / cv;
     this.dome.visible = w[1] + w[3] + w[4] > 0.02;
     this.dome.position.set(camPos ? camPos.x : 0, 0, camZ);
-    this.fill.position.set(0, HALL_H - 1, camZ - 6);
-    this.key.position.set(3, 8, camZ + 4); this.key.target.position.set(0, 0, camZ - 20);
 
     // architecture
     for (const a of this.archData) if (a.z !== 1e9 && a.z - a.d * 0.5 > camZ + BEHIND) { a.z = 1e9; this.archDirty = true; }
@@ -800,6 +766,7 @@ export class World {
         else { const sdx = Math.random() < 0.5 ? -1 : 1; s.x = cx + sdx * rnd(14, 60); s.y = rnd(8, 26); s.z = camZ - rnd(60, 220); s.s = rnd(8, 16); s.vy = 0; }
       }
       if (s.bubble) { s.y += s.vy * dt; s.x += Math.sin(this.t * 1.3 + s.ph) * 0.3 * dt; if (s.y > HALL_H + 2) s.y = 0.2; }
+      s.m.material.color.copy(GRADE.value);
       s.m.position.set(s.x, s.y, s.z); s.m.scale.set(s.s * (s.bubble ? 1 : 2), s.s, 1);
       s.m.material.opacity = Math.min(1, want) * (s.bubble ? 0.85 : 0.9);
       s.m.visible = true;
@@ -841,6 +808,5 @@ export class World {
     this.w.fill(0); this.w[0] = 1; this.wT.fill(0); this.wT[0] = 1;
     this.sky = { clouds: 0, sun: 0, sunSize: 0.03, stripe: 0 }; this.skyT = { ...this.sky };
     this.applyPal();
-    this.buildEnv(STAGES[0]);
   }
 }

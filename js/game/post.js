@@ -13,9 +13,9 @@ const CRTShader = {
     tDiffuse: { value: null },
     uTime:    { value: 0 },
     uShift:   { value: 0.0015 },   // chromatic aberration amount
-    uWarp:    { value: 0.06 },     // barrel distortion
+    uWater:   { value: 0 }, uVhs: { value: 0 },   // field events
     uFlash:   { value: 0 },        // 0..1 white/magenta hit tint
-    uVig:     { value: 0.55 },
+    uVig:     { value: 0.38 },
     uRes:     { value: new THREE.Vector2(1, 1) },
     uSpeed:   { value: 0 },        // 0..1 radial speed streaks at the edges
     uOD:      { value: 0 },        // 0..1 overdrive: saturation + hue push + edge glow
@@ -26,20 +26,18 @@ const CRTShader = {
   `,
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
-    uniform float uTime, uShift, uWarp, uFlash, uVig, uSpeed, uOD;
+    uniform float uTime, uShift, uWater, uVhs, uFlash, uVig, uSpeed, uOD;
     uniform vec2 uRes;
     varying vec2 vUv;
 
     vec2 warp(vec2 uv) {
-      vec2 c = uv * 2.0 - 1.0;
-      float r2 = dot(c, c);
-      c *= (1.0 + uWarp * r2) / (1.0 + uWarp * 1.4);   // slight zoom so corners stay filled
-      return c * 0.5 + 0.5;
+      // field events bend the picture: water sways, tape tears
+      uv += vec2(sin(uv.y * 14.0 + uTime * 2.2), cos(uv.x * 11.0 + uTime * 1.7)) * 0.0045 * uWater;
+      if (uVhs > 0.01) { float row = floor(uv.y * 90.0), n = fract(sin(row * 12.98 + floor(uTime * 24.0) * 3.7) * 43758.5); float bar = smoothstep(0.1, 0.0, abs(fract(uv.y + uTime * 0.45) - 0.5)); uv.x += (step(0.93, n) * (n - 0.96) * 0.5 + bar * (n - 0.5) * 0.05) * uVhs; }
+      return uv;
     }
     void main() {
       vec2 uv = warp(vUv);
-      // outside the barrel: black
-      if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
       vec2 d = (uv - 0.5);
       float k = uShift * (1.0 + 2.5 * dot(d, d) * 4.0);
       // radial chromatic split
@@ -47,7 +45,7 @@ const CRTShader = {
       float g = texture2D(tDiffuse, uv).g;
       float b = texture2D(tDiffuse, uv - d * k * 2.0).b;
       vec3 col = vec3(r, g, b);
-            // (scanline shimmer removed in v6.1: moiré on phone screens)
+      if (uVhs > 0.01) { col.rg = mix(col.rg, col.rg * vec2(1.12, 0.94), uVhs); col += (fract(sin(dot(vUv + uTime, vec2(91.7, 47.3))) * 9631.7) - 0.5) * 0.1 * uVhs; }
       // vignette
       float v = smoothstep(0.95, 0.35, length(d) * (1.0 + uVig));
       col *= mix(1.0 - uVig * 0.6, 1.0, v);
@@ -70,7 +68,7 @@ const CRTShader = {
         col += e * e * uOD * mix(vec3(1.0, 0.17, 0.84), vec3(0.1, 0.94, 1.0), 0.5 + 0.5 * sin(uTime * 5.0)) * 0.35;
       }
       // hit flash: push toward magenta-white
-      col = mix(col, vec3(1.0, 0.55, 0.95) * (0.35 + col), uFlash * 0.7);
+      col = mix(col, vec3(1.0, 0.12, 0.2) * (0.35 + col), uFlash * 0.6);
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -98,7 +96,8 @@ export class Post {
     this.composer.setSize(w, h);
     this.crt.uniforms.uRes.value.set(w * pr, h * pr);
     // bloom at half res keeps mobile fill-rate sane
-    this.bloom.setSize(Math.max(64, (w * pr) >> 1), Math.max(64, (h * pr) >> 1));
+    const q = this.low ? 3 : 1;   // phones: a much smaller glow buffer
+    this.bloom.setSize(Math.max(64, (w * pr / 2) / q), Math.max(64, (h * pr / 2) / q));
   }
   /** kick chromatic aberration (0..1); tint=true also washes the frame magenta (player damage) */
   hit(strength, tint) {
