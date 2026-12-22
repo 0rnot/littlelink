@@ -19,45 +19,36 @@ function prism() {
 const VERT = HEAD + /* glsl */`
   uniform float uMir;
   attribute float aS, aN; attribute vec4 iO, iV, iA, iB, iC;
-  varying vec3 vN, vW, vC; varying float vK, vE, vF;
+  varying vec3 vN, vW, vC; varying float vK, vE;
   mat3 rot(vec3 a, float t){ float s = sin(t), c = cos(t), o = 1. - c;
     return mat3(o*a.x*a.x+c, o*a.x*a.y+a.z*s, o*a.z*a.x-a.y*s, o*a.x*a.y-a.z*s, o*a.y*a.y+c, o*a.y*a.z+a.x*s, o*a.z*a.x+a.y*s, o*a.y*a.z-a.x*s, o*a.z*a.z+c); }
   void main(){
-    float t = uTime - iO.w, life = abs(iC.w);
+    float t = uTime - iO.w, life = iC.w;
     if (t < 0. || t > life) { gl_Position = vec4(2., 2., 2., 1.); return; }
-    float k = t / life, id = float(gl_InstanceID);
+    float k = t / life, id = float(gl_InstanceID), g = 7.2, sc = 1. - smoothstep(.72, 1., k);
     vec3 ax = normalize(vec3(h11(id) - .5, h11(id + 7.) - .5, h11(id + 13.) - .5) + 1e-3);
-    vec2 c2 = iA.xy * position.x + iA.zw * position.y + iB.xy * position.z;
-    float fly = iC.w > 0. ? smoothstep(.42, 1., k) : 0.; fly = fly * fly * fly;
-    float sc = iC.w > 0. ? 1. - .75 * smoothstep(.45, .95, k) : 1. - smoothstep(.6, 1., k);
-    sc *= mix(.3, 1., smoothstep(1., 9., distance(iO.xyz + iV.xyz * t * .6, uCam)));   // never a windscreen-sized shard
-    vec3 l = vec3(c2, aS * iB.w) * sc;
-    mat3 R = rot(ax, iV.w * t); float cr = cos(iB.z), sr = sin(iB.z); mat3 Z = mat3(cr, sr, 0., -sr, cr, 0., 0., 0., 1.);
-    l = R * (Z * l);
-    float dr = (1. - exp(-1.7 * t)) / 1.7;
-    vec3 p = iO.xyz + iV.xyz * dr; p.y -= (5.2 * uFall - .9 * (1. - uFall)) * t * t;
-    float fl = .06; if (p.y < fl) p.y = fl + abs(fract((fl - p.y) * .22) - .5) * .25 * exp(-t);   // rattle on the floor
-    vec3 tgt = uCam + vec3((h11(id + 3.) - .5) * 1.1, -.95, -1.5);
-    p = mix(p, tgt, fly);
-    p += l;
+    sc *= mix(.25, 1., smoothstep(.8, 6., distance(iO.xyz + iV.xyz * t * .6, uCam)));   // never a windscreen-sized shard
+    vec3 l = vec3(iA.xy * position.x + iA.zw * position.y + iB.xy * position.z, aS * iB.w) * sc;
+    /* time of the first touch of the floor: after it a piece hops once, then slides and lies flat */
+    float vy = iV.y, y0 = max(.05, iO.y - .03), tf = (vy + sqrt(max(0., vy * vy + 4. * g * y0))) / (2. * g), td = max(0., t - tf), hop = abs(2. * g * tf - vy) * .22, th = hop / g, u = min(td, th);
+    float dr = (1. - exp(-1.2 * min(t, tf))) / 1.2 + (1. - exp(-4.5 * td)) / 4.5 * .5;
+    vec3 p = iO.xyz + vec3(iV.x, 0., iV.z) * dr; p.y = t < tf ? iO.y + vy * t - g * t * t : .03 + max(0., hop * u - g * u * u);
+    float spin = iV.w * (min(t, tf) + .3 * (1. - exp(-5. * td))), flat_ = smoothstep(0., .25, td - th * .6);
+    mat3 R = rot(ax, spin); float cr = cos(iB.z), sr = sin(iB.z); mat3 Z = mat3(cr, sr, 0., -sr, cr, 0., 0., 0., 1.);
+    vec3 q = R * (Z * l), lie = Z * l; lie = vec3(lie.x, lie.z + .02, lie.y); q = mix(q, lie, flat_); p += q;
     vec2 e = position.x > .5 ? iA.zw - iA.xy : (position.y > .5 ? iB.xy - iA.zw : iA.xy - iB.xy);
-    vN = R * (Z * (aN != 0. ? vec3(0., 0., aN) : normalize(vec3(e.y, -e.x, 0.) + 1e-4)));
-    vC = iC.rgb; vK = k; vE = aN == 0. ? 1. : 0.; vF = fly;
-    p.y = mix(p.y, -p.y, uMir); vW = p;
-    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+    vec3 n = aN != 0. ? vec3(0., 0., aN) : normalize(vec3(e.y, -e.x, 0.) + 1e-4), nl = Z * n; vN = mix(R * nl, vec3(nl.x, nl.z, nl.y), flat_);
+    vC = iC.rgb; vK = k; vE = aN == 0. ? 1. : 0.; p.y = mix(p.y, -p.y, uMir); vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
   }`;
 const FRAG = HEAD + /* glsl */`
-  uniform float uMir; varying vec3 vN, vW, vC; varying float vK, vE, vF;
+  uniform float uMir; varying vec3 vN, vW, vC; varying float vK, vE;
+  vec3 env(vec3 r){ vec3 e = mix(uHor, uZen, smoothstep(.0, .75, r.y)); return mix(uGround, e, smoothstep(-.22, .06, r.y)); }
   void main(){
-    vec3 n = normalize(vN), v = normalize(uCam - vW); float nd = abs(dot(n, v)), fr = pow(1. - nd, 2.);
-    vec3 r = reflect(-v, n); float sp = pow(max(0., dot(r, normalize(vec3(.3, .8, .45)))), 18.);
-    vec3 col = vC * (.45 + .5 * max(0., n.y * .5 + .5)) + mix(uHor, uAcc, .5) * fr * .7 + sp * 2.2 + rainbow(nd * 1.4 + vW.y * .3) * .22;
-    col += vC * vE * 1.1;                                   // cut edges catch the light
-    col = mix(col, vC * (.62 + .5 * max(0., n.y)) + sp * .7 + fr * .12, uBright * .9);   // daylight: colour, not light
-    col = mix(col, vC * mix(1.7, 1.05, uBright) + .22 * (1. - uBright), vF * .8);                 // glows as it is drawn in
-    float a = mix(.62 + fr * .3 + vE * .3, 1., vF);
-    float dist = length(uCam - vW); a *= smoothstep(.6, 3., dist);
-    if (uMir > .5) a *= .5;
+    vec3 n = normalize(vN), v = normalize(uCam - vW); if (dot(n, v) < 0.) n = -n; float nd = dot(n, v), fr = .06 + .94 * pow(1. - nd, 4.);
+    vec3 r = reflect(-v, n), E = env(r); float sp = pow(max(0., dot(r, normalize(vec3(-.35, .8, .5)))), 26.);
+    vec3 b = uRefr * (1. - uMir) > .5 ? textureLod(uBack, clamp(gl_FragCoord.xy / uRes + n.xy * .03, .002, .998), 0.).rgb : E * .6;
+    vec3 col = b * mix(vec3(1.), vC, .62) + vC * .06; col = mix(col, E, fr * .6); col = mix(col, vC * mix(.9, .55, uBright) + E * .25, vE * .65); col += sp * (.9 + .6 * uKey);
+    float dist = length(uCam - vW), a = (.8 + .2 * vE) * smoothstep(.5, 2.4, dist), fog = clamp((uCam.z - vW.z) / uFogD, 0., 1.); col = mix(col, uHor * mix(.55, .95, uBright), fog * fog * .85); if (uMir > .5) a *= .4;
     gl_FragColor = vec4(col, a); ` + TAIL + `}`;
 
 export class Shards {
@@ -69,7 +60,7 @@ export class Shards {
     for (const k of ["iO", "iV", "iA", "iB", "iC"]) { const at = this.at[k] = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, at); }
     for (let i = 0; i < max; i++) this.at.iO.array[i * 4 + 3] = -99;
     g.instanceCount = max; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-    const mk = (mir, order) => { const m = new THREE.Mesh(g, mat({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }, { uMir: { value: mir } })); m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m; };
+    const mk = (mir, order) => { const m = new THREE.Mesh(g, mat({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }, { uMir: { value: mir } })); m.frustumCulled = false; m.renderOrder = order; m.layers.set(mir ? 0 : 1); scene.add(m); return m; };
     this.mir = mk(1, 1); this.mesh = mk(0, 6);
     this.lo = -1; this.cnt = 0;
     this.P = [];
@@ -92,20 +83,27 @@ export class Shards {
       const ax = P[a * 2], ay = P[a * 2 + 1], bx = P[bb * 2], by = P[bb * 2 + 1], cx = P[c * 2], cy = P[c * 2 + 1];
       const mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3, rx = mx - ix, ry = my - iy, L = Math.hypot(rx, ry) + 0.15, f = power * (0.5 + 0.9 / (0.4 + L));
       const ox = mx * cr - my * sr, oy = mx * sr + my * cr, ux = rx / L * f * 3 + (Math.random() - 0.5) * 3, uy = ry / L * f * 3 + (Math.random() - 0.5) * 3 + 1.8;
-      const back = Math.random() < 0.3 ? 1 : -1;   // some of it comes at you
+      const back = Math.random() < (this.toward || 0.3) ? 0.8 : -1;   // some of it comes at you
       const lit = 0.75 + Math.random() * 0.6;
-      this.put(x + ox, y + oy, z, ux * cr - uy * sr * 0.4, uy, back * f * (2.5 + Math.random() * 6), 3 + Math.random() * 11, ax - mx, ay - my, bx - mx, by - my, cx - mx, cy - my, roll, Math.min(0.09, d / 2), r * lit, g * lit, b * lit, 0.95 + Math.random() * 0.45);
+      this.put(x + ox, y + oy, z, ux * cr - uy * sr * 0.4, uy, back * f * (2.5 + Math.random() * 6), 3 + Math.random() * 11, ax - mx, ay - my, bx - mx, by - my, cx - mx, cy - my, roll, Math.min(0.09, d / 2), r * lit, g * lit, b * lit, 1.5 + Math.random() * 1.1);
     };
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const a = j * W + i, b2 = a + 1, c = a + W, e = c + 1;
       if (Math.random() < 0.5) { tri(a, b2, e); tri(a, e, c); } else { tri(a, b2, c); tri(b2, e, c); }
     }
   }
-  /** a burst of small bright splinters (sparks); not collected */
-  burst(x, y, z, n, sp, size, r, g, b, absorb) {
+  /** break a tile of any shape. toward = how much of it comes at you */
+  tile(b, ix, iy, pw, toward) {
+    this.toward = toward; const x = b.x, y = Math.max(0.05, b.y), z = b.z, o = b.type === 2 || b.type === 6, q = o ? 0.1 : Math.min(1, 0.45 + pw * 0.2);
+    if (!b.shp) { if (b.yaw || b.d > b.w * 1.5) this.pane(x, y, z, Math.min(b.w, 1.2), Math.max(0.12, Math.min(1.2, b.h > 0.3 ? b.h : b.d)), 0.1, b.a, 0, 0, b.r, b.gr, b.b, pw, q); else { this.pane(x, y, z, b.w, b.h, b.d, b.a, ix, iy, b.r, b.gr, b.b, pw, q); if (b.d > 0.4 && !o) this.pane(x, y, z - b.d / 2, b.w, b.h, 0.1, b.a, ix, iy, b.r, b.gr, b.b, pw, 0.2); } }
+    else { const w = b.w * 0.8, h = Math.min(b.h, 1.6) * 0.85; this.pane(x, y, z + w * 0.3, w, h, 0.06, b.a, 0, 0, b.r, b.gr, b.b, pw, q); this.pane(x, y, z - w * 0.3, w, h, 0.06, b.a, 0, 0, b.r, b.gr, b.b, pw * 0.8, q * 0.6); }
+    this.toward = 0;
+  }
+  /** a burst of small splinters */
+  burst(x, y, z, n, sp, size, r, g, b) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, u = Math.random() * 2 - 1, s = Math.sqrt(1 - u * u), v = sp * (0.35 + Math.random()), q = size * (0.4 + Math.random());
-      this.put(x, y, z, Math.cos(a) * s * v, u * v + 2, Math.sin(a) * s * v, 6 + Math.random() * 14, -q, -q * 0.5, q, -q * 0.4, 0, q, a, q * 0.3, r, g, b, absorb ? 0.9 + Math.random() * 0.6 : -(0.4 + Math.random() * 0.5));
+      this.put(x, y, z, Math.cos(a) * s * v, u * v + 2, Math.sin(a) * s * v, 6 + Math.random() * 14, -q, -q * 0.5, q, -q * 0.4, 0, q, a, q * 0.3, r, g, b, 0.5 + Math.random() * 0.8);
     }
   }
   flush() {

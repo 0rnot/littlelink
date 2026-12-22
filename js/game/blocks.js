@@ -1,158 +1,232 @@
-/* SHATTER RUN // blocks.js — every breakable thing. Tiles belong to a group (a structure) that can spin, sway and bob;
-   a structure carries a core, and breaking the core brings the whole thing down in a wave.
-   Drawn as instanced boxes (tiles) and instanced gems (cores, hearts, orbs), each once more upside down as the floor reflection. */
+/* SHATTER RUN // blocks.js — every breakable thing, and what holds it up.
+   A thing is a group of tiles. Tiles that touch are joined; some of them are feet (or hooks). Break too many feet and
+   what is left creaks, then comes down: tiles fall for real and break on the floor. A leaning thing knocks its neighbour over.
+   Drawn as five instanced shapes (box, tube, ball, goblet, bottle), each once more upside down as the floor reflection. */
 import * as THREE from "three";
 import { Inst, HEAD, TAIL, mat } from "./gpu.js?v=51";
 
-export const T = { GLASS: 0, THICK: 1, GOLD: 2, BOMB: 3, CORE: 4, STEEL: 5, HEART: 6, ORB: 7, BOSS: 8 };
-export const isGem = (t) => t === T.CORE || t >= T.HEART;
-export const SHOW = 96;          // metres ahead where a structure starts to assemble
+/** GLASS thin, THICK a foot (frosted, bolted), FRAME paint/metal/wood, LAMP lit from inside, MIRROR, WATER, BRASS */
+export const T = { GLASS: 0, THICK: 1, FRAME: 2, LAMP: 3, MIRROR: 4, WATER: 5, BRASS: 6 };
+export const SH = { BOX: 0, TUBE: 1, BALL: 2, GOBLET: 3, BOTTLE: 4 };
+export const SHOW = 104, GRAV = 15, CREAK = 0.95;
+
+const lathe = (pts, n) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n);
+const GEO = () => [
+  new THREE.BoxGeometry(1, 1, 1),
+  new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1),
+  new THREE.IcosahedronGeometry(0.5, 2),
+  lathe([[0, -0.5], [0.32, -0.5], [0.3, -0.47], [0.045, -0.43], [0.04, -0.08], [0.16, 0], [0.4, 0.2], [0.5, 0.5], [0.46, 0.5], [0.36, 0.2], [0, 0.05]], 12),
+  lathe([[0, -0.5], [0.46, -0.5], [0.5, -0.44], [0.5, 0.1], [0.42, 0.22], [0.2, 0.33], [0.17, 0.46], [0.21, 0.47], [0.21, 0.5], [0, 0.5]], 12),
+];
 
 const VERT = HEAD + /* glsl */`
-  uniform float uMir; attribute vec4 iP, iS, iC, iF;   // pos+roll, size+appear, colour+type, damage flash seed yaw
+  uniform float uMir; attribute vec4 iP, iS, iC, iF;   // pos+roll, size+fade, colour+type, damage flash seed yaw
   varying vec3 vL, vN, vW, vC, vS; varying vec4 vF; varying float vT;
   void main(){
-    float ap = iS.w; vec3 s = iS.xyz * (.35 + .65 * ap);
-    vec3 l = position * s; float y = iF.w; l.xz = mat2(cos(y), sin(y), -sin(y), cos(y)) * l.xz;
-    vec3 n = normal; n.xz = mat2(cos(y), sin(y), -sin(y), cos(y)) * n.xz;
-    float r = iP.w + (1. - ap) * (iF.z - .5) * 5.; mat2 R = mat2(cos(r), sin(r), -sin(r), cos(r)); l.xy = R * l.xy; n.xy = R * n.xy;
-    vec3 p = iP.xyz + l + (1. - ap) * vec3((iF.z - .5) * 16., (fract(iF.z * 7.) - .2) * 9., -6.);
-    p.y = mix(p.y, -p.y, uMir); n.y = mix(n.y, -n.y, uMir);
-    vL = position; vN = n; vW = p; vS = s; vC = iC.rgb; vT = iC.w; vF = vec4(iF.xyz, ap);
+    vec3 s = iS.xyz, l = position * s; float y = iF.w; mat2 Y = mat2(cos(y), sin(y), -sin(y), cos(y)); l.xz = Y * l.xz;
+    vec3 n = normalize(normal / max(s, .01)); n.xz = Y * n.xz;
+    float r = iP.w; mat2 R = mat2(cos(r), sin(r), -sin(r), cos(r)); l.xy = R * l.xy; n.xy = R * n.xy;
+    vec3 p = iP.xyz + l; p.y = mix(p.y, -p.y, uMir); n.y = mix(n.y, -n.y, uMir);
+    vL = position; vN = n; vW = p; vS = s; vC = iC.rgb; vT = iC.w; vF = vec4(iF.xyz, iS.w);
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
   }`;
-const COMMON = HEAD + /* glsl */`
+/* shared by the flat and the round shapes: glass is what is behind it, bent and tinted, plus what it reflects */
+const LIT = HEAD + /* glsl */`
   uniform float uMir; varying vec3 vL, vN, vW, vC, vS; varying vec4 vF; varying float vT;
   float cracks(vec2 p){ vec2 i = floor(p), f = fract(p); float a = 9., b = 9.;
     for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(x, y), o = vec2(h21(i + g), h21(i + g + 31.)); float d = length(g + o - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
-    return smoothstep(.09, .0, b - a); }
+    return smoothstep(.07, .0, b - a); }
+  vec3 env(vec3 r){ vec3 e = mix(uHor, uZen, smoothstep(.0, .75, r.y)); return mix(uGround, e, smoothstep(-.22, .06, r.y)); }
+  vec3 behind(vec2 bend, float blur){ vec2 uv = gl_FragCoord.xy / uRes + bend; return textureLod(uBack, clamp(uv, .002, .998), blur).rgb; }
   vec4 done(vec3 col, float a){
-    float d = uCam.z - vW.z, fog = clamp(d / uFogD, 0., 1.); fog *= fog;
-    col = mix(col, uHor * .8, fog * .75); a *= vF.w * smoothstep(-.4, 1.4, d);
-    if (uMir > .5) a *= .42 * exp(vW.y * .16);
+    float d = uCam.z - vW.z, fog = clamp(d / uFogD, 0., 1.); fog = fog * fog * .85;
+    col = mix(col, uHor * mix(.55, .95, uBright), fog); a *= vF.w * smoothstep(-.2, 1.6, d);
+    if (uMir > .5) a *= .36 * exp(vW.y * .2);
+    return vec4(col, a); }
+  /* n normal, v to the eye, e metres to the rim, bn outward direction of the nearest rim, q face uv in metres */
+  vec4 body(vec3 n, vec3 v, float e, vec2 bn, vec2 q, float face){
+    float d = max(1., uCam.z - vW.z), nd = abs(dot(n, v)), fr = .05 + .95 * pow(1. - nd, 4.); vec3 r = reflect(-v, n), E = env(r);
+    vec3 key = normalize(vec3(-.35, .8, .5)); float sp = pow(max(0., dot(r, key)), 60.);
+    vec3 c = vC, col; float a, T = vT; vec2 vn = (viewMatrix * vec4(n, 0.)).xy;
+    float rim = smoothstep(.075, .02, e), cr = vF.x > .01 ? cracks(q * (1.4 + vF.x * 2.2) + vF.z * 40.) * smoothstep(0., .3, vF.x) : 0.;
+    if (T > 1.5 && T < 2.5 || T > 5.5) {                 // paint, wood, metal, brass: opaque and matt
+      float up = .62 + .38 * max(0., n.y) - .16 * max(0., -n.y) + .1 * n.x;
+      col = c * up * mix(uHor * .75 + .3, vec3(1.), uBright); if (T > 5.5) col = c * (.35 + .5 * up) + E * c * .7 + sp * vec3(1.4, 1.1, .7); a = 1.; col += sp * .15 - rim * .06 * c;
+    } else if (T > 2.5 && T < 3.5) {                       // a lamp
+      float hot = exp(-dot(q, q) / max(.02, vS.x * vS.y * .16)) * face + (1. - face) * nd * .8; col = c * (.62 + .75 * hot) + hot * hot * vec3(.3, .27, .22); col *= mix(1.12, .98, uBright); col -= rim * .3 * c; col += E * fr * .3 + sp * .4; a = .98;
+    } else if (T > 3.5 && T < 4.5) {                       // a mirror
+      col = E * .9 + smoothstep(.55, .9, sin((vW.x + vW.y) * 1.3 + vF.z * 6.)) * .14; col = mix(col, c, .12) - rim * .1; a = .98;
+    } else {
+      float thick = T > .5 && T < 1.5 ? 1. : 0., wat = T > 4.5 ? 1. : 0.;
+      vec2 bend = (vn * .03 + bn * rim * .05) * (6. / (d + 5.)) * (1. + thick * 1.6);
+      vec3 b = uRefr * (1. - uMir) > .5 ? behind(bend, thick * 3.2 + wat * 2.) : mix(uHor, uZen, .3) * .55;
+      vec3 tint = mix(vec3(1.), c, .5 + .3 * thick + .35 * wat);
+      col = b * tint * (.97 - .14 * thick) + c * (.03 + .1 * thick + .1 * wat) * (uKey + uHor * .5);
+      col = mix(col, E, fr * .62);
+      float sheen = smoothstep(.55, .72, sin((vW.x * .8 + vW.y) * .8 + vF.z * 5.)) * face; col += sheen * E * .09;
+      col = mix(col, c * mix(.95, .42, uBright) + E * .25 + (1. - uBright) * .1, rim * (.62 + .2 * thick)); col += sp * (.5 + .5 * thick);
+      if (thick > .5) { vec2 bp = abs(q) - (vS.xy * .5 - .13); float bolt = smoothstep(.055, .04, length(bp)) * face; col = mix(col, vec3(.72, .72, .7) * (.5 + .5 * n.y + .4), bolt); }
+      a = uRefr * (1. - uMir) > .5 ? mix(.74, .97, max(rim, thick)) : .4 + rim * .4 + thick * .3 + fr * .3;
+    }
+    col = mix(col, mix(vec3(.95, .97, 1.) * (uKey * .6 + .5), vec3(1.), uBright), cr * .8); a = max(a, cr * .9);
+    col += vF.y * (.35 + c * .5);
     return vec4(col, a); }
 `;
-const BOX_F = COMMON + /* glsl */`
-  void main(){
-    vec3 n = normalize(vN), v = normalize(uCam - vW), an = abs(vL * 2.);
-    vec2 dim, q; float face = 1.;
+const FLAT_F = LIT + /* glsl */`
+  void main(){ vec3 an = abs(vL * 2.); vec2 q, dim; float face = 1.;
     if (an.z > .999) { q = vL.xy * vS.xy; dim = vS.xy; } else if (an.x > .999) { q = vL.zy * vS.zy; dim = vS.zy; face = 0.; } else { q = vL.xz * vS.xz; dim = vS.xz; face = 0.; }
-    vec2 e2 = dim * .5 - abs(q); float e = min(e2.x, e2.y), nd = abs(dot(n, v)), fr = pow(1. - nd, 3.);
-    vec3 r = reflect(-v, n); float band = smoothstep(.72, .97, sin((vW.x + vW.y * 1.4) * .9 + uTime * .7 + vF.z * 2.));
-    float edge = smoothstep(.055, .012, e), glow = exp(-e * 7.);
-    vec3 base = vC, env = mix(uHor, uZen, clamp(r.y * 1.4 + .3, 0., 1.));
-    vec3 film = rainbow(nd * 1.2 + (vW.x + vW.y) * .07 + vF.z * .15 + uFever * uTime * .5);
-    vec3 col = base * (.28 + .2 * vL.y) + env * (.18 + fr) + film * (.07 + fr * .4 + .1 * uFever) + band * .16 * face;
-    float a = .36 + fr * .35 + glow * .2 + band * .08;
-    vec3 ec = base * 1.9 + .22;
-    if (vT > .5 && vT < 1.5) { float dg = smoothstep(.12, .0, abs(fract((q.x + q.y) * 2.2) - .5) - .12); col = base * .42 + env * .3 + dg * .09; a = .82; float in2 = smoothstep(.03, .0, abs(e - .14)); col += in2 * base * 1.2; }
-    else if (vT > 1.5 && vT < 2.5) { float sh = pow(max(0., sin(vW.x * 2. + vW.y * 2.6 + uTime * 5.)), 10.); col = vec3(1., .62, .12) * (.75 + .3 * vL.y) + sh * vec3(1.6, 1.3, .7) + film * .1; a = .86; ec = vec3(2.6, 1.9, .7); }
-    else if (vT > 2.5 && vT < 3.5) { float p = .5 + .5 * sin(uTime * 9. + vF.z * 6.); float st = step(.5, fract((q.x + q.y) * 1.6)); col = mix(vec3(.9, .12, .05), vec3(.14, .02, .02), st * .8) * (.8 + p * .8) + p * vec3(.5, .08, .02); a = .85; ec = vec3(3., .7, .2) * (.7 + p); }
-    else if (vT > 4.5 && vT < 5.5) { float dg = step(.5, fract((q.x + q.y) * 1.1)); col = vec3(.07, .08, .1) + env * .35 + dg * vec3(.05, .05, .04) + band * .2; a = 1.; ec = vec3(.8, .85, .95); }
-    // in daylight glass has to be colour, not light: denser body, darker rim
-    if (vT < .5) { col = mix(col, base * (.5 + .3 * vL.y) + film * .12 + band * .3 * face + fr * .3, uBright * .85); a = mix(a, .72 + band * .1, uBright); ec = mix(ec, base * .75 + .75 * step(0., vL.y), uBright); }
-    if (vF.x > .01) { float c = cracks(q * (2. + vF.x * 2.) + vF.z * 40.) * vF.x; col += c * 1.4; a += c * .4; }
-    col = mix(col, ec, edge * .85) + base * glow * .5; a = max(a, edge * .95);
-    col += vF.y * 2.5; a = min(1., a + vF.y);
-    gl_FragColor = done(col, a); ` + TAIL + `}`;
-const GEM_F = COMMON + /* glsl */`
-  void main(){
-    vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(uCam - vW); if (dot(n, v) < 0.) n = -n;
-    float nd = abs(dot(n, v)), fr = pow(1. - nd, 2.), p = .5 + .5 * sin(uTime * 8.);
-    vec3 r = reflect(-v, n); float sp = pow(max(0., dot(r, normalize(vec3(.3, .8, .4)))), 10.);
-    vec3 film = rainbow(nd * 1.1 + uTime * .25 + vL.y * .5);
-    vec3 col = vC * (.55 + .7 * nd) + film * (.25 + .5 * fr) + sp * 2.;
-    if (vT < 4.5) col = vC * (.8 + .5 * p) + film * .45 + sp * 2.4 + fr * 1.2;
-    if (vT > 6.5 && vT < 7.5) col = vec3(1.6, .25, .12) * (.7 + p) + sp * 1.5;
-    if (vF.x > .01) col += cracks(vL.xy * 5. + vL.z * 3.) * vF.x * 1.6;
-    col += vF.y * 2.;
-    gl_FragColor = done(col, .94); ` + TAIL + `}`;
+    vec2 e2 = dim * .5 - abs(q); float e = min(e2.x, e2.y); vec2 bn = e2.x < e2.y ? vec2(sign(q.x), 0.) : vec2(0., sign(q.y));
+    vec4 c = body(normalize(vN), normalize(uCam - vW), e, bn, q, face); gl_FragColor = done(c.rgb, c.a); ` + TAIL + `}`;
+const ROUND_F = LIT + /* glsl */`
+  void main(){ vec3 n = normalize(vN), v = normalize(uCam - vW); if (dot(n, v) < 0.) n = -n; float nd = dot(n, v);
+    vec4 c = body(n, v, mix(.0, .3, smoothstep(.05, .42, nd)), normalize((viewMatrix * vec4(n, 0.)).xy + 1e-4), vL.xy * vS.xy * 1.3 + vL.z, 0.); gl_FragColor = done(c.rgb, c.a); ` + TAIL + `}`;
+/* coins and capsule tokens held inside a pane */
+const COIN_F = LIT + /* glsl */`
+  void main(){ vec3 n = normalize(vN), v = normalize(uCam - vW); vec3 r = reflect(-v, n); float sp = pow(max(0., dot(r, normalize(vec3(-.35, .8, .5)))), 24.);
+    float ring = step(.36, length(vL.xz)) * step(length(vL.xz), .43); vec3 c = vC * (.55 + .45 * abs(n.y) + .25 * n.x) * (1. - ring * .25) + env(r) * vC * .5 + sp;
+    gl_FragColor = done(c, 1.); ` + TAIL + `}`;
+const SHADOW_V = HEAD + /* glsl */`attribute vec4 iP; attribute vec2 iS; varying vec2 vU; varying float vA; void main(){ vU = position.xz * 2.; vA = iS.y * smoothstep(uFogD, uFogD * .5, uCam.z - iP.z); gl_Position = projectionMatrix * viewMatrix * vec4(iP.x + position.x * iP.y, .012, iP.z + position.z * iP.w, 1.); }`;
+const SHADOW_F = HEAD + /* glsl */`varying vec2 vU; varying float vA; void main(){ vec2 q = smoothstep(1., .35, abs(vU)); gl_FragColor = vec4(0., 0., 0., q.x * q.y * vA); }`;
 
 export class Blocks {
   constructor(scene, max) {
-    this.max = max; this.groups = []; this.pool = []; this.orbs = null;
-    const at = { iP: 4, iS: 4, iC: 4, iF: 4 };
-    this.box = new Inst(new THREE.BoxGeometry(1, 1, 1), max, at);
-    this.gem = new Inst(new THREE.OctahedronGeometry(0.5, 0), 96, at);
-    const mk = (I, fs, mir, order) => scene.add(I.mesh(mat({ vertexShader: VERT, fragmentShader: fs }, { uMir: { value: mir } }), order));
-    mk(this.box, BOX_F, 1, 1); mk(this.gem, GEM_F, 1, 1); mk(this.box, BOX_F, 0, 5); mk(this.gem, GEM_F, 0, 5);
-    this.count = 0;
+    this.max = max; this.groups = []; this.count = 0; this.dirty = [];
+    const at = { iP: 4, iS: 4, iC: 4, iF: 4 }, caps = [max, 260, 420, 220, 220];
+    this.I = GEO().map((g, i) => new Inst(g, caps[i], at));
+    const mk = (I, fs, mir, order) => { const m = I.mesh(mat({ vertexShader: VERT, fragmentShader: fs }, { uMir: { value: mir } }), order); m.layers.set(mir ? 0 : 1); scene.add(m); };
+    this.I.forEach((I, i) => { mk(I, i ? ROUND_F : FLAT_F, 1, 1); mk(I, i ? ROUND_F : FLAT_F, 0, 5); });
+    this.coin = new Inst(new THREE.CylinderGeometry(0.5, 0.5, 0.16, 20).rotateX(Math.PI / 2), 80, at); mk(this.coin, COIN_F, 0, 4);
+    this.sh = new Inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), 40, { iP: 4, iS: 2 }); const sm = this.sh.mesh(mat({ vertexShader: SHADOW_V, fragmentShader: SHADOW_F }), 3); sm.layers.set(0); scene.add(sm);
+    /* the game listens to these */
+    this.onSmash = null; this.onCreak = null; this.onDrop = null;
   }
-  /** a structure at z. m: { spin, sway, swayF, bob, bobF } */
-  group(x, y, z, m) {
-    const g = Object.assign({ x, y, z, x0: x, y0: y, rot: 0, spin: 0, sway: 0, swayF: 1, bob: 0, bobF: 1, ph: Math.random() * 6.28, t: 0, tiles: [], total: 0, alive: 0, broken: 0, follow: 0, boss: false, dz0: 0, dz1: 0, split: 0, open: 0, loose: false }, m || {});
-    g.c = 1; g.s = 0; this.groups.push(g); return g;
+  /** o: { spin, sway, swayF, bob, lone (no weight bearing), tag } */
+  group(x, y, z, o) {
+    const g = Object.assign({ x, y, z, x0: x, y0: y, rot: 0, spin: 0, sway: 0, swayF: 1, ph: Math.random() * 6.28, t: 0, tiles: [], dz0: 0, dz1: 0, lone: false, linked: false, loose: 0, strains: [], keep: 0.5, on: null, kg0: 0, down: 0, minX: 0, maxX: 0, still: true, fallN: 0 }, o || {});
+    g.still = !g.spin && !g.sway; g.c = 1; g.s = 0; this.groups.push(g); return g;
   }
-  add(g, lx, ly, lz, w, h, d, type, col, o) {
+  /** o: { t: type, s: shape, hp, c: colour, roll, yaw, anc: foot or hook, sup: it is a drawn foot, coin, spin, dull } */
+  add(g, lx, ly, lz, w, h, d, o) {
     if (this.count >= this.max) return null;
-    const b = this.pool.pop() || {};
-    b.g = g; b.lx = lx; b.ly = ly; b.lz = lz; b.w = w; b.h = h; b.d = d; b.type = type; b.r = col[0]; b.gr = col[1]; b.b = col[2]; b.hp = b.mhp = (o && o.hp) || 1; b.roll = (o && o.roll) || 0;
-    b.yaw = 0; b.flash = 0; b.seed = Math.random(); b.dead = false; b.at = 0; b.side = (o && o.side) || 0; b.spinSelf = (o && o.spin) || 0; b.xp = (o && o.xp) || 1; b.x = b.y = b.z = 0; b.a = 0; b.vx = b.vy = b.vz = 0; b.free = false; b.big = !!(o && o.big);
-    g.tiles.push(b); if (type !== T.STEEL) { g.total++; g.alive++; } this.count++;
-    if (lz < g.dz0) g.dz0 = lz; if (lz > g.dz1) g.dz1 = lz;
+    const b = { nb: [], shake: 0, dmgV: 0 }, c = o.c || [1, 1, 1];
+    b.g = g; b.lx = lx; b.ly = ly; b.lz = lz; b.w = w; b.h = h; b.d = d; b.type = o.t || 0; b.shp = o.s || 0; b.r = c[0]; b.gr = c[1]; b.b = c[2]; b.hp = b.mhp = o.hp || 1; b.roll = o.roll || 0; b.yaw = o.yaw || 0; b.spin = o.spin || 0;
+    b.anc = !!o.anc; b.sup = !!o.sup; b.coin = o.coin || 0; b.snd = o.snd || 0; b.dead = false; b.free = false; b.hold = 0; b.wet = 0; b.flash = 0; b.seed = Math.random(); b.mark = 0; b.vx = b.vy = b.vz = b.wr = 0; b.a = 0; b.stat = !!o.stat; b.foot = 0; b.lost = false;
+    const vol = w * h * Math.max(0.1, d) * (b.shp === SH.GOBLET ? 0.35 : b.shp ? 0.6 : 1); b.kg = Math.max(1, Math.round(vol * 60));
+    const cr = Math.abs(Math.cos(b.roll)), sr = Math.abs(Math.sin(b.roll)), cy = Math.abs(Math.cos(b.yaw)), sy = Math.abs(Math.sin(b.yaw)), wx = w * cy + d * sy; b.ex = (wx * cr + h * sr) / 2; b.ey = (wx * sr + h * cr) / 2; b.ez = (w * sy + d * cy) / 2;
+    g.tiles.push(b); this.count++; if (!b.stat) g.kg0 += b.kg;
+    if (lz - b.ez < g.dz0) g.dz0 = lz - b.ez; if (lz + b.ez > g.dz1) g.dz1 = lz + b.ez; if (lx - b.ex < g.minX) g.minX = lx - b.ex; if (lx + b.ex > g.maxX) g.maxX = lx + b.ex;
     this.place(g, b); return b;
   }
-  place(g, b) {
-    let lx = b.lx; if (b.side) lx += b.side * g.open;
-    if (b.free) return;
-    b.x = g.x + lx * g.c - b.ly * g.s; b.y = g.y + lx * g.s + b.ly * g.c; b.z = g.z + b.lz; b.a = b.roll + g.rot;
+  /** call once a builder is done: join touching tiles, number the separate pieces, remember how many feet each had */
+  link(g, gap = 0.13) {
+    const L = g.tiles; g.linked = true;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j]; if (a.stat || b.stat) continue;
+      if (Math.abs(a.lx - b.lx) < a.ex + b.ex + gap && Math.abs(a.ly - b.ly) < a.ey + b.ey + gap && Math.abs(a.lz - b.lz) < a.ez + b.ez + gap) { a.nb.push(b); b.nb.push(a); }
+    }
+    g.feet = []; let id = 0; const seen = ++Blocks.stamp;
+    for (const b of L) { if (b.mark === seen || b.stat) continue; const comp = this.flood(b, seen); id++; let n = 0; for (const t of comp) { t.foot = id; if (t.anc) n++; } g.feet[id] = n; }
+    return g;
+  }
+  flood(b, m) { const out = [b]; b.mark = m; for (let i = 0; i < out.length; i++) for (const n of out[i].nb) if (n.mark !== m && !n.dead && !n.free) { n.mark = m; out.push(n); } return out; }
+  place(g, b) { b.x = g.x + b.lx * g.c - b.ly * g.s; b.y = g.y + b.lx * g.s + b.ly * g.c; b.z = g.z + b.lz; b.a = b.roll + g.rot; }
+  /** something in g broke: what still stands? hit = the world x of the blow (decides which way a lone stem goes) */
+  touch(g, hitX) { if (g.lone) return; g.hitX = hitX; if (!g.dirty) { g.dirty = true; this.dirty.push(g); } }
+  settle(g) {
+    g.dirty = false; if (!g.linked) return;
+    const m = ++Blocks.stamp;
+    for (const b of g.tiles) {
+      if (b.mark === m || b.dead || b.free || b.stat) continue;
+      const comp = this.flood(b, m); let kg = 0, cx = 0, lo = 1e9, hi = -1e9, n = 0, busy = false, top = 0, hang = false;
+      for (const t of comp) { kg += t.kg; cx += t.lx * t.kg; if (t.ly + t.ey > top) top = t.ly + t.ey; if (t.lost) busy = true; if (t.anc) { n++; if (t.anc && t.ly > 3.2) hang = true; if (t.lx - t.ex < lo) lo = t.lx - t.ex; if (t.lx + t.ex > hi) hi = t.lx + t.ex; } }
+      cx /= kg; const n0 = g.feet[b.foot] || 0;
+      if (g.on && g.on.gone) { this.drop(g, comp, 0, 0.02); continue; }
+      if (g.on) continue;                                    // a wheel on its axle: held by the other group
+      if (!n) { const s = n0 === 1 && g.hitX != null && top > 2.5 ? (g.hitX < g.x + cx ? -1 : 1) : 0; this.drop(g, comp, s, 0); continue; }
+      if (busy) continue;
+      const need = Math.max(1, Math.ceil(n0 * g.keep)), tip = cx < lo - 0.12 ? -1 : cx > hi + 0.12 ? 1 : 0;
+      if (n < need || tip || kg < g.kg0 * 0.1) { for (const t of comp) t.lost = true; g.strains.push({ comp, t: kg < g.kg0 * 0.1 ? 0.25 : CREAK, tip: hang ? 0 : tip, kg }); if (this.onCreak && kg >= g.kg0 * 0.1) this.onCreak(g, comp, kg); }
+    }
+  }
+  /** let go of these tiles. tip -1/1 = falls to that side like a tree */
+  drop(g, comp, tip, wait) {
+    let top = 0, px = 0, kg = 0, lo = 1e9, hi = -1e9, n = 0; for (const t of comp) { if (t.free || t.dead) continue; n++; kg += t.kg; top = Math.max(top, t.y + t.ey); lo = Math.min(lo, t.x - t.ex); hi = Math.max(hi, t.x + t.ex); }
+    if (!n) return; px = tip < 0 ? lo : hi; const w = tip ? tip * (0.9 + 0.5 * Math.random()) : 0;
+    for (const t of comp) {
+      if (t.free || t.dead) continue; t.free = true; g.loose++; t.hold = wait + (tip ? 0 : t.y * 0.012) + Math.random() * 0.05;
+      t.vx = tip ? w * t.y * 0.75 : (Math.random() - 0.5) * 0.5; t.vy = tip ? -Math.abs(w) * Math.abs(t.x - px) * 0.12 : 0; t.vz = (Math.random() - 0.5) * 0.9; t.wr = tip ? -w * (0.7 + 0.5 * Math.random()) : (Math.random() - 0.5) * 1.6;
+    }
+    g.down += kg; g.fallN += n; if (!g.gone && !g.on && this.standing(g) < g.kg0 * 0.35) { g.gone = true; for (const o of this.groups) if (o.on === g) this.touch(o, null); }
+    if (this.onDrop) this.onDrop(g, comp, tip, kg, n);
+    if (tip && top > 2) g.strains.push({ knock: true, t: 0.2, tip, from: tip > 0 ? hi : lo, reach: top * 0.8, comp: null });
+  }
+  /** a falling neighbour leans on whatever is next to it */
+  knock(g, s) {
+    let best = null, bd = 1e9;
+    for (const b of g.tiles) { if (b.dead || b.free || b.lost || b.stat || b.y < 1) continue; const d = (b.x - s.from) * s.tip; if (d > -0.4 && d < s.reach && d < bd) { bd = d; best = b; } }
+    if (!best) return; const comp = this.flood(best, ++Blocks.stamp); for (const t of comp) t.lost = true; g.strains.push({ comp, t: 0.12 + bd * 0.05, tip: s.tip, kg: 0 });
   }
   update(dt, camZ) {
-    let live = 0;
+    let live = 0; while (this.dirty.length) this.settle(this.dirty.pop());
     for (let i = this.groups.length - 1; i >= 0; i--) {
       const g = this.groups[i]; g.t += dt;
-      if (g.follow) g.z = camZ - g.follow;
-      if (g.z + g.dz0 > camZ + 3 && !g.keep) { for (const b of g.tiles) this.pool.push(b); this.groups.splice(i, 1); continue; }
+      if (g.z + g.dz0 > camZ + 4) { this.groups.splice(i, 1); g.passed = true; continue; }
       if (camZ - (g.z + g.dz1) < SHOW + 20) {
-        g.rot += g.spin * dt; g.c = Math.cos(g.rot); g.s = Math.sin(g.rot);
-        g.x = g.x0 + Math.sin(g.t * g.swayF + g.ph) * g.sway; g.y = g.y0 + Math.sin(g.t * g.bobF + g.ph) * g.bob;
-        if (g.split) g.open = g.split * (0.5 + 0.5 * Math.sin(g.t * g.swayF + g.ph));
-        const T0 = g.tiles; let n = 0;
-        for (let k = 0; k < T0.length; k++) {
-          const b = T0[k]; if (b.dead) { this.pool.push(b); continue; }
-          if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 7);
-          if (b.spinSelf) b.yaw += b.spinSelf * dt;
-          if (b.free) { b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } else this.place(g, b);
-          T0[n++] = b;
+        if (!g.still) { g.rot += g.spin * dt; g.c = Math.cos(g.rot); g.s = Math.sin(g.rot); g.x = g.x0 + Math.sin(g.t * g.swayF + g.ph) * g.sway; }
+        for (let k = g.strains.length - 1; k >= 0; k--) {
+          const s = g.strains[k]; s.t -= dt;
+          if (s.comp) for (const b of s.comp) if (!b.dead && !b.free) { const u = Math.max(0, 1 - s.t / CREAK); if (b.anc || b.sup) b.dmgV = Math.max(b.dmgV || 0, u); b.shake = u; }
+          if (s.t <= 0) { g.strains.splice(k, 1); if (s.knock) this.knock(g, s); else this.drop(g, s.comp.filter(b => !b.dead && !b.free), s.tip, 0); }
         }
-        T0.length = n;
+        const L = g.tiles; let n = 0;
+        for (let k = 0; k < L.length; k++) {
+          const b = L[k]; if (b.dead) continue;
+          if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 6); if (b.spin) b.yaw += b.spin * dt;
+          if (b.free) {
+            if (b.hold > 0) b.hold -= dt;
+            else { b.vy -= GRAV * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.a += b.wr * dt; b.shake = 0; if (b.y - Math.min(b.ey, b.ex) * 0.8 < 0) { b.dead = true; g.loose--; if (this.onSmash) this.onSmash(b); continue; } }
+          } else if (!g.still) this.place(g, b);
+          L[n++] = b;
+        }
+        L.length = n;
       }
       live += g.tiles.length;
     }
     this.count = live;
   }
-  kill(b) { if (b.dead) return; b.dead = true; if (b.type !== T.STEEL) { b.g.alive--; b.g.broken++; } }
-  /** fill the draw lists, far to near */
-  draw(camZ) {
-    const G = this.groups, B = this.box, M = this.gem; B.begin(); M.begin();
-    if (this.groups.length > 1) G.sort((a, b) => a.z - b.z);
+  kill(b, hitX) { if (b.dead) return; b.dead = true; if (b.free) b.g.loose--; else { b.g.down += b.kg; this.touch(b.g, hitX); } }
+  /** kg still standing (0 = the whole thing is down or on its way) */
+  standing(g) { let k = 0; for (const b of g.tiles) if (!b.dead && !b.free && !b.stat) k += b.kg; return k; }
+  draw(camZ, t) {
+    const G = this.groups, I = this.I, C = this.coin, S = this.sh; for (const i of I) i.begin(); C.begin(); S.begin();
+    if (G.length > 1) G.sort((a, b) => (a.z + a.dz0) - (b.z + b.dz0));
     for (const g of G) {
-      if (camZ - (g.z + g.dz1) > SHOW + 12) continue;
-      const L = g.tiles;
-      if (g.dz0 < -0.5 || g.dz1 > 0.5) { if (g.srt == null) { L.sort((a, b) => a.lz - b.lz); g.srt = 1; } }
-      for (const b of L) {
-        if (b.dead) continue; const d = camZ - b.z; if (d < -1.5) continue;
-        const I = isGem(b.type) ? M : B; if (I.n >= I.max) continue;
-        const p = I.n++ * 4, P = I.a.iP, S = I.a.iS, C = I.a.iC, F = I.a.iF;
-        let ap = g.follow ? Math.min(1, b.g.t * 1.2 - b.seed * 0.5) : (SHOW - d) / 20 - b.seed * 0.7; ap = ap < 0 ? 0 : ap > 1 ? 1 : ap; ap = ap * ap * (3 - 2 * ap);
-        P[p] = b.x; P[p + 1] = b.y; P[p + 2] = b.z; P[p + 3] = b.a; S[p] = b.w; S[p + 1] = b.h; S[p + 2] = b.d; S[p + 3] = ap;
-        C[p] = b.r; C[p + 1] = b.gr; C[p + 2] = b.b; C[p + 3] = b.type; F[p] = b.mhp > 1 ? Math.min(1, (1 - b.hp / b.mhp) * 1.3) : 0; F[p + 1] = b.flash; F[p + 2] = b.seed; F[p + 3] = b.yaw;
+      const gd = camZ - (g.z + g.dz1); if (gd > SHOW + 6) continue;
+      if (!g.srt) { g.tiles.sort((a, b) => (a.lz - b.lz) || (a.type === T.WATER ? -1 : 0)); g.srt = 1; }
+      if (S.n < S.max && !g.lone && g.tiles.length) { const k = S.n++, p = k * 4; S.a.iP[p] = g.x + (g.minX + g.maxX) / 2; S.a.iP[p + 1] = (g.maxX - g.minX) * 1.15; S.a.iP[p + 2] = g.z + (g.dz0 + g.dz1) / 2 + 0.2; S.a.iP[p + 3] = (g.dz1 - g.dz0) + 1.6; S.a.iS[k * 2] = 0; S.a.iS[k * 2 + 1] = (g.shade == null ? 0.4 : g.shade) * (this.shadeK == null ? 1 : this.shadeK); }
+      for (const b of g.tiles) {
+        if (b.dead) continue; const d = camZ - b.z; if (d < -1.5 || d > SHOW) continue;
+        const N = I[b.shp]; if (N.n >= N.max) continue; const p = N.n++ * 4, P = N.a.iP, Z = N.a.iS, Q = N.a.iC, F = N.a.iF;
+        let ap = (SHOW - d) / 14; ap = ap > 1 ? 1 : ap; const sk = b.shake ? Math.sin(t * 70 + b.seed * 40) * 0.018 * b.shake : 0;
+        P[p] = b.x + sk; P[p + 1] = b.y; P[p + 2] = b.z; P[p + 3] = b.a; Z[p] = b.w; Z[p + 1] = b.h; Z[p + 2] = b.d; Z[p + 3] = ap;
+        const w = b.wet > 0 ? 0.72 : 1; Q[p] = b.r * w; Q[p + 1] = b.gr * w; Q[p + 2] = b.b; Q[p + 3] = b.type;
+        F[p] = Math.max(b.dmgV || 0, b.mhp > 1 && b.hp < b.mhp ? 0.25 + (1 - b.hp / b.mhp) * 0.75 : 0); F[p + 1] = b.flash; F[p + 2] = b.seed; F[p + 3] = b.yaw;
+        if (b.coin && C.n < C.max) { const c = C.n++ * 4, A = C.a, cap = b.coin === 2; A.iP[c] = b.x; A.iP[c + 1] = b.y; A.iP[c + 2] = b.z; A.iP[c + 3] = 0; const r = cap ? 0.5 : 0.44; A.iS[c] = r; A.iS[c + 1] = r; A.iS[c + 2] = cap ? 2.2 : 0.6; A.iS[c + 3] = ap; A.iC[c] = cap ? 0.95 : 1; A.iC[c + 1] = cap ? 0.25 : 0.72; A.iC[c + 2] = cap ? 0.2 : 0.2; A.iC[c + 3] = 0; A.iF[c] = 0; A.iF[c + 1] = 0; A.iF[c + 2] = 0; A.iF[c + 3] = t * 2.2 + b.seed * 6; }
       }
     }
-    B.end(); M.end();
+    for (const i of I) i.end(); C.end(); S.end();
   }
-  /** first tile a moving sphere crosses between (x0..) and (x1..); calls hit(b, t) for each, near first */
+  /** tiles a moving ball crosses between two points, near first */
   sweep(x0, y0, z0, x1, y1, z1, R, out) {
     out.length = 0; const zl = Math.min(z0, z1) - R, zh = Math.max(z0, z1) + R;
     for (const g of this.groups) {
-      if (g.z + g.dz0 - 0.8 > zh && !g.loose || g.z + g.dz1 + 0.8 < zl && !g.loose) continue;
+      if (!g.loose && (g.z + g.dz0 - 0.4 > zh || g.z + g.dz1 + 0.4 < zl)) continue;
       for (const b of g.tiles) {
-        if (b.dead) continue;
-        const hd = b.d / 2 + (isGem(b.type) ? 0 : R * 0.4); if (b.z - hd > zh || b.z + hd < zl) continue;
+        if (b.dead) continue; if (b.z - b.ez > zh || b.z + b.ez < zl) continue;
         const dz = z1 - z0; let t = Math.abs(dz) > 1e-6 ? (b.z - z0) / dz : 1; t = t < 0 ? 0 : t > 1 ? 1 : t;
         const dx = x0 + (x1 - x0) * t - b.x, dy = y0 + (y1 - y0) * t - b.y;
-        if (isGem(b.type)) { const r = b.w * 0.5 + R + 0.08; if (dx * dx + dy * dy > r * r) continue; }
-        else { const c = Math.cos(b.a), s = Math.sin(b.a), lx = dx * c + dy * s, ly = -dx * s + dy * c; if (Math.abs(lx) > b.w / 2 + R || Math.abs(ly) > b.h / 2 + R) continue; b._ix = lx; b._iy = ly; }
+        if (b.shp === SH.BALL) { const r = b.w / 2 + R; if (dx * dx + dy * dy > r * r) continue; b._ix = dx; b._iy = dy; }
+        else { const c = Math.cos(b.a), s = Math.sin(b.a), lx = dx * c + dy * s, ly = -dx * s + dy * c; if (Math.abs(lx) > (b.yaw ? b.ex : b.w / 2) + R || Math.abs(ly) > b.h / 2 + R) continue; b._ix = lx; b._iy = ly; }
         b._t = t; out.push(b);
       }
     }
@@ -161,26 +235,22 @@ export class Blocks {
   }
   near(x, y, z, R, out) {
     out.length = 0; const R2 = R * R;
-    for (const g of this.groups) {
-      if (!g.loose && (g.z + g.dz0 - 1 > z + R || g.z + g.dz1 + 1 < z - R)) continue;
-      for (const b of g.tiles) { if (b.dead || b.type === T.STEEL) continue; const dx = b.x - x, dy = b.y - y, dz = b.z - z, d = dx * dx + dy * dy + dz * dz; if (d < R2) { b._t = d; out.push(b); } }
-    }
-    return out;
+    for (const g of this.groups) { if (!g.loose && (g.z + g.dz0 - 0.5 > z + R || g.z + g.dz1 + 0.5 < z - R)) continue;
+      for (const b of g.tiles) { if (b.dead || b.stat) continue; const dx = b.x - x, dy = b.y - y, dz = b.z - z, d = dx * dx + dy * dy + dz * dz; if (d < R2) { b._t = d; out.push(b); } } }
+    if (out.length > 1) out.sort((a, b) => a._t - b._t); return out;
   }
-  /** what a ray from o along d meets first (tiles, with a soft magnet on cores and orbs) */
+  /** what a ray from the eye meets first */
   ray(o, d, maxD, assist) {
-    let best = null, bd = 1e9, gem = null, gs = 1e9;
-    for (const g of this.groups) {
-      for (const b of g.tiles) {
-        if (b.dead) continue; const t = (b.z - o.z) / d.z; if (!(t > 1.5) || t > maxD) continue;
-        const dx = o.x + d.x * t - b.x, dy = o.y + d.y * t - b.y;
-        if (isGem(b.type)) { const r = b.w * 0.5 + assist * (0.35 + t * 0.012), m = dx * dx + dy * dy; if (m < r * r && t < gs) { gs = t; gem = b; } continue; }
-        if (t >= bd) continue;
-        const c = Math.cos(b.a), s = Math.sin(b.a); if (Math.abs(dx * c + dy * s) < b.w / 2 + 0.05 && Math.abs(-dx * s + dy * c) < b.h / 2 + 0.05) { bd = t; best = b; }
-      }
+    let best = null, bd = 1e9;
+    for (const g of this.groups) for (const b of g.tiles) {
+      if (b.dead) continue; const t = (b.z + b.ez * 0.8 - o.z) / d.z; if (!(t > 1) || t > maxD || t >= bd) continue;
+      const dx = o.x + d.x * t - b.x, dy = o.y + d.y * t - b.y, k = assist * (0.05 + t * 0.004);
+      if (b.shp === SH.BALL) { const r = b.w / 2 + k; if (dx * dx + dy * dy > r * r) continue; }
+      else { const c = Math.cos(b.a), s = Math.sin(b.a); if (Math.abs(dx * c + dy * s) > (b.yaw ? b.ex : b.w / 2) + k || Math.abs(-dx * s + dy * c) > b.h / 2 + k) continue; }
+      bd = t; best = b;
     }
-    if (gem && gs < bd + 6) return { t: gs, b: gem };
     return best ? { t: bd, b: best } : null;
   }
-  clear() { for (const g of this.groups) for (const b of g.tiles) this.pool.push(b); this.groups.length = 0; this.count = 0; }
+  clear() { this.groups.length = 0; this.dirty.length = 0; this.count = 0; }
 }
+Blocks.stamp = 1;

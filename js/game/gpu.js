@@ -27,9 +27,11 @@ export const U = {
   uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
   uAcc: { value: new THREE.Color() }, uAcc2: { value: new THREE.Color() },
   uFever: { value: 0 }, uBeat: { value: 0 }, uTheme: { value: 0 }, uFogD: { value: 118 }, uBright: { value: 0 }, uFall: { value: 1 },
+  /* the world without glass, half size: what you see through a pane (post.js fills it) */
+  uBack: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uRefr: { value: 0 }, uKey: { value: new THREE.Color(1, 1, 1) },
 };
 export const HEAD = /* glsl */`
-  uniform float uTime, uFever, uBeat, uTheme, uFogD, uBright, uFall; uniform vec3 uCam, uZen, uHor, uGround, uAcc, uAcc2;
+  uniform float uTime, uFever, uBeat, uTheme, uFogD, uBright, uFall, uRefr; uniform vec3 uCam, uZen, uHor, uGround, uAcc, uAcc2, uKey; uniform vec2 uRes; uniform sampler2D uBack;
   float h11(float p){ p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
   float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec3 rainbow(float t){ return .5 + .5 * cos(6.2832 * (vec3(0., .33, .67) + t)); }
