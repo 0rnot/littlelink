@@ -63,16 +63,16 @@ export const TOY_T = {
   piggy: ["PIGGY BANK", "コイン5枚ごとに、先頭の玉のPWR+1。"],
   dice: ["LOADED DICE", "GOLDとSECRETが2倍出やすい。"],
 };
-export const EXTRA_T = { slot: ["EXTRA SLOT", "ラックが1枠増える。"], heart: ["HEART", "HEARTが1つ増える。"] };
+export const EXTRA_T = { slot: ["RACK EXTENSION", "ラックの枠が1つ増える。"], heart: ["EXTRA BALL", "HEARTが1つ増える。"] };
 export const RARITY = ["CLEAR", "BLUE", "GOLD", "SECRET"];
 export const BAG_T = { marbles: "MARBLE BAG", pool: "POOL HALL", bowling: "BOWLING NIGHT", lost: "LOST AND FOUND" };
 export const STREAK = ["", "STRIKE", "DOUBLE", "TURKEY", "FOUR-BAGGER", "FIVE-BAGGER"];
 export const W = {
   spare: "SPARE", open: "OPEN FRAME", timber: "TIMBER", creak: "CREAK", foul: "FOUL", gutter: "GUTTER", free: "FREE FOR ALL", wt: "NET WT.", care: "HANDLE WITH CARE",
   bench: "WORKBENCH", sale: "FOR SALE", rack: "YOUR RACK", pocket: "POCKET", buy: "BUY", sell: "SELL", stock: "NEW STOCK", hold: "ON HOLD", sold: "SOLD", next: "NEXT LANE",
-  caps: "CAPSULE TOYS", turn: "TURN TO DISPENSE", open2: "OPEN IT", ooo: "OUT OF ORDER", paused: "PAUSED", resume: "RESUME", over: "START OVER", quit: "QUIT",
-  full: "RACK FULL", reach: "REACH", max: "MAX", swap: "おもちゃは3つまで。外すものを選ぶ。", leave: "LEAVE IT", merge: "同じ玉。重ねると強化。", put: "貼る玉を選ぶ。",
-  sheet: "SCORE SHEET", total: "TOTAL", best: "BEST", again: "PLAY AGAIN", start: "BREAK THIS TO START", coll: "COLLECTION", bag: "PICK A BAG", thanks: "THANK YOU", strikes: "STRIKES", newbest: "NEW BEST", encore: "ENCORE",
+  caps: "CAPSULE TOYS", turn: "TURN", open2: "OPEN IT", ooo: "OUT OF ORDER", paused: "PAUSED", resume: "RESUME", over: "START OVER", quit: "QUIT",
+  full: "FULL", reach: "REACH", max: "MAX", swap: "おもちゃは3つまで。どれを外す？", leave: "DISCARD", merge: "同じ玉は重ねて強化できる。", put: "どの玉に貼る？",
+  sheet: "SCORE SHEET", total: "TOTAL", best: "BEST", again: "PLAY AGAIN", start: "BREAK THIS TO START", coll: "COLLECTION", bag: "PICK A BAG", thanks: "THANK YOU", strikes: "STRIKES", newbest: "HIGH GAME", encore: "ENCORE",
 };
 export const HINT = ["タップで1個投げる。", "長押しで玉を溜めて、離すとまとめて投げる。", "支えを半分折ると、全部崩れる。", "コインは崩れる前に当てて取る。"];
 export const SHOP_HINT = "並べた順に投げる。ドラッグで入れ替え、同じ玉を重ねると強化（★）。";

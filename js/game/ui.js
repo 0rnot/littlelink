@@ -11,9 +11,12 @@ const ICON = { pause: '<svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h
 const STARS = (l) => (l ? `<em class="st">${"★".repeat(l)}</em>` : ""), COIN = '<i class="cn"></i>', CAPC = ["#e3ecee", "#2a6fe0", "#f2b32c", "#1b1b1f"];
 const BG = ["#d98c3a", "#2f9fd8", "#e58fb2", "#3fa7a0", "#e0705a", "#c9ae4a", "#8f1d22"];
 
+/** a quick swell, without asking the page for a new layout */
+const bump = (e, k, base) => e.animate([{ transform: `${base || ""} scale(${k})` }, { transform: `${base || ""} scale(1)` }], { duration: 170, easing: "ease-out" });
+
 export class UI {
   constructor(game, stage) {
-    this.g = game; this.R = this.root = $("div", "g"); stage.appendChild(this.R); this.toys = new ToyPics(game.renderer); this.fx = [];
+    this.g = game; this.R = this.root = $("div", "g"); stage.appendChild(this.R); this.toys = new ToyPics(game.renderer); this.fx = []; this.lb = new Map();
     const H = this.H = $("div", "g-hud", `<div class="g-row"><div class="g-l"><div class="g-wt"><span>${W.wt}</span><b>0</b><i>kg</i></div><div class="g-hp"></div></div><div class="g-strip"><span class="nm"></span><ol></ol></div><div class="g-btns"><button data-a="mute" aria-label="sound"></button><button data-a="pause" aria-label="pause">${ICON.pause}</button></div></div><div class="g-pops"></div><div class="g-free"><b></b></div><p class="g-hint"></p><div class="g-coin">${COIN}<b>0</b></div><div class="g-pwr"></div><div class="g-chg"><b></b></div><div class="g-fly"></div>`);
     this.O = $("div", "g-over"); this.O.hidden = true; this.R.append(H, this.O); const q = (s) => H.querySelector(s); this.e = { wt: q(".g-wt b"), hp: q(".g-hp"), nm: q(".g-strip .nm"), ol: q(".g-strip ol"), pops: q(".g-pops"), free: q(".g-free"), hint: q(".g-hint"), coin: q(".g-coin b"), coinBox: q(".g-coin"), pwr: q(".g-pwr"), chg: q(".g-chg"), fly: q(".g-fly"), mute: q('[data-a="mute"]') };
     this.R.addEventListener("click", (ev) => { const b = ev.target.closest("[data-a]"); if (b) { this.g.audio.resume(); this.act(b.dataset.a, b); } });
@@ -44,11 +47,11 @@ export class UI {
   hp() { const g = this.g; this.e.hp.innerHTML = Array.from({ length: g.maxHp }, (_, i) => `<i class="${i < g.hp ? "on" : ""}"></i>`).join("") + (g.hp === 1 ? `<em>${W.care}</em>` : ""); this.R.classList.toggle("last", g.hp === 1); }
   /** numbers under the balls on the rail */
   rail(queue, pocket) {
-    const R = this.g.rail, P = this.e.pwr, seen = new Set(), n = Math.max(5, queue.length + this.g.loaded.length), lab = (e, x) => { const id = "b" + e.b.uid; seen.add(id); let d = P.querySelector("#" + id); if (!d) { d = $("i"); d.id = id; d.style.left = this.g.w + 40 + "px"; P.appendChild(d); void d.offsetWidth; } d.style.left = x + "px"; d.textContent = e.roll ? "?" : e.p || "–"; };
-    queue.forEach((e, i) => lab(e, R.slot(i + (this.g.loaded.length ? 0.3 : 0), n))); if (pocket) lab(pocket, R.px); for (const d of [...P.children]) if (!seen.has(d.id)) d.remove(); P.style.bottom = R.base - 40 + "px"; this.e.coinBox.style.bottom = R.base + 34 + "px"; this.e.coinBox.style.left = R.px + "px";
+    const R = this.g.rail, P = this.e.pwr, seen = new Set(), n = Math.max(5, queue.length + this.g.loaded.length), lab = (e, x) => { const id = "b" + e.b.uid, t = e.roll ? "?" : String(e.p || "–"), to = `translateX(${x.toFixed(1)}px) translateX(-50%)`; seen.add(id); let d = this.lb.get(id); if (!d) { d = $("i"); P.appendChild(d); this.lb.set(id, d); d.animate([{ transform: `translateX(${this.g.w + 40}px)` }, { transform: to }], { duration: 240, easing: "ease-out" }); } if (d.x !== to) d.style.transform = d.x = to; if (d.t !== t) d.textContent = d.t = t; };
+    queue.forEach((e, i) => lab(e, R.slot(i + (this.g.loaded.length ? 0.3 : 0), n))); if (pocket) lab(pocket, R.px); for (const [id, d] of this.lb) if (!seen.has(id)) { d.remove(); this.lb.delete(id); } P.style.bottom = R.base - 40 + "px"; this.e.coinBox.style.bottom = R.base + 34 + "px"; this.e.coinBox.style.left = R.px + "px";
   }
   charge(L) {
-    const c = this.e.chg; if (!L || !L.length) { c.className = "g-chg"; return; } let p = 0, q = 0; for (const e of L) { p += e.p; if (e.roll) q = 1; } p = Math.ceil(p * MULT[L.length] - 1e-6); c.className = "g-chg on n" + L.length; c.style.bottom = this.g.rail.base + 58 + L.length * 34 + "px"; c.firstChild.textContent = q ? p + "?" : p; if (L.length > 1) { c.classList.remove("bp"); void c.offsetWidth; c.classList.add("bp"); }
+    const c = this.e.chg; if (!L || !L.length) { c.className = "g-chg"; return; } let p = 0, q = 0; for (const e of L) { p += e.p; if (e.roll) q = 1; } p = Math.ceil(p * MULT[L.length] - 1e-6); c.className = "g-chg on n" + L.length; c.style.bottom = this.g.rail.base + 58 + L.length * 34 + "px"; c.firstChild.textContent = q ? p + "?" : p; if (L.length > 1) bump(c.firstChild, 1.22);
   }
   /** cls: strike spare foul free place side dim roll */
   pop(text, g, cls, n) {
@@ -57,14 +60,14 @@ export class UI {
   /** the scale's printed label */
   weight(kg, land) { const d = $("div", "lb" + (land ? " land" : ""), `<span>${W.wt}</span><b>${num(kg)}<i>kg</i></b><u></u>`); d.style.setProperty("--r", (Math.random() * 7 - 3.5).toFixed(1) + "deg"); d.style.left = 50 + (Math.random() * 24 - 12) + "%"; for (const q of this.e.pops.querySelectorAll(".lb")) q.remove(); this.e.pops.appendChild(d); this.g.audio.sfx("label"); setTimeout(() => d.remove(), land ? 2600 : 1500); }
   at(b) { const v = this.g._v.set(b.x, b.y, b.z).project(this.g.camera); return [Math.max(20, Math.min(this.g.w - 20, (v.x + 1) / 2 * this.g.w)), Math.max(60, Math.min(this.g.h - 60, (1 - v.y) / 2 * this.g.h))]; }
-  flyTo(b, cls, n) { const [x, y] = this.at(b), R = this.g.rail; for (let i = 0; i < Math.min(5, n); i++) { const d = $("i", cls); d.style.cssText = `left:${x}px;top:${y}px`; this.e.fly.appendChild(d); void d.offsetWidth; const tx = R.px - x - 22, ty = this.g.h - R.base - 44 - y; d.style.transitionDelay = i * 0.05 + "s"; d.style.transform = `translate(${tx}px, ${ty}px)`; setTimeout(() => { d.remove(); this.e.coinBox.classList.remove("bp"); void this.e.coinBox.offsetWidth; this.e.coinBox.classList.add("bp"); }, 520 + i * 50); } }
+  flyTo(b, cls, n) { const [x, y] = this.at(b), R = this.g.rail; for (let i = 0; i < Math.min(5, n); i++) { const d = $("i", cls); d.style.cssText = `left:${x}px;top:${y}px`; this.e.fly.appendChild(d); d.animate([{ transform: "none" }, { transform: `translate(${R.px - x - 22}px, ${this.g.h - R.base - 44 - y}px)` }], { duration: 500, delay: i * 50, easing: "cubic-bezier(.5,-.25,.7,.7)", fill: "both" }).onfinish = () => { d.remove(); bump(this.e.coinBox, 1.3, "translateX(-50%)"); }; } }
   coin(b, n) { this.flyTo(b, "cn", n); }
   /** a coin nobody reached in time */
   lost(b) { const [x, y] = this.at(b), d = $("i", "cn off"); d.style.cssText = `left:${x}px;top:${y}px`; this.e.fly.appendChild(d); setTimeout(() => d.remove(), 700); this.g.audio.sfx("lost", { x: b.x }); }
   token(b) { this.flyTo(b, "tk", 1); this.pop(W.caps, null, "side"); }
-  free(n) { const f = this.e.free; f.classList.add("on"); f.firstChild.textContent = n; f.classList.remove("bp"); void f.offsetWidth; f.classList.add("bp"); }
-  freeEnd(n, c) { const f = this.e.free; f.firstChild.innerHTML = `${n}<small>${COIN}+${c}</small>`; setTimeout(() => f.classList.remove("on"), 1900); }
-  tick() { this.R.classList.remove("beat"); void this.R.offsetWidth; this.R.classList.add("beat"); }
+  free(n) { this.freeN = n; }
+  freeEnd(n, c) { this.freeN = 0; const f = this.e.free; f.firstChild.innerHTML = `${n}<small>${COIN}+${c}</small>`; setTimeout(() => f.classList.remove("on"), 1900); }
+  tick() { bump(this.e.pwr, 1.05); }
   hint(i) { if (!HINT[i]) return; const h = this.e.hint; h.textContent = HINT[i]; h.classList.add("on"); clearTimeout(this.ht); this.ht = setTimeout(() => h.classList.remove("on"), 5200); }
   pause(on) { if (!on) { this.shut(); return; } this.over("paused", `<div class="bx"><h2>${W.paused}</h2><button data-a="pause">${W.resume}</button><button data-a="again">${W.over}</button><button data-a="quit">${W.quit}</button></div>`); this.R.classList.add("play"); }
 
@@ -111,7 +114,7 @@ export class UI {
   }
   sfx(n, o) { this.g.audio.sfx(n, o); }
   pay(p) { if (this.g.coins < p) { this.sfx("deny"); this.shake(); return false; } this.g.coins -= p; return true; }
-  shake() { const p = this.O.querySelector(".purse"); if (p) { p.classList.remove("no"); void p.offsetWidth; p.classList.add("no"); } }
+  shake() { const p = this.O.querySelector(".purse"); if (p) p.animate([{ transform: "none" }, { transform: "translateX(-7px)" }, { transform: "translateX(7px)" }, { transform: "none" }], 300); }
   /** buy stock i and put it at (where, j) */
   take(i, where, j) {
     const g = this.g, R = g.rack, o = this.stock[i]; if (!o || o.sold) return false;
@@ -169,7 +172,7 @@ export class UI {
   }
 
   update(dt) {
-    const g = this.g; if (this.mode === "gacha" && g.gacha) { if (this.gd && performance.now() - this.gt > 350 && g.gacha.v < 0.06) g.gacha.hold(dt); const t = this.O.querySelector(".gt i"); if (t) t.style.transform = `scaleX(${(g.gacha.a / 6.2832).toFixed(3)})`; }
+    const g = this.g; if (this.freeN) { const f = this.e.free; f.classList.add("on"); f.firstChild.textContent = this.freeN; this.freeN = 0; bump(f.firstChild, 1.16); } if (this.mode === "gacha" && g.gacha) { if (this.gd && performance.now() - this.gt > 350 && g.gacha.v < 0.06) g.gacha.hold(dt); const t = this.O.querySelector(".gt i"); if (t) t.style.transform = `scaleX(${(g.gacha.a / 6.2832).toFixed(3)})`; }
     if (Math.abs(g.kg - this.shownKg) > 0.5) { this.shownKg += (g.kg - this.shownKg) * Math.min(1, dt * 7); if (g.kg - this.shownKg < 1) this.shownKg = g.kg; const t = num(this.shownKg); if (t !== this.tk) { this.tk = t; this.e.wt.textContent = t; } } else if (g.kg === 0 && this.tk !== "0") { this.tk = "0"; this.shownKg = 0; this.e.wt.textContent = "0"; }
     if (g.coins !== this.shownCoin) { this.shownCoin = g.coins; this.e.coin.textContent = g.coins; }
   }

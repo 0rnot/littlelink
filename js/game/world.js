@@ -127,11 +127,11 @@ function causticTex() {
   const t = new THREE.DataTexture(d, N, N, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 /** the lettering of the shops: white on black, coloured in the shader */
-export const SHOPS = ["ARCADE", "RECORDS", "CINEMA", "SHOES", "COFFEE", "PHOTO", "TOYS", "BOOKS", "BAKERY", "TRAVEL", "PETS", "FLOWERS", "HATS", "FOOD COURT", "CLOCKS", "KARAOKE", "MOTEL", "EXIT", "GRAND SALE"];
+export const SHOPS = ["ARCADE", "RECORDS", "CINEMA", "SHOES", "COFFEE", "PHOTO", "TOYS", "BOOKS", "BAKERY", "TRAVEL", "PETS", "FLOWERS", "HATS", "FOOD COURT", "WATCHES", "KARAOKE", "MOTEL", "EXIT", "CLEARANCE"];
 const FACE = ["900 58px 'Arial Black', Impact, sans-serif", "italic 700 56px Georgia, 'Times New Roman', serif", "700 54px 'Courier New', monospace", "900 60px Impact, 'Arial Narrow', sans-serif", "700 52px 'Trebuchet MS', Verdana, sans-serif"];
 function signTex() {
   const c = document.createElement("canvas"); c.width = 1024; c.height = 400; const x = c.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, 1024, 400); x.fillStyle = "#fff"; x.strokeStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
-  SHOPS.forEach((s, k) => { const X = (k % 4) * 256 + 128, Y = Math.floor(k / 4) * 80 + 41; x.save(); x.beginPath(); x.rect(X - 126, Y - 39, 252, 78); x.clip(); x.font = s === "EXIT" || s === "GRAND SALE" ? FACE[0] : FACE[(k * 7 + 1) % 5]; x.translate(X, Y); const w = x.measureText(s).width; x.scale(Math.min(1, 226 / w), 1); x.fillText(s, 0, 2); x.restore(); });
+  SHOPS.forEach((s, k) => { const X = (k % 4) * 256 + 128, Y = Math.floor(k / 4) * 80 + 41; x.save(); x.beginPath(); x.rect(X - 126, Y - 39, 252, 78); x.clip(); x.font = s === "EXIT" || s === "CLEARANCE" ? FACE[0] : FACE[(k * 7 + 1) % 5]; x.translate(X, Y); const w = x.measureText(s).width; x.scale(Math.min(1, 226 / w), 1); x.fillText(s, 0, 2); x.restore(); });
   const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.colorSpace = THREE.NoColorSpace; return t;
 }
 
